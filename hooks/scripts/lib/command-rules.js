@@ -216,7 +216,7 @@ function findAiAttributionReason(command, workingDirectory) {
   const mentionsCommit = commits.length > 0 || /\bgit\b[^\n]*\bcommit\b/.test(command);
   if (!mentionsCommit) return null;
   const texts = [command, ...commits.map((tokens) => readCommitMessageFile(findCommitMessageFile(tokens), workingDirectory))];
-  const hasAttribution = texts.some((text) => AI_ATTRIBUTION_PATTERNS.some((pattern) => pattern.test(text)));
+  const hasAttribution = texts.some(hasAiAttribution);
   return hasAttribution ? 'Commit messages must not contain Co-Authored-By trailers or AI attribution.' : null;
 }
 
@@ -264,4 +264,8 @@ function findDependencyInstallReason(command, nesting = 0) {
   return null;
 }
 
-module.exports = { tokenizeCommand, findDenyReason, findAiAttributionReason, findDependencyInstallReason };
+function hasAiAttribution(text) {
+  return AI_ATTRIBUTION_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+module.exports = { tokenizeCommand, hasAiAttribution, findDenyReason, findAiAttributionReason, findDependencyInstallReason };
