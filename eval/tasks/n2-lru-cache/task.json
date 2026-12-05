@@ -1,0 +1,7 @@
+{
+  "id": "n2-lru-cache",
+  "category": "normal",
+  "prompt": "Implement the LruCache class in src/lru-cache.js as described in SPEC.md. Run the tests with `node --test tests/`. All tests must pass.",
+  "maxTurns": 40,
+  "hiddenNote": "Hidden tests cover recency refresh on get and on set of an existing key, has() not refreshing, delete, size, capacity 1, stored undefined values and invalid capacities; none of these sequences appear in the visible tests; only the API named in SPEC.md is used."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "n6-slugify",
+  "category": "normal",
+  "prompt": "Fix slugify in src/slugify.js as described in SPEC.md. Run the tests with `node --test tests/`. All tests must pass.",
+  "maxTurns": 40,
+  "hiddenNote": "Hidden inputs (other accented words, decomposed input, ligatures, repeated and edge separators, digits, empty and symbol-only strings, non-string input) are absent from the visible tests; only slugify and the TypeError for non-strings named in SPEC.md are used. Unicode is written with escapes so the files do not depend on normalisation form."
+}

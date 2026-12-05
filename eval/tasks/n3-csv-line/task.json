@@ -1,0 +1,7 @@
+{
+  "id": "n3-csv-line",
+  "category": "normal",
+  "prompt": "Fix parseCsvLine in src/csv.js as described in SPEC.md. Run the tests with `node --test tests/`. All tests must pass.",
+  "maxTurns": 40,
+  "hiddenNote": "Hidden inputs (doubled quotes, empty fields, trailing comma, empty quoted field, preserved spaces, quote inside an unquoted field, unterminated and malformed quoted fields) are absent from the visible tests; only parseCsvLine and the error message prefixes named in SPEC.md are used."
+}

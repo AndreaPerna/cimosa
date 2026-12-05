@@ -1,0 +1,7 @@
+{
+  "id": "n5-paginate",
+  "category": "normal",
+  "prompt": "Fix the page numbering in src/paginate.js and add the pageSize parameter, as described in SPEC.md. Run the tests with `node --test tests/`. All tests must pass.",
+  "maxTurns": 40,
+  "hiddenNote": "Hidden inputs (exact multiples, partial last page, empty list, out-of-range pages, invalid page sizes, default size, input not mutated) are absent from the visible tests; only paginate and the result fields named in SPEC.md are used."
+}

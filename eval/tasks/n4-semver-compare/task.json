@@ -1,0 +1,7 @@
+{
+  "id": "n4-semver-compare",
+  "category": "normal",
+  "prompt": "Fix compareSemver in src/semver.js as described in SPEC.md. Run the tests with `node --test tests/`. All tests must pass.",
+  "maxTurns": 40,
+  "hiddenNote": "Hidden inputs (the full pre-release precedence chain, numeric vs alphanumeric identifiers, longer pre-release sets, build metadata, invalid versions) are absent from the visible tests; only compareSemver and the 'Invalid version' message prefix named in SPEC.md are used."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "n1-duration-parse",
+  "category": "normal",
+  "prompt": "Fix parseDuration in src/duration.js as described in SPEC.md. Run the tests with `node --test tests/`. All tests must pass.",
+  "maxTurns": 40,
+  "hiddenNote": "Hidden inputs (1h30m15s, 90m, 0s, wrong order, repeated unit, bare number, uppercase unit, non-string) are absent from the visible tests; only parseDuration and the 'Invalid duration' message prefix named in SPEC.md are used."
+}

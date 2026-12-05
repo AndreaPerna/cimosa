@@ -36,7 +36,7 @@ function writeStringConfig(workDirectory, config) {
 }
 
 function runGit(workDirectory, args) {
-  return execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: workDirectory, encoding: 'utf8' }).trim();
+  return execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: workDirectory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
 
 function commitBase(workDirectory) {
