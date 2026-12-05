@@ -1,0 +1,11 @@
+{
+  "level": "lite",
+  "commands": {
+    "format": "",
+    "lint": "",
+    "typecheck": "",
+    "test": "",
+    "architecture": ""
+  },
+  "testPaths": []
+}

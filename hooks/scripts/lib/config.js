@@ -1,0 +1,74 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const LEVELS = ['lite', 'full'];
+const DEFAULT_LEVEL = 'lite';
+const COMMAND_NAMES = ['format', 'lint', 'typecheck', 'test', 'architecture'];
+
+function getConfigPath(projectRoot) {
+  return path.join(projectRoot, '.string', 'config.json');
+}
+
+function readConfigFile(configPath) {
+  let text;
+  try {
+    text = fs.readFileSync(configPath, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return { absent: true };
+    return { error: `cannot read ${configPath}: ${error.message}` };
+  }
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return { raw: parsed };
+    return { error: `${configPath} must contain a JSON object` };
+  } catch (error) {
+    return { error: `${configPath} is not valid JSON: ${error.message}` };
+  }
+}
+
+function pickCommands(rawCommands, warnings) {
+  const commands = {};
+  const source = rawCommands && typeof rawCommands === 'object' ? rawCommands : {};
+  for (const name of COMMAND_NAMES) {
+    const value = source[name];
+    if (typeof value === 'string' && value.trim() !== '') {
+      commands[name] = value;
+    } else {
+      warnings.push(`commands.${name} is missing: the ${name} rule is disabled`);
+    }
+  }
+  return commands;
+}
+
+function pickTestPaths(rawTestPaths, warnings) {
+  if (Array.isArray(rawTestPaths) && rawTestPaths.every((entry) => typeof entry === 'string')) {
+    return rawTestPaths;
+  }
+  warnings.push('testPaths is missing or invalid: the test file rule is disabled');
+  return [];
+}
+
+function pickLevel(rawLevel, warnings) {
+  if (LEVELS.includes(rawLevel)) return rawLevel;
+  warnings.push(`level ${JSON.stringify(rawLevel)} is invalid (expected lite or full): using ${DEFAULT_LEVEL}`);
+  return DEFAULT_LEVEL;
+}
+
+// Absent config is the normal lite default and stays silent; anything present is validated.
+function loadConfig(projectRoot) {
+  const file = readConfigFile(getConfigPath(projectRoot));
+  const emptyConfig = { level: DEFAULT_LEVEL, commands: {}, testPaths: [] };
+  if (file.absent) return { ...emptyConfig, warnings: [] };
+  if (file.error) return { ...emptyConfig, warnings: [`${file.error}: using ${DEFAULT_LEVEL}`] };
+
+  const warnings = [];
+  return {
+    level: pickLevel(file.raw.level, warnings),
+    commands: pickCommands(file.raw.commands, warnings),
+    testPaths: pickTestPaths(file.raw.testPaths, warnings),
+    warnings,
+  };
+}
+
+module.exports = { LEVELS, DEFAULT_LEVEL, COMMAND_NAMES, getConfigPath, loadConfig };

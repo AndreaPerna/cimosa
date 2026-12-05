@@ -1,0 +1,69 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { loadConfig, COMMAND_NAMES } = require('../../hooks/scripts/lib/config');
+
+function makeProject(configContent) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'string-config-'));
+  if (configContent !== undefined) {
+    fs.mkdirSync(path.join(root, '.string'));
+    fs.writeFileSync(path.join(root, '.string', 'config.json'), configContent);
+  }
+  return root;
+}
+
+const fullCommands = { format: 'f {file}', lint: 'l', typecheck: 't', test: 'x', architecture: 'a' };
+
+test('absent config gives lite without warnings', () => {
+  const config = loadConfig(makeProject());
+  assert.equal(config.level, 'lite');
+  assert.deepEqual(config.warnings, []);
+});
+
+test('valid full config is returned as written', () => {
+  const config = loadConfig(makeProject(JSON.stringify({ level: 'full', commands: fullCommands, testPaths: ['tests/**'] })));
+  assert.equal(config.level, 'full');
+  assert.deepEqual(config.commands, fullCommands);
+  assert.deepEqual(config.testPaths, ['tests/**']);
+  assert.deepEqual(config.warnings, []);
+});
+
+test('invalid level (strict) warns and falls back to lite', () => {
+  const config = loadConfig(makeProject(JSON.stringify({ level: 'strict', commands: fullCommands, testPaths: [] })));
+  assert.equal(config.level, 'lite');
+  assert.equal(config.warnings.length, 1);
+  assert.match(config.warnings[0], /strict/);
+});
+
+test('missing command warns and disables only that rule', () => {
+  const { lint, ...withoutLint } = fullCommands;
+  const config = loadConfig(makeProject(JSON.stringify({ level: 'full', commands: withoutLint, testPaths: [] })));
+  assert.equal(config.commands.lint, undefined);
+  assert.equal(config.commands.test, 'x');
+  assert.deepEqual(config.warnings.filter((w) => /commands\.lint/.test(w)).length, 1);
+  assert.equal(config.warnings.length, 1);
+});
+
+test('empty command strings count as missing', () => {
+  const emptyCommands = Object.fromEntries(COMMAND_NAMES.map((name) => [name, '']));
+  const config = loadConfig(makeProject(JSON.stringify({ level: 'full', commands: emptyCommands, testPaths: [] })));
+  assert.deepEqual(config.commands, {});
+  assert.equal(config.warnings.length, COMMAND_NAMES.length);
+});
+
+test('malformed JSON warns and falls back to lite', () => {
+  const config = loadConfig(makeProject('{ nope'));
+  assert.equal(config.level, 'lite');
+  assert.equal(config.warnings.length, 1);
+});
+
+test('shipped template parses and is lite', () => {
+  const template = path.join(__dirname, '..', '..', 'skills', 'level', 'config.template.json');
+  const parsed = JSON.parse(fs.readFileSync(template, 'utf8'));
+  assert.equal(parsed.level, 'lite');
+  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schema', 'config.schema.json'), 'utf8'));
+  assert.deepEqual(schema.properties.level.enum, ['lite', 'full']);
+});

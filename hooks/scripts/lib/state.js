@@ -1,0 +1,183 @@
+'use strict';
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { normalizePath, isSensitivePath } = require('./match');
+
+const MISSING_DATA_DIR_WARNING =
+  'CLAUDE_PLUGIN_DATA is not set: state-dependent rules (review gate, stop skip) are disabled';
+// shortcut: SHA-1 empty tree; SHA-256 repositories would need their own constant.
+const EMPTY_TREE_SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+const BASE_SHA_FILE = 'base-sha';
+const BASE_SHA_PATTERN = /^[0-9a-f]{40,64}$/;
+
+function canonicalPath(directory) {
+  let resolved = path.resolve(directory);
+  try {
+    resolved = fs.realpathSync.native(resolved);
+  } catch {
+    // keep the resolved path for directories that do not exist
+  }
+  const normalized = normalizePath(resolved);
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+// Same key for `D:\work\String` (hook cwd) and `D:/work/String` (git toplevel).
+function getProjectKey(projectRoot) {
+  return crypto.createHash('sha256').update(canonicalPath(projectRoot)).digest('hex');
+}
+
+// Returns { dir: null, warning } when state is unavailable, so callers can skip state rules.
+function resolveStateDir(projectRoot, env = process.env) {
+  const dataDir = env.CLAUDE_PLUGIN_DATA;
+  if (!dataDir) return { dir: null, warning: MISSING_DATA_DIR_WARNING };
+  return { dir: path.join(dataDir, 'state', getProjectKey(projectRoot)), warning: null };
+}
+
+const getDiffsDir = (stateDir) => path.join(stateDir, 'diffs');
+const getDiffFilePath = (stateDir, diffHash) => path.join(getDiffsDir(stateDir), `${diffHash}.diff`);
+
+function runGit(workingDirectory, args) {
+  try {
+    return execFileSync('git', args, {
+      cwd: workingDirectory,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 15000,
+      maxBuffer: 256 * 1024 * 1024,
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+// Git always runs in the hook input cwd, never in the plugin directory.
+function getGitState(workingDirectory) {
+  if (!fs.existsSync(workingDirectory)) return { isRepository: false, root: null, hasCommits: false };
+  const root = runGit(workingDirectory, ['rev-parse', '--show-toplevel']);
+  if (!root) return { isRepository: false, root: null, hasCommits: false };
+  const hasCommits = runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD']) !== null;
+  return { isRepository: true, root: path.normalize(root), hasCommits };
+}
+
+function getProjectRoot(workingDirectory) {
+  return getGitState(workingDirectory).root || path.resolve(workingDirectory);
+}
+
+function splitNulList(output) {
+  return output ? output.split('\0').filter(Boolean) : [];
+}
+
+function diffHash(diffText) {
+  return crypto.createHash('sha256').update(diffText).digest('hex');
+}
+
+function getHeadSha(root) {
+  return runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+}
+
+function isReachableObject(root, sha) {
+  return sha === EMPTY_TREE_SHA || runGit(root, ['cat-file', '-e', sha]) !== null;
+}
+
+function getTrackedDiff(root, baseSha) {
+  const changedFiles = splitNulList(runGit(root, ['diff', '--name-only', '-z', '--no-renames', baseSha]));
+  const excludes = changedFiles.filter(isSensitivePath).map((file) => `:(exclude,literal)${file}`);
+  return runGit(root, ['diff', '--no-color', '--no-ext-diff', '--no-renames', baseSha, '--', '.', ...excludes]) || '';
+}
+
+function getUntrackedSection(root) {
+  const files = splitNulList(runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']))
+    .filter((file) => !isSensitivePath(file))
+    .sort();
+  return files
+    .map((file) => {
+      try {
+        return `untracked: ${file}\n${fs.readFileSync(path.join(root, file), 'utf8')}\n`;
+      } catch {
+        return `untracked: ${file}\n`;
+      }
+    })
+    .join('');
+}
+
+// The diff is taken against baseSha (not HEAD) plus untracked files, with R19 files excluded.
+// A missing baseSha falls back to HEAD, or to the empty tree when there are no commits.
+function getDiffSnapshot(root, baseSha) {
+  const base = baseSha || getHeadSha(root) || EMPTY_TREE_SHA;
+  if (!isReachableObject(root, base)) {
+    const warning = `baseSha ${base} is unreachable: the diff is treated as non-empty`;
+    return { text: '', hash: diffHash(`unreachable:${base}`), isEmpty: false, warning };
+  }
+  const text = getTrackedDiff(root, base) + getUntrackedSection(root);
+  return { text, hash: diffHash(text), isEmpty: text === '', warning: null };
+}
+
+function readJsonOrNull(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// Readers never see a half-written file: write to a temp name, then rename.
+function writeFileAtomic(file, content) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporaryFile = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(temporaryFile, content);
+  fs.renameSync(temporaryFile, file);
+}
+
+function readBaseSha(stateDir) {
+  try {
+    const stored = fs.readFileSync(path.join(stateDir, BASE_SHA_FILE), 'utf8').trim();
+    return BASE_SHA_PATTERN.test(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeBaseSha(stateDir, sha) {
+  writeFileAtomic(path.join(stateDir, BASE_SHA_FILE), sha);
+}
+
+// One file per (hash, agent type): no shared read-modify-write.
+function getVerdictFilePath(stateDir, diffHashValue, agentType) {
+  return path.join(stateDir, 'verdicts', diffHashValue, `${agentType.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+}
+
+function writeVerdict(stateDir, diffHashValue, agentType, verdict) {
+  writeFileAtomic(getVerdictFilePath(stateDir, diffHashValue, agentType), JSON.stringify(verdict));
+}
+
+function readVerdict(stateDir, diffHashValue, agentType) {
+  return readJsonOrNull(getVerdictFilePath(stateDir, diffHashValue, agentType));
+}
+
+// Content is addressed by hash, so an existing file is never overwritten.
+function writeDiffFileIfAbsent(stateDir, diffHashValue, diffText) {
+  const file = getDiffFilePath(stateDir, diffHashValue);
+  if (!fs.existsSync(file)) writeFileAtomic(file, diffText);
+  return file;
+}
+
+module.exports = {
+  MISSING_DATA_DIR_WARNING,
+  EMPTY_TREE_SHA,
+  getProjectKey,
+  resolveStateDir,
+  getDiffsDir,
+  getDiffFilePath,
+  getGitState,
+  getProjectRoot,
+  getHeadSha,
+  diffHash,
+  getDiffSnapshot,
+  readBaseSha,
+  writeBaseSha,
+  readVerdict,
+  writeVerdict,
+  writeDiffFileIfAbsent,
+};

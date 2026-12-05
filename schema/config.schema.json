@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "string plugin project config",
+  "type": "object",
+  "properties": {
+    "level": { "enum": ["lite", "full"] },
+    "commands": {
+      "type": "object",
+      "properties": {
+        "format": { "type": "string" },
+        "lint": { "type": "string" },
+        "typecheck": { "type": "string" },
+        "test": { "type": "string" },
+        "architecture": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "testPaths": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false
+}
