@@ -1,0 +1,47 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { buildRunEnv, buildClaudeArgs } = require('../lib/env');
+const { checkIsolation } = require('../preflight');
+
+test('run env keeps only allowlisted variables and isolates the home', () => {
+  const env = buildRunEnv({
+    runDirectory: 'C:\\run',
+    claudeConfigDirectory: 'C:\\real\\.claude',
+    baseEnv: { PATH: 'p', ANTHROPIC_MODEL: 'x', CLAUDE_CODE_FOO: '1', USERPROFILE: 'C:\\real' },
+  });
+  assert.equal(env.PATH, 'p');
+  assert.equal(env.ANTHROPIC_MODEL, undefined);
+  assert.equal(env.CLAUDE_CODE_FOO, undefined);
+  assert.equal(env.USERPROFILE, path.join('C:\\run', 'home'));
+  assert.equal(env.CLAUDE_CONFIG_DIR, 'C:\\real\\.claude');
+  assert.equal(env.STRING_EVAL_TELEMETRY, undefined);
+});
+
+test('args exclude user settings and add the plugin only when requested', () => {
+  const base = { mcpConfigPath: 'm.json', model: 'haiku', maxTurns: 3 };
+  const none = buildClaudeArgs(base);
+  assert.deepEqual(none.slice(none.indexOf('--setting-sources'), none.indexOf('--setting-sources') + 2), ['--setting-sources', 'project,local']);
+  assert.ok(!none.includes('--plugin-dir'));
+  assert.ok(buildClaudeArgs({ ...base, pluginDirectory: 'D:\\p' }).includes('--plugin-dir'));
+});
+
+test('isolation check flags foreign plugins, agents and MCP servers', () => {
+  const clean = { plugins: [{ name: 'cc', path: 'builtin' }], agents: ['Explore'], skills: ['debug'], mcp_servers: [] };
+  assert.deepEqual(checkIsolation(clean, { config: 'none', pluginDirectory: null }), []);
+  const dirty = {
+    plugins: [{ name: 'ponytail', path: 'C:\\x' }],
+    agents: ['synapsys:cortex'],
+    skills: [],
+    mcp_servers: [{ name: 's' }],
+    agent: 'synapsys:cortex',
+  };
+  assert.equal(checkIsolation(dirty, { config: 'none', pluginDirectory: null }).length, 4);
+});
+
+test('isolation check requires the string plugin from the given directory for lite and full', () => {
+  const init = { plugins: [{ name: 'string', path: 'D:\\wt' }], agents: ['string:reviewer-tests'], skills: [], mcp_servers: [] };
+  assert.deepEqual(checkIsolation(init, { config: 'lite', pluginDirectory: 'd:\\wt' }), []);
+  assert.equal(checkIsolation(init, { config: 'lite', pluginDirectory: 'D:\\other' }).length, 1);
+});

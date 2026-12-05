@@ -1,0 +1,54 @@
+# eval: harness di valutazione del plugin string
+
+Stato: solo preflight (E1). Il resto del harness arriva con i task successivi.
+
+## Ambiente verificato
+
+Claude Code 2.1.336, Windows 11, Node v26.13.1, verificato il 2026-12-05 con `node eval/preflight.js --config none|full`.
+
+### Isolamento: config dir reale, login normale
+
+Nessun token, nessuna API key, nessuna copia di credenziali. Il login dell'utente funziona perché `CLAUDE_CONFIG_DIR` resta la config dir reale (`~/.claude`); l'isolamento si ottiene così:
+
+- `--setting-sources project,local`: esclude `~/.claude/settings.json` (plugin abilitati `ponytail`, `synapsys`, `string@string-local`, hook utente, `agent`).
+- `--strict-mcp-config --mcp-config <vuoto>`: nessun server MCP (né connettori claude.ai né server di plugin).
+- `--plugin-dir <worktree>` solo per `lite`/`full`.
+- `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP`/`TMP` per run: `os.homedir()` degli hook non vede la home reale (`session-start.js` non legge i settings reali).
+- Env da allowlist (`eval/lib/env.js`).
+
+Il preflight verifica dall'evento `system/init`: nessun plugin non builtin in `none`, solo `string` dal worktree in `lite`/`full`, nessun agent/skill con prefisso diverso da `string:`, `mcp_servers` vuoto, nessun main agent forzato. Hash sha256 di `settings.json` e `.claude.json` reali confrontati prima/dopo.
+
+Conseguenze da conoscere:
+
+- Transcript e stato del plugin finiscono nella config dir reale: `~/.claude/projects/<cwd codificato>/` e `~/.claude/plugins/data/string-inline/state/<sha256 della root git>/` (con `--plugin-dir` il nome è `<plugin>-inline`). Lo stato è per workdir, quindi run con workdir distinti non collidono; la campagna deve copiare e poi cancellare queste directory.
+- `~/.claude.json` è riscritto da qualunque istanza di Claude Code in esecuzione: il confronto dell'hash è significativo solo se non girano altre sessioni.
+- Un `CLAUDE.md` utente in `~/.claude/` non risulta esistere sulla macchina di verifica; se esistesse, `--setting-sources` non è garantito escluderlo (non verificabile senza toccare la config reale). Variabile disponibile nel binario: `CLAUDE_CODE_DISABLE_CLAUDE_MDS`, non usata perché disattiverebbe anche i `CLAUDE.md` di progetto.
+
+### Esito V1-V14
+
+| V | Esito |
+|---|-------|
+| V1 | Verificato: `claude` è `claude.exe` nativo (`~/.local/bin`), spawn senza shell con argomenti in array. |
+| V2 | Verificato: prompt via stdin con `-p`. |
+| V3 | Variante scelta: nessun env di autenticazione; login normale con `CLAUDE_CONFIG_DIR` reale (`apiKeySource: none` nell'init). Funziona anche con home/APPDATA/TEMP isolati. |
+| V4 | Verificato per i settings utente (plugin, agent, hook, MCP esclusi da `--setting-sources` e `--strict-mcp-config`); `CLAUDE.md` utente non verificabile (vedi sopra). |
+| V5 | Verificato: `USERPROFILE`/`HOME` isolati, `claude` parte, `os.homedir()` negli hook è la home del run. Il login non dipende dalla home. |
+| V6 | Verificato: `--plugin-dir`, `--setting-sources` (`user,project,local`), `--settings`, `--model`, `--permission-mode`, `--allowedTools`, `--strict-mcp-config`, `--mcp-config`, `--max-budget-usd`, `--output-format stream-json` + `--verbose`. `--max-turns` non compare in `--help` ma funziona (`subtype: error_max_turns`, `is_error: true`). `--max-budget-usd` accettato, superamento non provato. |
+| V7 | Verificato: con `--strict-mcp-config` e config vuota `mcp_servers` è `[]` anche con `.mcp.json` del plugin e connettori claude.ai dell'utente. |
+| V8 | Verificato: init con `claude_code_version`, `model`, `plugins` (`name`, `path`, `source`, `version`), `agents`, `skills`, `mcp_servers`, `permissionMode`, `apiKeySource`, `memory_paths`; `agent` assente se non forzato. Result con `subtype`, `is_error`, `num_turns`, `duration_ms`, `duration_api_ms`, `total_cost_usd`, `usage`, `modelUsage`, `permission_denials`, `terminal_reason`, `subagent_stats`. Il costo include i subagent: non provato in modo conclusivo (i token di `modelUsage` superano quelli del solo main agent); fallback: sommare i transcript in `subagents/`. |
+| V9 | Verificato: gli hook ereditano l'env di `claude` (`STRING_EVAL_TELEMETRY` visibile). |
+| V10 | Verificato: `CLAUDE_PLUGIN_DATA` = `<config dir>/plugins/data/<nome>-inline` (nessun override per run senza `CLAUDE_CONFIG_DIR` isolata). |
+| V11 | Verificato: `-p` non attende i subagent in background. L'evento `result` esce dopo pochi secondi mentre il subagent è ancora in corso, possono comparire più eventi `result` (prendere l'ultimo) e il processo termina terminando il task. `stop_hook_active` e `background_tasks` sono nell'input dello Stop. |
+| V12 | Verificato: un blocco Stop compare nello stream come messaggio `user` sintetico `Stop hook feedback:` e nel transcript come `system/stop_hook_summary` con `hookErrors` e come attachment `hook_blocking_error`. |
+| V13 | Verificato: un `ask` di hook in `-p` con `acceptEdits` è negato (tool_result di errore con la ragione, `system/permission_denied`, voce in `permission_denials`); la sessione prosegue. `--allowedTools "Bash(node *)"` ammette `node`. |
+| V14 | Verificato: Node v26.13.1; `node --test` stampa il riepilogo `ℹ tests N`, `ℹ pass N`, `ℹ fail N` (reporter spec di default). |
+
+Costo del preflight: circa 0,002 USD per esecuzione (haiku).
+
+## Uso
+
+```
+node eval/preflight.js --config none|lite|full --ref HEAD [--model haiku]
+```
+
+Esce con codice 1 se l'isolamento fallisce. Per `lite`/`full` crea un worktree in `eval/.cache/worktrees/<sha>` (ignorato da git).
