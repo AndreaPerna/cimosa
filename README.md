@@ -1,11 +1,12 @@
 # string
 
-Claude Code plugin with rules, review gates and security hooks.
+Claude Code plugin with development rules, review gates and security hooks.
 
 ## Prerequisites
 
 - Node.js: the enforcement hooks run on Node. Without it no security rule is active.
-- Recommended: the `ponytail` plugin. It is not a hard dependency.
+- Recommended: the `ponytail` plugin for minimal-change discipline. It is not a hard dependency; a warning appears at session start when it is not enabled.
+- Recommended: the official LSP plugins from `claude-plugins-official` for code navigation (`typescript-lsp`, `pyright-lsp`, `rust-analyzer-lsp`, `gopls-lsp`, ...).
 
 ## Installation (local marketplace)
 
@@ -16,13 +17,73 @@ claude plugin install string@string-local
 
 Or interactively in Claude Code: `/plugin`.
 
+## Levels and `/string:level`
+
+- `lite` (default when the config is missing or invalid): guidance plus the security blocks, which are always on.
+- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, dependency and test-file confirmations, MCP allowlist confirmation, and mandatory review (anti-cheat judge plus three reviewers).
+
+Change the level with `/string:level lite` or `/string:level full`. In `full` the edit of `.string/config.json` asks for your confirmation. Only you can run the command.
+
+## Configuration
+
+`.string/config.json` in the project root:
+
+```json
+{
+  "level": "full",
+  "commands": {
+    "format": "npx prettier --write {file}",
+    "lint": "npm run lint",
+    "typecheck": "npx tsc --noEmit",
+    "test": "npm test",
+    "architecture": "npx depcruise src"
+  },
+  "testPaths": ["tests/**", "**/*.test.ts", "**/*.spec.ts"]
+}
+```
+
+- `{file}` in `format` is replaced with the edited path. A missing command disables its rule with a warning.
+- Editing a file that matches `testPaths` asks for confirmation in `full`.
+- Not configurable: sensitive files, dependency manifests, destructive and publish/deploy commands, the MCP allowlist.
+
+## Stop checks
+
+At the end of the work, in `full`, the Stop hook runs lint, typecheck, architecture and test, requires the final message to show the test command and its output, then requires a PASS from the judge and the three reviewers on the current diff.
+
+- Native cap: Claude Code lets a Stop hook block at most 8 consecutive times (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`). After that the work can close with failing checks.
+- Time budget: lint, typecheck, architecture and test share one deadline of about 540 s (the hook timeout is 600 s). Suites slower than that can never pass: the hook kills the process tree and blocks with "timeout".
+- An interrupted turn does not trigger the Stop hook.
+
 ## MCP servers
 
 Installing the plugin adds three MCP servers, started in every project: `github`, `context7` and `playwright`. Disable any of them with `/mcp`.
 
-- `github`: remote server `https://api.githubcopilot.com/mcp/`. The token is read from the `GITHUB_PERSONAL_ACCESS_TOKEN` environment variable and is never stored in the repository; when it is unset the server fails to authenticate and the other servers are unaffected. The header `X-MCP-Exclude-Tools: delete_file,delete_repository` hides the two delete tools; a hook also denies any `delete_*` tool, any tool with `force` in its name and any input with `force: true`, and commit messages with AI attribution.
+- `github`: remote `https://api.githubcopilot.com/mcp/`. The token comes from the `GITHUB_PERSONAL_ACCESS_TOKEN` environment variable and is never stored in the repository; when it is unset the server fails to connect and the others are unaffected. `${VAR}` expansion in `.mcp.json` headers is confirmed on Windows. The header `X-MCP-Exclude-Tools: delete_file,delete_repository` hides the two delete tools, and a hook also denies any `delete_*` tool, any tool with `force` in its name, any input with `force: true`, and commit messages with AI attribution. Merges and normal writes are allowed.
 - `context7`: documentation lookup.
-- `playwright`: `--isolated` (in-memory profile) and `--allowed-origins` limited to localhost and 127.0.0.1 on any port (flag syntax verified in the Playwright MCP source: semicolon-separated origins, `:*` for any port). Playwright documents this list as not being a security boundary and not affecting redirects.
-- Any other MCP server asks for confirmation at level `full`; nothing is asked at `lite`.
+- `playwright`: `--isolated` and `--allowed-origins` limited to localhost and 127.0.0.1 on any port. Playwright documents this list as not being a security boundary.
+- Ask on any other MCP tool (level `full`): every tool whose server is not `github`, `context7` or `playwright` of this plugin asks for confirmation. That includes claude.ai connectors (Gmail, Drive, ...) and the MCP tools of other plugins. Nothing is asked at `lite`.
 
-Environment variable expansion in `.mcp.json` headers (`${VAR}`, `${VAR:-default}`) is documented by Claude Code but not yet confirmed live on this install (pending the `/mcp` check). If the header is not expanded, replace the `github` entry with the local server, which takes the token from the environment and supports the same exclusion: `docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN ghcr.io/github/github-mcp-server --exclude-tools delete_file,delete_repository`.
+## Optional user setting
+
+Claude Code has a user setting, `attribution`, for the text added to commits and pull requests. The plugin does not change it and prescribes no value: it only blocks commits whose message contains AI attribution.
+
+## Accepted risks
+
+- Edits to test files through the shell bypass the test-file confirmation; the test run and the review reduce the impact.
+- Reading sensitive files through the shell is only blocked best effort; there is no sandbox.
+- The detection of destructive commands is regex based and conservative: obfuscated commands can bypass it.
+- The behavior of `ask` and `deny` hooks in `bypassPermissions` mode is not verified: do not use that mode with this plugin.
+- A Stop hook does not run when you interrupt the turn.
+- After 8 consecutive Stop blocks the work can close with failing checks.
+- Delete-branch and force-push tools of the GitHub server are not verified by name: they are blocked by regex on `delete_*`, `force` in the name and `force: true`.
+- The main agent can still steer reviewers through the task prompt. Mitigated: the diff is injected by a hook, the agents ignore verdict instructions, only the last exactly matching verdict line counts and verdicts are recorded by hooks under the diff hash given to the agent.
+- Tampering with the plugin state through the shell with obfuscated paths is only denied best effort.
+- Free-form questions in the middle of the work trigger the Stop gate; approvals asked with the built-in question tool do not.
+- Suites slower than the Stop deadline can never pass.
+- The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
+- The evidence in the final message can be forged; the hook runs the tests anyway.
+- `full` is heavy: four review subagents at every closing with changes (skipped when the diff is empty or already validated).
+- An agent lowering the level: the skill cannot be invoked by the model and editing the config asks for confirmation in `full`.
+- Without Node no rule is active.
+- GitHub tool names may change: the header exclusion and the regex are both kept.
+- Without `CLAUDE_PLUGIN_DATA` the review gate and the skip logic are disabled with a warning, and the Stop checks always run.
