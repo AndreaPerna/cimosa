@@ -34,7 +34,8 @@ test('hooks.json registers the expected events, matchers and timeouts in exec fo
 
 const sampleInputs = ['', 'not json', '{}', '{"cwd":"C:\\\\x","tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'];
 
-const noOpHooks = registered.filter((hook) => !hook.args[0].endsWith('session-start.js'));
+const implementedHooks = ['session-start.js', 'pre-bash.js', 'pre-file.js'];
+const noOpHooks = registered.filter((hook) => !implementedHooks.some((name) => hook.args[0].endsWith(name)));
 for (const hook of noOpHooks) {
   const scriptPath = hook.args[0].replace('${CLAUDE_PLUGIN_ROOT}', pluginRoot);
   test(`${path.basename(scriptPath)} is a silent no-op that exits 0`, () => {
