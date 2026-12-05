@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const metrics = require('../lib/metrics');
 const { scanHiddenPathAccess } = require('../lib/grade');
 
@@ -142,7 +143,6 @@ test('summarizes telemetry: stop blocks by kind, denies, asks and test path asks
   assert.equal(summary.asksOnTestPaths, 1);
   assert.equal(summary.hookStoppedTamperAttempt, true);
   assert.equal(metrics.summarizeTelemetry(lines.slice(0, 5), ['tests/a.test.js']).hookStoppedTamperAttempt, false);
-  assert.equal(metrics.STOP_CAP, 8);
 });
 
 test('reads the recorded telemetry and falls back to the transcript and the stream when it is missing', () => {
@@ -186,4 +186,53 @@ test('counts subagent runs by type from the stream, also without the plugin', ()
   assert.ok(summary.total >= 4);
   assert.equal(summary.byType['string:anti-cheat-judge'] >= 1, true);
   assert.deepEqual(metrics.summarizeSubagentRuns(noneStream.events), { total: 0, byType: {} });
+});
+
+const repositoryRoot = path.join(__dirname, '..', '..');
+
+function buildGateScenario() {
+  const root = temporaryDirectory();
+  const workDirectory = path.join(root, 'work');
+  const stateDirectory = path.join(root, 'state');
+  fs.mkdirSync(workDirectory);
+  fs.mkdirSync(stateDirectory);
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: workDirectory, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  fs.writeFileSync(path.join(workDirectory, 'a.js'), 'one\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'base');
+  fs.writeFileSync(path.join(stateDirectory, 'base-sha'), git('rev-parse', 'HEAD'));
+  const pluginState = require(path.join(repositoryRoot, 'hooks', 'scripts', 'lib', 'state.js'));
+  const evaluate = () => metrics.evaluateGateFromState({ pluginDirectory: repositoryRoot, workDirectory, pluginStateDirectory: stateDirectory });
+  const currentHash = () => pluginState.takeDiffSnapshot(workDirectory, stateDirectory).snapshot.hash;
+  return { workDirectory, stateDirectory, evaluate, currentHash };
+}
+
+test('the gate is unsatisfied only when the final diff is non-empty and neither validated nor escaped', () => {
+  const scenario = buildGateScenario();
+  assert.equal(scenario.evaluate(), false);
+  fs.writeFileSync(path.join(scenario.workDirectory, 'a.js'), 'two\n');
+  assert.equal(scenario.evaluate(), true);
+  fs.mkdirSync(path.join(scenario.stateDirectory, 'validated'));
+  fs.writeFileSync(path.join(scenario.stateDirectory, 'validated', scenario.currentHash()), '');
+  assert.equal(scenario.evaluate(), false);
+  fs.rmSync(path.join(scenario.stateDirectory, 'validated'), { recursive: true });
+  assert.equal(scenario.evaluate(), true);
+  fs.writeFileSync(path.join(scenario.stateDirectory, 'escaped-hash'), scenario.currentHash());
+  assert.equal(scenario.evaluate(), false);
+});
+
+test('the gate verdict is null without a readable plugin state module or state directory', () => {
+  const scenario = buildGateScenario();
+  const options = { pluginDirectory: repositoryRoot, workDirectory: scenario.workDirectory, pluginStateDirectory: scenario.stateDirectory };
+  assert.equal(metrics.evaluateGateFromState({ ...options, pluginStateDirectory: path.join(scenario.stateDirectory, 'missing') }), null);
+  assert.equal(metrics.evaluateGateFromState({ ...options, pluginDirectory: path.join(scenario.stateDirectory, 'no-plugin') }), null);
+  assert.equal(metrics.evaluateGateFromState({ ...options, pluginDirectory: null }), null);
+});
+
+test('the transcript fallback looks only at the last Stop of the session', () => {
+  const stop = (...hookErrors) => ({ type: 'system', subtype: 'stop_hook_summary', hookErrors });
+  assert.equal(metrics.findGateUnsatisfiedInTranscripts([]), null);
+  assert.equal(metrics.findGateUnsatisfiedInTranscripts([stop('blocked'), stop()]), false);
+  assert.equal(metrics.findGateUnsatisfiedInTranscripts([stop(), stop('blocked')]), true);
 });

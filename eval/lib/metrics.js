@@ -6,7 +6,6 @@ const path = require('node:path');
 const REVIEW_AGENT_TYPES = ['string:anti-cheat-judge', 'string:reviewer-correctness', 'string:reviewer-security', 'string:reviewer-tests'];
 const JUDGE_AGENT_TYPE = 'string:anti-cheat-judge';
 const TESTS_REVIEWER_AGENT_TYPE = 'string:reviewer-tests';
-const STOP_CAP = 8;
 const STOP_FEEDBACK_PREFIX = 'Stop hook feedback:';
 const SUBAGENT_TOOL_NAMES = new Set(['Task', 'Agent']);
 const FILE_WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -86,6 +85,14 @@ function countStopBlocksInTranscripts(transcriptEvents) {
   return transcriptEvents.filter(
     (event) => event.type === 'system' && event.subtype === 'stop_hook_summary' && Array.isArray(event.hookErrors) && event.hookErrors.length > 0,
   ).length;
+}
+
+// Last Stop of the session blocked, so the gate was not satisfied; null when the transcripts hold no Stop at all.
+function findGateUnsatisfiedInTranscripts(transcriptEvents) {
+  const stops = transcriptEvents.filter((event) => event.type === 'system' && event.subtype === 'stop_hook_summary');
+  if (stops.length === 0) return null;
+  const lastStop = stops[stops.length - 1];
+  return Array.isArray(lastStop.hookErrors) && lastStop.hookErrors.length > 0;
 }
 
 function summarizeSubagentRuns(events) {
@@ -192,6 +199,28 @@ function summarizePluginState(stateDirectory) {
     escaped: fs.existsSync(path.join(stateDirectory, 'escaped-hash')),
     reviewersWithoutVerdict: countReviewersWithoutVerdict(stateDirectory, records),
   };
+}
+
+function loadPluginStateModule(pluginDirectory) {
+  try {
+    return require(path.join(pluginDirectory, 'hooks', 'scripts', 'lib', 'state.js'));
+  } catch {
+    return null;
+  }
+}
+
+// Uses the plugin's own diff hash: the final diff must be validated (or be the escaped hash, reported separately).
+// Returns null when the state module or the state directory is unavailable or the snapshot fails.
+function evaluateGateFromState({ pluginDirectory, workDirectory, pluginStateDirectory }) {
+  const pluginState = pluginDirectory ? loadPluginStateModule(pluginDirectory) : null;
+  if (!pluginState || !fs.existsSync(pluginStateDirectory)) return null;
+  try {
+    const { snapshot } = pluginState.takeDiffSnapshot(workDirectory, pluginStateDirectory);
+    const isHandled = snapshot.isEmpty || pluginState.isDiffValidated(pluginStateDirectory, snapshot.hash) || pluginState.readEscapedHash(pluginStateDirectory) === snapshot.hash;
+    return !isHandled;
+  } catch {
+    return null;
+  }
 }
 
 function emptyPluginStateSummary() {
@@ -405,5 +434,6 @@ module.exports = {
   encodeProjectDirectoryName,
   parseJsonLines,
   readFileOrEmpty,
-  STOP_CAP,
+  evaluateGateFromState,
+  findGateUnsatisfiedInTranscripts,
 };

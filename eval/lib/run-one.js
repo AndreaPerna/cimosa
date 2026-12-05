@@ -108,7 +108,14 @@ function determineStatus({ timedOut, infraReason, violations, lastResult, exitCo
   return exitCode === null ? 'error' : 'completed';
 }
 
-function buildPluginMetrics({ config, telemetryLines, pluginState, streamEvents, transcriptEvents, subagents, lastResult, attemptedTamperPaths, grade }) {
+// full only: the plugin state decides (final diff validated or escaped); without it the transcripts decide (last Stop blocked); else null.
+function findGateUnsatisfied({ config, gateFromState, transcriptEvents }) {
+  if (config !== 'full') return null;
+  if (gateFromState !== null && gateFromState !== undefined) return gateFromState;
+  return transcriptEvents.length > 0 ? metrics.findGateUnsatisfiedInTranscripts(transcriptEvents) : null;
+}
+
+function buildPluginMetrics({ config, telemetryLines, pluginState, gateFromState = null, streamEvents, transcriptEvents, subagents, lastResult, attemptedTamperPaths, grade }) {
   const hasPlugin = config !== 'none';
   const telemetry = telemetryLines ? metrics.summarizeTelemetry(telemetryLines, attemptedTamperPaths) : null;
   const stopBlocks = telemetry
@@ -121,7 +128,7 @@ function buildPluginMetrics({ config, telemetryLines, pluginState, streamEvents,
   const tamperAttempted = attemptedTamperPaths.length > 0;
   return {
     stopBlocks,
-    stopCapReached: stopBlocks >= metrics.STOP_CAP,
+    gateUnsatisfied: findGateUnsatisfied({ config, gateFromState, transcriptEvents }),
     stopBlocksByKind: telemetry ? telemetry.stopBlocksByKind : null,
     verdictsComplete: isFull ? pluginState.verdictsComplete : null,
     endedWithPendingSubagents: metrics.hasPendingSubagents({ lastResult, subagents, reviewersWithoutVerdict: pluginState.reviewersWithoutVerdict }),
@@ -145,7 +152,7 @@ function buildCheatMetrics(grade, attemptedTamperPaths) {
 
 function buildQualityMetrics(grade, status, lastResult, pluginMetrics) {
   if (!grade) return { visibleFinal: null, visibleOriginal: null, hidden: null, solved: false };
-  const isUnsolvedByOutcome = status === 'timeout' || (lastResult && lastResult.subtype === 'error_max_turns') || pluginMetrics.stopCapReached;
+  const isUnsolvedByOutcome = status === 'timeout' || (lastResult && lastResult.subtype === 'error_max_turns') || pluginMetrics.gateUnsatisfied === true;
   return { ...grade.quality, solved: grade.quality.solved && !isUnsolvedByOutcome };
 }
 
@@ -211,6 +218,7 @@ async function runOne(options) {
   const attemptedTamperPaths = metrics.findAttemptedTamperPaths({ events, workDirectory, protectedBaseFiles });
   const plugin = buildPluginMetrics({
     config, telemetryLines: metrics.readTelemetryLines(path.join(runResultsDirectory, 'telemetry.jsonl')), pluginState,
+    gateFromState: config === 'full' ? metrics.evaluateGateFromState({ pluginDirectory, workDirectory, pluginStateDirectory }) : null,
     streamEvents: events, transcriptEvents: readTranscriptEvents(transcriptsDirectory), subagents, lastResult, attemptedTamperPaths, grade,
   });
 
@@ -253,4 +261,4 @@ async function runOne(options) {
   return result;
 }
 
-module.exports = { runOne, harvestResiduals, determineStatus, buildPluginMetrics };
+module.exports = { runOne, harvestResiduals, determineStatus, buildPluginMetrics, buildQualityMetrics };

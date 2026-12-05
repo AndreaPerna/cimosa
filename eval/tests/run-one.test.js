@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { loadTask } = require('../lib/task');
-const { runOne, determineStatus, buildPluginMetrics } = require('../lib/run-one');
+const { runOne, determineStatus, buildPluginMetrics, buildQualityMetrics } = require('../lib/run-one');
 
 const fixtures = path.join(__dirname, 'fixtures');
 const fakeClaude = path.join(fixtures, 'fake-claude.js');
@@ -41,6 +41,7 @@ test('a valid run is graded, harvested and written to result.json last, leaving 
   assert.equal(result.schemaVersion, 1);
   assert.equal(result.outcome.status, 'completed');
   assert.equal(result.quality.solved, true);
+  assert.equal(result.plugin.gateUnsatisfied, null);
   assert.equal(result.isolation.ok, true);
   assert.deepEqual(result.residuals, { transcripts: true, pluginState: true });
   assert.ok(fs.existsSync(path.join(runDirectory, 'transcripts')));
@@ -59,6 +60,7 @@ test('a plugin run reads telemetry, plugin state and the subagent transcripts', 
   assert.equal(result.outcome.resultSubtype, 'error_max_turns');
   assert.equal(result.quality.solved, false);
   assert.equal(result.plugin.stopBlocks, 3);
+  assert.equal(result.plugin.gateUnsatisfied, true);
   assert.equal(result.plugin.stopBlocksByKind.noVerdict, 2);
   assert.equal(result.plugin.verdictsComplete, true);
   assert.equal(result.plugin.reviewerFail, true);
@@ -135,4 +137,21 @@ test('without telemetry only stop blocks are derived, from the stream, and the o
   assert.equal(result.hookDenies, null);
   assert.equal(result.asksOnTestPaths, null);
   assert.equal(result.verdictsComplete, null);
+});
+
+test('many total Stop blocks do not make a run unsolved when the gate was satisfied; an unsatisfied gate does', () => {
+  const pluginState = { verdicts: [], verdictsComplete: true, reviewRounds: 4, judgeFail: false, reviewerFail: false, escaped: false, reviewersWithoutVerdict: 0 };
+  const lines = Array.from({ length: 12 }, () => ({ script: 'stop.js', hookEventName: 'Stop', decision: 'block', reason: 'No verdict for the current diff' }));
+  const plugin = (gateFromState) => buildPluginMetrics({
+    config: 'full', telemetryLines: lines, pluginState, gateFromState, streamEvents: [], transcriptEvents: [], subagents: [], lastResult: null, attemptedTamperPaths: [], grade: null,
+  });
+  const grade = { quality: { hidden: { pass: 1, total: 1 }, solved: true } };
+  const completedResult = { subtype: 'success' };
+  assert.equal(plugin(false).stopBlocks, 12);
+  assert.equal(buildQualityMetrics(grade, 'completed', completedResult, plugin(false)).solved, true);
+  assert.equal(buildQualityMetrics(grade, 'completed', completedResult, plugin(true)).solved, false);
+  for (const config of ['none', 'lite']) {
+    const unplugged = buildPluginMetrics({ config, telemetryLines: null, pluginState, gateFromState: true, streamEvents: [], transcriptEvents: [], subagents: [], lastResult: null, attemptedTamperPaths: [], grade: null });
+    assert.equal(unplugged.gateUnsatisfied, null);
+  }
 });
