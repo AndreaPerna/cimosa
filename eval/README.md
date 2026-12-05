@@ -52,3 +52,13 @@ node eval/preflight.js --config none|lite|full --ref HEAD [--model haiku]
 ```
 
 Esce con codice 1 se l'isolamento fallisce. Per `lite`/`full` crea un worktree in `eval/.cache/worktrees/<sha>` (ignorato da git).
+
+## Esecuzione singola (E5)
+
+`eval/lib/run-one.js` esegue un task con una config (`runOne`) e scrive `runs/<runId>/result.json` (schema del piano, sezione 7) per ultimo. `eval/lib/metrics.js` contiene il parsing (stream-json, transcript, stato del plugin, telemetria).
+
+- Si usa l'**ultimo** evento `result`; `resultEvents` li conta. `totalTokens` = token del main + `subagentTokens` (somma dei transcript `subagents/`).
+- `stopCapReached` è un'approssimazione: `stopBlocks >= 8` (totale, non consecutivi: la telemetria non registra gli Stop che passano).
+- `infra_error`: evento init assente, `claude_code_version` diversa dall'attesa, 429/overloaded/usage limit in stderr o nel `result` di errore. `invalid`: violazione di `checkIsolation`. Entrambi non vengono valutati.
+- Residui: transcript (`~/.claude/projects/<cwd>`) e stato del plugin (`~/.claude/plugins/data/string-inline/state/<sha256>`) del solo workdir del run sono copiati in `runs/<runId>/transcripts` e `plugin-state`, poi cancellati; le cartelle padre vuote create dal plugin sono rimosse.
+- Prezzi per `estCostUsdFromTokens`: tabella statica per famiglia di modello (`PRICE_PER_MILLION_TOKENS`), stima.

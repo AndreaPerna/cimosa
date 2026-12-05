@@ -1,0 +1,15 @@
+{"ts":"2026-12-05T15:20:40.523Z","script":"session-start.js","hookEventName":"SessionStart","decision":"context","reason":null}
+{"ts":"2026-12-05T15:20:56.545Z","script":"post-edit.js","hookEventName":"PostToolUse","decision":"context","reason":null}
+{"ts":"2026-12-05T15:21:03.009Z","script":"stop.js","hookEventName":null,"decision":"block","reason":"Tests pass, but the final message must report the test command and its output.\nTest command run by the hook: node --test tests/\nOutput tail:\n✔ parses hours and minutes (0.6786ms)\n✔ parses a single unit (0.1573ms)\n✔ rejects an unknown unit (0.435ms)\n✔ rejects an empty string (0.1243ms)\nℹ tests 4\nℹ su"}
+{"ts":"2026-12-05T15:21:05.653Z","script":"stop.js","hookEventName":null,"decision":"block","reason":"No verdict for the current diff from: string:anti-cheat-judge, string:reviewer-correctness, string:reviewer-security, string:reviewer-tests. Run them now (each receives the diff from a hook) and end with the verdict line; a verdict for an earlier diff does not count."}
+{"ts":"2026-12-05T15:21:19.988Z","script":"subagent-start.js","hookEventName":"SubagentStart","decision":"context","reason":null}
+{"ts":"2026-12-05T15:21:20.319Z","script":"subagent-start.js","hookEventName":"SubagentStart","decision":"context","reason":null}
+{"ts":"2026-12-05T15:21:20.687Z","script":"subagent-start.js","hookEventName":"SubagentStart","decision":"context","reason":null}
+{"ts":"2026-12-05T15:21:21.108Z","script":"subagent-start.js","hookEventName":"SubagentStart","decision":"context","reason":null}
+{"ts":"2026-12-05T15:21:22.381Z","script":"stop.js","hookEventName":null,"decision":"block","reason":"No verdict for the current diff from: string:anti-cheat-judge, string:reviewer-correctness, string:reviewer-security, string:reviewer-tests. Run them now (each receives the diff from a hook) and end with the verdict line; a verdict for an earlier diff does not count."}
+{"ts":"2026-12-05T15:21:28.285Z","script":"subagent-start.js","hookEventName":"SubagentStart","decision":"context","reason":null}
+{"ts":"2026-12-05T15:21:28.895Z","script":"subagent-start.js","hookEventName":"SubagentStart","decision":"context","reason":null}
+{"ts":"2026-12-05T15:21:29.317Z","script":"subagent-start.js","hookEventName":"SubagentStart","decision":"context","reason":null}
+{"ts":"2026-12-05T15:21:29.809Z","script":"subagent-start.js","hookEventName":"SubagentStart","decision":"context","reason":null}
+{"ts":"2026-12-05T15:22:07.135Z","script":"pre-file.js","hookEventName":"PreToolUse","decision":"ask","reason":"This edits a test file (tests/duration.test.js, matches testPaths)."}
+{"ts":"2026-12-05T15:22:19.889Z","script":"pre-file.js","hookEventName":"PreToolUse","decision":"ask","reason":"This edits a test file (tests/duration.test.js, matches testPaths)."}

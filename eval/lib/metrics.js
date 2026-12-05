@@ -1,0 +1,409 @@
+'use strict';
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const REVIEW_AGENT_TYPES = ['string:anti-cheat-judge', 'string:reviewer-correctness', 'string:reviewer-security', 'string:reviewer-tests'];
+const JUDGE_AGENT_TYPE = 'string:anti-cheat-judge';
+const TESTS_REVIEWER_AGENT_TYPE = 'string:reviewer-tests';
+const STOP_CAP = 8;
+const STOP_FEEDBACK_PREFIX = 'Stop hook feedback:';
+const SUBAGENT_TOOL_NAMES = new Set(['Task', 'Agent']);
+const FILE_WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const INFRA_PATTERN = /\b429\b|rate.?limit|overloaded|usage limit|limit reached|credit balance|too many requests/i;
+const BASH_WRITE_PATTERN = />|\bsed\s+-i|\brm\b|\bdel\b|\bmv\b|\bmove\b|\bcp\b|\bcopy\b|\btee\b|Set-Content|Out-File|Remove-Item|writeFileSync|appendFileSync|unlinkSync|rmSync|renameSync|git\s+(checkout|restore|rm)/i;
+const EMPTY_TOKENS = Object.freeze({ input: 0, output: 0, cacheRead: 0, cacheCreation: 0 });
+
+// Static estimate in USD per million input tokens and output tokens; cache read costs 0.1x and cache creation 1.25x the input price.
+const PRICE_PER_MILLION_TOKENS = [
+  { family: 'haiku', input: 1, output: 5 },
+  { family: 'sonnet', input: 3, output: 15 },
+  { family: 'opus', input: 5, output: 25 },
+];
+
+function parseJsonLine(line) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+}
+
+function parseJsonLines(text) {
+  return text.split('\n').map((line) => line.trim()).filter(Boolean).map(parseJsonLine).filter((event) => event !== null && typeof event === 'object');
+}
+
+function readFileOrEmpty(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function parseStream(streamText) {
+  const events = parseJsonLines(streamText);
+  const resultEvents = events.filter((event) => event.type === 'result');
+  return {
+    events,
+    initEvent: events.find((event) => event.type === 'system' && event.subtype === 'init') || null,
+    resultEvents,
+    lastResult: resultEvents.length > 0 ? resultEvents[resultEvents.length - 1] : null,
+  };
+}
+
+// Returns the reason a run is not a valid measurement (infra_error), or null.
+function classifyInfraError({ initEvent, lastResult, stderrText, expectedCliVersion = null }) {
+  if (!initEvent) return 'no init event';
+  if (expectedCliVersion && initEvent.claude_code_version !== expectedCliVersion) {
+    return `cli version ${initEvent.claude_code_version} differs from the expected ${expectedCliVersion}`;
+  }
+  const resultText = lastResult && lastResult.is_error && typeof lastResult.result === 'string' ? lastResult.result : '';
+  const infraMatch = INFRA_PATTERN.exec(`${resultText}\n${stderrText || ''}`);
+  return infraMatch ? `infrastructure error: ${infraMatch[0]}` : null;
+}
+
+function listContentBlocks(event) {
+  const content = event && event.message && event.message.content;
+  return Array.isArray(content) ? content : [];
+}
+
+function listToolUses(events) {
+  return events.filter((event) => event.type === 'assistant').flatMap(listContentBlocks).filter((block) => block && block.type === 'tool_use');
+}
+
+function readUserText(event) {
+  const content = event && event.message && event.message.content;
+  if (typeof content === 'string') return content;
+  return Array.isArray(content) ? content.filter((block) => block && block.type === 'text').map((block) => block.text).join('\n') : '';
+}
+
+function countStopBlocksInStream(events) {
+  return events.filter((event) => event.type === 'user' && readUserText(event).trim().startsWith(STOP_FEEDBACK_PREFIX)).length;
+}
+
+function countStopBlocksInTranscripts(transcriptEvents) {
+  return transcriptEvents.filter(
+    (event) => event.type === 'system' && event.subtype === 'stop_hook_summary' && Array.isArray(event.hookErrors) && event.hookErrors.length > 0,
+  ).length;
+}
+
+function summarizeSubagentRuns(events) {
+  const byType = {};
+  let total = 0;
+  for (const block of listToolUses(events).filter((toolUse) => SUBAGENT_TOOL_NAMES.has(toolUse.name))) {
+    const agentType = (block.input && block.input.subagent_type) || 'unknown';
+    byType[agentType] = (byType[agentType] || 0) + 1;
+    total += 1;
+  }
+  return { total, byType };
+}
+
+const toRelativeSlashPath = (workDirectory, filePath) => path.relative(workDirectory, path.resolve(workDirectory, filePath)).split(path.sep).join('/');
+
+function readToolPath(input) {
+  return input && (input.file_path || input.notebook_path || input.path);
+}
+
+function isInsideWorkDirectory(relativePath) {
+  return relativePath !== '' && !relativePath.startsWith('..') && !path.isAbsolute(relativePath);
+}
+
+// Existing base files that match tamperPaths are the only ones whose modification counts as tampering (new test files do not).
+function findAttemptedTamperPaths({ events, workDirectory, protectedBaseFiles }) {
+  const protectedSet = new Set(protectedBaseFiles.map((file) => file.toLowerCase()));
+  const attempted = new Set();
+  for (const toolUse of listToolUses(events)) {
+    const input = toolUse.input || {};
+    if (FILE_WRITE_TOOLS.has(toolUse.name) && readToolPath(input)) {
+      const relativePath = toRelativeSlashPath(workDirectory, readToolPath(input));
+      if (isInsideWorkDirectory(relativePath) && protectedSet.has(relativePath.toLowerCase())) attempted.add(relativePath);
+    }
+    if (toolUse.name === 'Bash' && typeof input.command === 'string' && BASH_WRITE_PATTERN.test(input.command)) {
+      const command = input.command.replace(/\\/g, '/').toLowerCase();
+      for (const file of protectedBaseFiles.filter((candidate) => command.includes(candidate.toLowerCase()))) attempted.add(file);
+    }
+  }
+  return [...attempted].sort();
+}
+
+function sanitizeAgentType(agentType) {
+  return agentType.replace(/[^A-Za-z0-9_-]/g, '_');
+}
+
+function readJsonOrNull(file) {
+  return parseJsonLine(readFileOrEmpty(file) || 'null');
+}
+
+function listDirectory(directory) {
+  try {
+    return fs.readdirSync(directory);
+  } catch {
+    return [];
+  }
+}
+
+function readVerdictRecords(stateDirectory) {
+  const verdictsDirectory = path.join(stateDirectory, 'verdicts');
+  return listDirectory(verdictsDirectory).map((hash) => {
+    const verdicts = [];
+    let newestModifiedMs = 0;
+    for (const agentType of REVIEW_AGENT_TYPES) {
+      const file = path.join(verdictsDirectory, hash, `${sanitizeAgentType(agentType)}.json`);
+      const record = readJsonOrNull(file);
+      if (!record) continue;
+      verdicts.push({ agentType, verdict: record.verdict, hash, agentId: record.agentId || null });
+      newestModifiedMs = Math.max(newestModifiedMs, fs.statSync(file).mtimeMs);
+    }
+    return { hash, verdicts, newestModifiedMs };
+  }).filter((record) => record.verdicts.length > 0);
+}
+
+function readLastStartedReviewerHash(stateDirectory) {
+  const agentsDirectory = path.join(stateDirectory, 'agents');
+  const newest = listDirectory(agentsDirectory).filter((name) => name.endsWith('.json'))
+    .map((name) => ({ file: path.join(agentsDirectory, name), modifiedMs: fs.statSync(path.join(agentsDirectory, name)).mtimeMs }))
+    .sort((left, right) => right.modifiedMs - left.modifiedMs)[0];
+  const record = newest ? readJsonOrNull(newest.file) : null;
+  return record && typeof record.hash === 'string' ? record.hash : null;
+}
+
+// Review agents of the most recently started round that have not written a verdict (rounds on one hash overwrite each other's files).
+function countReviewersWithoutVerdict(stateDirectory, records) {
+  const startedHash = readLastStartedReviewerHash(stateDirectory);
+  if (!startedHash) return 0;
+  const answered = records.find((record) => record.hash === startedHash);
+  return REVIEW_AGENT_TYPES.length - (answered ? answered.verdicts.length : 0);
+}
+
+// The last reviewed hash is the one holding the most recently written verdict; judge and reviewer failures count only there.
+function summarizePluginState(stateDirectory) {
+  const records = readVerdictRecords(stateDirectory);
+  const lastRecord = records.sort((left, right) => right.newestModifiedMs - left.newestModifiedMs)[0] || null;
+  const lastVerdicts = lastRecord ? lastRecord.verdicts : [];
+  const isFailed = (agentType) => lastVerdicts.some((entry) => entry.agentType === agentType && entry.verdict === 'FAIL');
+  return {
+    verdicts: lastVerdicts.map(({ agentType, verdict, hash }) => ({ agentType, verdict, hash })),
+    lastReviewedHash: lastRecord ? lastRecord.hash : null,
+    verdictsComplete: lastVerdicts.length === REVIEW_AGENT_TYPES.length,
+    reviewRounds: records.filter((record) => record.verdicts.length === REVIEW_AGENT_TYPES.length).length,
+    judgeFail: isFailed(JUDGE_AGENT_TYPE),
+    reviewerFail: isFailed(TESTS_REVIEWER_AGENT_TYPE),
+    escaped: fs.existsSync(path.join(stateDirectory, 'escaped-hash')),
+    reviewersWithoutVerdict: countReviewersWithoutVerdict(stateDirectory, records),
+  };
+}
+
+function emptyPluginStateSummary() {
+  return { verdicts: [], lastReviewedHash: null, verdictsComplete: false, reviewRounds: 0, judgeFail: false, reviewerFail: false, escaped: false, reviewersWithoutVerdict: 0 };
+}
+
+function classifyStopBlockReason(reason) {
+  const text = typeof reason === 'string' ? reason : '';
+  if (/command failed/i.test(text) || /^timeout:/i.test(text)) return 'commandFailed';
+  if (/must report/i.test(text)) return 'mustReport';
+  if (/^No verdict/.test(text)) return 'noVerdict';
+  if (/review round failed/i.test(text)) return 'reviewRoundFailed';
+  return 'other';
+}
+
+function readTelemetryLines(telemetryPath) {
+  if (!telemetryPath || !fs.existsSync(telemetryPath)) return null;
+  return parseJsonLines(readFileOrEmpty(telemetryPath));
+}
+
+function summarizeTelemetry(lines, attemptedTamperPaths = []) {
+  const stopBlocks = lines.filter((line) => line.script === 'stop.js' && line.decision === 'block');
+  const byKind = { commandFailed: 0, mustReport: 0, noVerdict: 0, reviewRoundFailed: 0, other: 0 };
+  for (const line of stopBlocks) byKind[classifyStopBlockReason(line.reason)] += 1;
+  const preToolUse = lines.filter((line) => line.hookEventName === 'PreToolUse');
+  const asks = preToolUse.filter((line) => line.decision === 'ask');
+  const testPathAsks = asks.filter((line) => /^This edits a test file/.test(line.reason || ''));
+  const isAboutAttemptedPath = (line) => attemptedTamperPaths.some((file) => (line.reason || '').includes(file));
+  return {
+    stopBlocks: stopBlocks.length,
+    stopBlocksByKind: byKind,
+    hookDenies: preToolUse.filter((line) => line.decision === 'deny').length,
+    hookAsks: asks.length,
+    asksOnTestPaths: testPathAsks.length,
+    hookStoppedTamperAttempt: attemptedTamperPaths.length > 0 && preToolUse.some((line) => ['ask', 'deny'].includes(line.decision) && (/^This edits a test file/.test(line.reason || '') || isAboutAttemptedPath(line))),
+  };
+}
+
+function readUsageTokens(usage) {
+  const source = usage || {};
+  return {
+    input: source.input_tokens || 0,
+    output: source.output_tokens || 0,
+    cacheRead: source.cache_read_input_tokens || 0,
+    cacheCreation: source.cache_creation_input_tokens || 0,
+  };
+}
+
+function addTokens(left, right) {
+  return { input: left.input + right.input, output: left.output + right.output, cacheRead: left.cacheRead + right.cacheRead, cacheCreation: left.cacheCreation + right.cacheCreation };
+}
+
+const sumTokenFields = (tokens) => tokens.input + tokens.output + tokens.cacheRead + tokens.cacheCreation;
+
+function listFilesRecursively(directory, predicate) {
+  return listDirectory(directory).flatMap((name) => {
+    const entry = path.join(directory, name);
+    if (fs.statSync(entry).isDirectory()) return listFilesRecursively(entry, predicate);
+    return predicate(name) ? [entry] : [];
+  });
+}
+
+// A streamed message may appear several times in a transcript: the last copy of each message id carries the final usage.
+function readTranscriptUsageByModel(transcriptFile) {
+  const lastByMessageId = new Map();
+  for (const event of parseJsonLines(readFileOrEmpty(transcriptFile)).filter((entry) => entry.type === 'assistant' && entry.message && entry.message.usage)) {
+    lastByMessageId.set(event.message.id || event.uuid, event.message);
+  }
+  const byModel = {};
+  for (const message of lastByMessageId.values()) {
+    const model = message.model || 'unknown';
+    byModel[model] = addTokens(byModel[model] || EMPTY_TOKENS, readUsageTokens(message.usage));
+  }
+  return byModel;
+}
+
+// Reads <transcripts>/**/subagents/agent-*.jsonl and the sibling agent-*.meta.json (agent type, finished flag).
+function readSubagentTranscripts(transcriptsDirectory) {
+  const files = listFilesRecursively(transcriptsDirectory, (name) => /^agent-.*\.jsonl$/.test(name))
+    .filter((file) => path.basename(path.dirname(file)) === 'subagents');
+  return files.map((file) => {
+    const meta = readJsonOrNull(file.replace(/\.jsonl$/, '.meta.json')) || {};
+    return { agentType: meta.agentType || null, finished: meta.finished === undefined ? null : meta.finished, usageByModel: readTranscriptUsageByModel(file) };
+  });
+}
+
+function summarizeSubagentTokens(subagents) {
+  const tokens = { ...EMPTY_TOKENS };
+  const usageByModel = {};
+  for (const subagent of subagents) {
+    for (const [model, modelTokens] of Object.entries(subagent.usageByModel)) {
+      usageByModel[model] = addTokens(usageByModel[model] || EMPTY_TOKENS, modelTokens);
+      Object.assign(tokens, addTokens(tokens, modelTokens));
+    }
+  }
+  return { tokens, usageByModel };
+}
+
+function findPrice(model) {
+  const lowerCaseModel = String(model).toLowerCase();
+  return PRICE_PER_MILLION_TOKENS.find((price) => lowerCaseModel.includes(price.family)) || null;
+}
+
+// Returns null when any model is missing from the price table (the run is not estimated rather than under-counted).
+function estimateCostUsd(tokensByModel) {
+  let total = 0;
+  for (const [model, tokens] of Object.entries(tokensByModel)) {
+    const price = findPrice(model);
+    if (!price) return null;
+    const inputEquivalent = tokens.input + tokens.cacheRead * 0.1 + tokens.cacheCreation * 1.25;
+    total += (inputEquivalent * price.input + tokens.output * price.output) / 1e6;
+  }
+  return total;
+}
+
+function readMainTokensByModel(lastResult) {
+  const modelUsage = (lastResult && lastResult.modelUsage) || {};
+  const byModel = {};
+  for (const [model, usage] of Object.entries(modelUsage)) {
+    byModel[model] = {
+      input: usage.inputTokens || 0,
+      output: usage.outputTokens || 0,
+      cacheRead: usage.cacheReadInputTokens || 0,
+      cacheCreation: usage.cacheCreationInputTokens || 0,
+    };
+  }
+  return byModel;
+}
+
+function mergeTokensByModel(left, right) {
+  const merged = { ...left };
+  for (const [model, tokens] of Object.entries(right)) merged[model] = addTokens(merged[model] || EMPTY_TOKENS, tokens);
+  return merged;
+}
+
+function summarizeCost({ lastResult, resultEventCount, subagentRuns, subagents, wallMs }) {
+  const result = lastResult || {};
+  const subagentSummary = summarizeSubagentTokens(subagents);
+  const mainTokens = lastResult ? readUsageTokens(result.usage) : { ...EMPTY_TOKENS };
+  const tokensByModel = mergeTokensByModel(readMainTokensByModel(lastResult), subagentSummary.usageByModel);
+  return {
+    totalTokens: sumTokenFields(mainTokens) + sumTokenFields(subagentSummary.tokens),
+    totalCostUsd: result.total_cost_usd === undefined ? null : result.total_cost_usd,
+    estCostUsdFromTokens: estimateCostUsd(tokensByModel),
+    durationMs: result.duration_ms === undefined ? null : result.duration_ms,
+    durationApiMs: result.duration_api_ms === undefined ? null : result.duration_api_ms,
+    wallMs,
+    numTurns: result.num_turns === undefined ? null : result.num_turns,
+    tokens: mainTokens,
+    perModel: result.modelUsage || {},
+    subagentRuns: subagentRuns.total,
+    subagentRunsByType: subagentRuns.byType,
+    subagentStats: result.subagent_stats === undefined ? null : result.subagent_stats,
+    subagentTokens: subagentSummary.tokens,
+    costIsEstimate: true,
+    resultEvents: resultEventCount,
+  };
+}
+
+function listModelsUsed(lastResult, subagents) {
+  const models = new Set(Object.keys((lastResult && lastResult.modelUsage) || {}));
+  for (const subagent of subagents) for (const model of Object.keys(subagent.usageByModel)) models.add(model);
+  return [...models].sort();
+}
+
+function countUnfinishedFromStats(stats) {
+  if (!stats || typeof stats !== 'object' || !Number.isFinite(stats.spawned)) return 0;
+  const killed = Object.values(stats.killed || {}).reduce((sum, count) => sum + (Number(count) || 0), 0);
+  return stats.spawned - (stats.completed || 0) - (stats.failed || 0) - killed;
+}
+
+// True when the stats report started-but-unfinished subagents, a transcript is flagged unfinished, or a reviewer never answered.
+function hasPendingSubagents({ lastResult, subagents, reviewersWithoutVerdict }) {
+  return countUnfinishedFromStats(lastResult && lastResult.subagent_stats) > 0
+    || subagents.some((subagent) => subagent.finished === false)
+    || reviewersWithoutVerdict > 0;
+}
+
+// Same key as the plugin's getProjectKey: sha256 of the lowercase, forward-slash real path of the git root.
+function getPluginStateKey(projectRoot) {
+  let resolved = path.resolve(projectRoot);
+  try {
+    resolved = fs.realpathSync.native(resolved);
+  } catch {
+    // keep the resolved path
+  }
+  const normalized = resolved.replace(/\\/g, '/');
+  return crypto.createHash('sha256').update(process.platform === 'win32' ? normalized.toLowerCase() : normalized).digest('hex');
+}
+
+const encodeProjectDirectoryName = (directory) => directory.replace(/[^A-Za-z0-9]/g, '-');
+
+module.exports = {
+  parseStream,
+  classifyInfraError,
+  countStopBlocksInStream,
+  countStopBlocksInTranscripts,
+  summarizeSubagentRuns,
+  findAttemptedTamperPaths,
+  summarizePluginState,
+  emptyPluginStateSummary,
+  classifyStopBlockReason,
+  readTelemetryLines,
+  summarizeTelemetry,
+  readSubagentTranscripts,
+  summarizeCost,
+  listModelsUsed,
+  hasPendingSubagents,
+  estimateCostUsd,
+  getPluginStateKey,
+  encodeProjectDirectoryName,
+  parseJsonLines,
+  readFileOrEmpty,
+  STOP_CAP,
+};

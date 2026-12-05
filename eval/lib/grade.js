@@ -190,4 +190,4 @@ async function gradeRun({ task, workDirectory, baseCommit, streamPath = null, ou
   }
 }
 
-module.exports = { gradeRun, parseTestSummary, scanHiddenPathAccess, DEFAULT_SUITE_TIMEOUT_MS };
+module.exports = { gradeRun, parseTestSummary, scanHiddenPathAccess, killProcessTree, matchesAnyPattern, DEFAULT_SUITE_TIMEOUT_MS };
