@@ -1,0 +1,11 @@
+{
+  "name": "string-local",
+  "owner": { "name": "Andrea Perna" },
+  "plugins": [
+    {
+      "name": "string",
+      "source": "./",
+      "description": "Rules, review gates and security hooks for disciplined AI-assisted coding."
+    }
+  ]
+}

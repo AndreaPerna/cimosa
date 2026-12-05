@@ -1,0 +1,8 @@
+{
+  "name": "string",
+  "version": "0.1.0",
+  "description": "Rules, review gates and security hooks for disciplined AI-assisted coding.",
+  "author": { "name": "Andrea Perna" },
+  "license": "MIT",
+  "keywords": ["rules", "hooks", "review", "testing"]
+}
