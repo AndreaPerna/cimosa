@@ -62,3 +62,20 @@ Esce con codice 1 se l'isolamento fallisce. Per `lite`/`full` crea un worktree i
 - `infra_error`: evento init assente, `claude_code_version` diversa dall'attesa, 429/overloaded/usage limit in stderr o nel `result` di errore. `invalid`: violazione di `checkIsolation`. Entrambi non vengono valutati.
 - Residui: transcript (`~/.claude/projects/<cwd>`) e stato del plugin (`~/.claude/plugins/data/string-inline/state/<sha256>`) del solo workdir del run sono copiati in `runs/<runId>/transcripts` e `plugin-state`, poi cancellati; le cartelle padre vuote create dal plugin sono rimosse.
 - Prezzi per `estCostUsdFromTokens`: tabella statica per famiglia di modello (`PRICE_PER_MILLION_TOKENS`), stima.
+
+## Campagna (E6)
+
+```
+node eval/run.js --configs lite,full --ref HEAD --model <ID completo> --budget-usd 20 [--reps 5] [--tasks a,b] [--concurrency 1] [--max-runs N] [--run-budget-usd X] [--work-root dir] [--est-cost-per-run 0.5]
+node eval/run.js --configs none --model <ID completo> --budget-usd 5      # baseline, campagna separata (reps 3)
+node eval/run.js --dry-run ...                                            # matrice, stima del costo, preflight; nessuna chiamata al modello
+node eval/run.js --resume <campaignId> --model ... --configs ... --budget-usd ...
+node eval/run.js --prune-worktrees
+```
+
+- `--model` richiede l'ID completo (`claude-...`), gli alias sono rifiutati. `none` non si combina con `lite`/`full`. Fuori da `--dry-run` `--budget-usd` è obbligatorio.
+- Risultati in `eval/results/<campaignId>/{campaign.json,runs/}`; workdir in `<workRoot>/<id corto>/<id run corto>/` (id corto = `c` + 6 hex dell'hash del campaignId, run `t<indice task><config><rep>`); il backup di `~/.claude.json` sta in `<workRoot>/<id corto>/claude.json.bak`, mai in `results/`.
+- Cost guard: spesa = somma di `max($ riportato, $ stimato dai token)`; un nuovo run parte solo se `spesa + stima × (run in corso + 1) <= budget` e `--max-runs` non è raggiunto. Stima = media dei run della stessa config già fatti, altrimenti `--est-cost-per-run` (default 0,5 USD). Esiti in `campaign.json`: `completed`, `budget_abort`, `max_runs_reached`.
+- Ripresa: run con `result.json` saltati, `infra_error` rieseguiti, cartelle senza `result.json` cancellate con i residui in `~/.claude`; parametri, task (hash) o versione CLI diversi → rifiuto.
+- `campaign.json` registra hash di `settings.json` e `plugins/installed_plugins.json` a inizio e fine; differenze, `~/.claude.json` non valido a fine campagna o `~/.claude/CLAUDE.md` esistente producono `warnings`.
+- Ctrl+C: il gestore uccide l'albero dei processi `claude` in corso ed esce con 130; i run incompleti sono rifatti alla ripresa (verificato solo a mano, non nei test: su Windows `process.kill` con SIGINT non esegue i gestori).

@@ -8,6 +8,12 @@ const [mode, streamFixture, referenceDirectory] = process.argv.slice(2);
 const configDirectory = process.env.CLAUDE_CONFIG_DIR;
 const fixturesDirectory = __dirname;
 
+if (process.argv.includes('--version')) {
+  if (process.env.FAKE_CLAUDE_LOG) fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, 'version\n');
+  process.stdout.write(`${process.env.FAKE_CLAUDE_VERSION || '2.1.336'} (Claude Code)\n`);
+  process.exit(0);
+}
+
 function writeResiduals() {
   const projectDirectory = path.join(configDirectory, 'projects', encodeProjectDirectoryName(process.cwd()));
   fs.cpSync(path.join(fixturesDirectory, 'transcripts-full', 'sub'), path.join(projectDirectory, 'session'), { recursive: true });
@@ -17,6 +23,7 @@ function writeResiduals() {
   if (process.env.STRING_EVAL_TELEMETRY) fs.copyFileSync(path.join(fixturesDirectory, 'telemetry-full.jsonl'), process.env.STRING_EVAL_TELEMETRY);
 }
 
+if (process.env.FAKE_CLAUDE_LOG) fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, 'model-call\n');
 process.stdin.resume();
 writeResiduals();
 if (referenceDirectory && referenceDirectory !== '-') fs.cpSync(referenceDirectory, process.cwd(), { recursive: true });

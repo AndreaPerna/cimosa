@@ -12,6 +12,11 @@ const metrics = require('./metrics');
 const SCHEMA_VERSION = 1;
 const PLUGIN_DATA_NAME = 'string-inline';
 const EMPTY_MCP_CONFIG = '{"mcpServers":{}}';
+const activeChildren = new Set();
+
+function killActiveChildren() {
+  for (const child of activeChildren) killProcessTree(child);
+}
 
 function atomicWriteFile(file, content) {
   const temporaryFile = `${file}.${process.pid}.tmp`;
@@ -30,6 +35,7 @@ function spawnClaude({ executable, args, env, cwd, prompt, streamPath, stderrPat
     const stderr = fs.createWriteStream(stderrPath);
     const child = spawn(executable, args, { env, cwd, shell: false, windowsHide: true, detached: process.platform !== 'win32' });
     let timedOut = false;
+    activeChildren.add(child);
     const timer = setTimeout(() => {
       timedOut = true;
       killProcessTree(child);
@@ -39,6 +45,7 @@ function spawnClaude({ executable, args, env, cwd, prompt, streamPath, stderrPat
     child.stdin.on('error', () => {});
     child.stdin.end(prompt);
     const finish = (exitCode) => {
+      activeChildren.delete(child);
       clearTimeout(timer);
       let pendingStreams = 2;
       const onFlushed = () => { pendingStreams -= 1; if (pendingStreams === 0) resolve({ exitCode, timedOut }); };
@@ -178,12 +185,12 @@ async function runOne(options) {
   const {
     task, config, rep, campaignId, runId, model, pluginDirectory = null, pluginRef = null, pluginSha = null,
     workRoot, resultsRoot, claudeConfigDirectory = path.join(os.homedir(), '.claude'), claudeExecutable = resolveClaudeExecutable(),
-    expectedCliVersion = null, executableArgsPrefix = [], maxBudgetUsd = null, harnessSha = null, workRunId = runId, timeoutMs = task.timeoutMin * 60000,
+    expectedCliVersion = null, executableArgsPrefix = [], maxBudgetUsd = null, harnessSha = null, workRunId = runId, workCampaignId = campaignId, timeoutMs = task.timeoutMin * 60000,
   } = options;
   const runResultsDirectory = path.join(resultsRoot, campaignId, 'runs', runId);
   fs.rmSync(runResultsDirectory, { recursive: true, force: true });
   fs.mkdirSync(runResultsDirectory, { recursive: true });
-  const workspace = createWorkspace({ task, config, campaignId, runId: workRunId, workRoot });
+  const workspace = createWorkspace({ task, config, campaignId: workCampaignId, runId: workRunId, workRoot });
   const { runDirectory, workDirectory, baseCommit } = workspace;
 
   const mcpConfigPath = path.join(runDirectory, 'empty-mcp.json');
@@ -261,4 +268,4 @@ async function runOne(options) {
   return result;
 }
 
-module.exports = { runOne, harvestResiduals, determineStatus, buildPluginMetrics, buildQualityMetrics };
+module.exports = { runOne, harvestResiduals, determineStatus, buildPluginMetrics, buildQualityMetrics, killActiveChildren };
