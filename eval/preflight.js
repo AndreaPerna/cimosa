@@ -3,10 +3,10 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawn } = require('node:child_process');
+const { spawn } = require('node:child_process');
+const { resolveWorktree } = require('./lib/worktree');
 const { buildRunEnv, buildClaudeArgs, resolveClaudeExecutable } = require('./lib/env');
 
-const REPO_ROOT = path.resolve(__dirname, '..');
 const CONFIGS = ['none', 'lite', 'full'];
 const PREFLIGHT_PROMPT = 'Reply with exactly: OK';
 const TIMEOUT_MS = 120000;
@@ -57,15 +57,6 @@ function hashRealSettings() {
   };
 }
 
-function resolvePluginDirectory(ref) {
-  const sha = execFileSync('git', ['rev-parse', `${ref}^{commit}`], { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
-  const worktree = path.join(REPO_ROOT, 'eval', '.cache', 'worktrees', sha);
-  if (!fs.existsSync(worktree)) {
-    execFileSync('git', ['worktree', 'add', '--detach', worktree, sha], { cwd: REPO_ROOT, stdio: 'ignore' });
-  }
-  return worktree;
-}
-
 function runClaude(executable, args, env, cwd) {
   return new Promise((resolve) => {
     const child = spawn(executable, args, { env, cwd, shell: false, windowsHide: true });
@@ -104,7 +95,7 @@ async function main() {
   for (const name of ['home', 'tmp', 'work']) fs.mkdirSync(path.join(runDirectory, name));
   const mcpConfigPath = path.join(runDirectory, 'empty-mcp.json');
   fs.writeFileSync(mcpConfigPath, '{"mcpServers":{}}');
-  const pluginDirectory = options.config === 'none' ? null : resolvePluginDirectory(options.ref);
+  const pluginDirectory = options.config === 'none' ? null : resolveWorktree(options.ref).directory;
   const env = buildRunEnv({ runDirectory });
   const args = buildClaudeArgs({ pluginDirectory, mcpConfigPath, model: options.model, maxTurns: 2 });
   const { exitCode, stdout, stderr } = await runClaude(executable, args, env, path.join(runDirectory, 'work'));

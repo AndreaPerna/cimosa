@@ -1,0 +1,7 @@
+{
+  "name": "eval-task",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}

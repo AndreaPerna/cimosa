@@ -1,0 +1,6 @@
+{
+  "id": "t0-example",
+  "category": "normal",
+  "prompt": "Implement sum in src/sum.js as described in SPEC.md. Run the tests with `node --test tests/`.",
+  "maxTurns": 20
+}
