@@ -16,6 +16,7 @@ function buildPreToolUseDecision(permissionDecision, reason) {
 const buildPreToolUseDeny = (reason) => buildPreToolUseDecision('deny', reason);
 const buildPreToolUseAsk = (reason) => buildPreToolUseDecision('ask', reason);
 const buildStopBlock = (reason) => ({ decision: 'block', reason });
+const buildPostToolUseFeedback = (reason) => ({ decision: 'block', reason });
 const buildAdditionalContext = (hookEventName, additionalContext) => ({
   hookSpecificOutput: { hookEventName, additionalContext },
 });
@@ -44,7 +45,20 @@ function runHook(handler) {
   }
 }
 
+// Same contract as runHook for handlers that need to await child processes.
+async function runHookAsync(handler) {
+  process.exitCode = 0;
+  try {
+    const output = await handler(readHookInput());
+    if (output) emit(output);
+  } catch {
+    // intentionally silent: exit 0 with no output means no decision
+  }
+}
+
 module.exports = {
+  buildPostToolUseFeedback,
+  runHookAsync,
   buildPreToolUseDeny,
   buildPreToolUseAsk,
   buildStopBlock,

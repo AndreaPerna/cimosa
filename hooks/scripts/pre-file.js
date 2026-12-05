@@ -3,7 +3,7 @@ const path = require('node:path');
 const { runHook, buildPreToolUseDeny, buildPreToolUseAsk } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
 const { getProjectRoot, resolveStateDir, getDiffsDir } = require('./lib/state');
-const { normalizePath, isSensitivePath } = require('./lib/match');
+const { normalizePath, isSensitivePath, matchesAnyGlob, toProjectRelativePath } = require('./lib/match');
 
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const DIFF_READER_AGENT_TYPE = /^string:(anti-cheat-judge|reviewer-(correctness|security|tests))$/;
@@ -66,6 +66,15 @@ function findFullLevelAskReason(targets) {
   return null;
 }
 
+function findTestPathAskReason(pathInputs, workingDirectory, config) {
+  const projectRoot = getProjectRoot(workingDirectory);
+  for (const value of pathInputs) {
+    const relativePath = toProjectRelativePath(projectRoot, path.resolve(workingDirectory, value));
+    if (matchesAnyGlob(relativePath, config.testPaths)) return `This edits a test file (${relativePath}, matches testPaths).`;
+  }
+  return null;
+}
+
 function decideStateAccess(input, targets, workingDirectory) {
   if (!isFullLevel(workingDirectory)) return null;
   if (isAllowedDiffRead(input, targets, workingDirectory)) return null;
@@ -83,8 +92,10 @@ function decideFileAccess(input) {
   if (stateRoot && targets.some((target) => isInside(stateRoot, target))) return decideStateAccess(input, targets, workingDirectory);
 
   if (!WRITE_TOOLS.has(input.tool_name)) return null;
-  const askReason = findFullLevelAskReason(targets);
-  return askReason && isFullLevel(workingDirectory) ? buildPreToolUseAsk(askReason) : null;
+  const config = loadConfig(getProjectRoot(workingDirectory));
+  if (config.level !== 'full') return null;
+  const askReason = findFullLevelAskReason(targets) || findTestPathAskReason(pathInputs, workingDirectory, config);
+  return askReason ? buildPreToolUseAsk(askReason) : null;
 }
 
 runHook(decideFileAccess);

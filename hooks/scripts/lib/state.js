@@ -163,7 +163,52 @@ function writeDiffFileIfAbsent(stateDir, diffHashValue, diffText) {
   return file;
 }
 
+// Hash-keyed marker files: presence means "yes", content is irrelevant.
+const getMarkerPath = (stateDir, kind, diffHashValue) => path.join(stateDir, kind, diffHashValue);
+const hasMarker = (stateDir, kind, diffHashValue) => fs.existsSync(getMarkerPath(stateDir, kind, diffHashValue));
+const writeMarker = (stateDir, kind, diffHashValue) => writeFileAtomic(getMarkerPath(stateDir, kind, diffHashValue), '');
+
+const markDiffValidated = (stateDir, diffHashValue) => writeMarker(stateDir, 'validated', diffHashValue);
+const isDiffValidated = (stateDir, diffHashValue) => hasMarker(stateDir, 'validated', diffHashValue);
+const markChecksGreen = (stateDir, diffHashValue) => writeMarker(stateDir, 'green', diffHashValue);
+const areChecksGreen = (stateDir, diffHashValue) => hasMarker(stateDir, 'green', diffHashValue);
+
+function readEscapedHash(stateDir) {
+  try {
+    return fs.readFileSync(path.join(stateDir, 'escaped-hash'), 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+// Moves the diff reference to the current HEAD (empty tree without commits) and returns it.
+function advanceBaseSha(root, stateDir) {
+  const newBaseSha = getHeadSha(root) || EMPTY_TREE_SHA;
+  writeBaseSha(stateDir, newBaseSha);
+  return newBaseSha;
+}
+
+function deleteDiffFiles(stateDir) {
+  const diffsDirectory = getDiffsDir(stateDir);
+  let names = [];
+  try {
+    names = fs.readdirSync(diffsDirectory);
+  } catch {
+    return;
+  }
+  for (const name of names.filter((entry) => entry.endsWith('.diff'))) {
+    fs.rmSync(path.join(diffsDirectory, name), { force: true });
+  }
+}
+
 module.exports = {
+  markDiffValidated,
+  isDiffValidated,
+  markChecksGreen,
+  areChecksGreen,
+  readEscapedHash,
+  advanceBaseSha,
+  deleteDiffFiles,
   MISSING_DATA_DIR_WARNING,
   EMPTY_TREE_SHA,
   getProjectKey,
@@ -175,6 +220,7 @@ module.exports = {
   getHeadSha,
   diffHash,
   getDiffSnapshot,
+  writeFileAtomic,
   readBaseSha,
   writeBaseSha,
   readVerdict,

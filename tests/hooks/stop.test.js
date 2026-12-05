@@ -1,0 +1,284 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawn } = require('node:child_process');
+const state = require('../../hooks/scripts/lib/state');
+const { runCommand } = require('../../hooks/scripts/lib/command-runner');
+
+const scriptPath = path.join(__dirname, '..', '..', 'hooks', 'scripts', 'stop.js');
+const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-stop-'));
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
+const commitAll = (root, message) => {
+  git(root, 'add', '-A');
+  git(root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', message);
+};
+
+// Check tool: records each run in an external log, prints a marker, and can fail, touch a file or hang.
+const toolsDirectory = makeTempDirectory();
+const toolScript = path.join(toolsDirectory, 'tool.js');
+fs.writeFileSync(toolScript, [
+  "const fs = require('node:fs');",
+  "const [, , logFile, name, mode, extra] = process.argv;",
+  "fs.appendFileSync(logFile, name + '\\n');",
+  "console.log(name.toUpperCase() + '-OUTPUT-MARKER');",
+  "if (mode === 'fail') process.exit(1);",
+  "if (mode === 'touch') fs.appendFileSync(extra, 'changed by check\\n');",
+  "if (mode === 'hang') {",
+  "  const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });",
+  "  fs.writeFileSync(extra, String(child.pid));",
+  "  setInterval(() => {}, 1000);",
+  "}",
+].join('\n'));
+
+function makeProject({ level = 'full', modes = {}, withTest = true, commit = true } = {}) {
+  const root = makeTempDirectory();
+  const runLog = path.join(makeTempDirectory(), 'runs.log');
+  const dataDir = makeTempDirectory();
+  git(root, 'init', '-q');
+  fs.writeFileSync(path.join(root, 'a.txt'), 'a\n');
+  const command = (name, extra = '') => `node "${toolScript}" "${runLog}" ${name} ${modes[name] || 'ok'} ${extra}`.trim();
+  const commands = { lint: command('lint'), typecheck: command('typecheck'), architecture: command('architecture') };
+  if (withTest) commands.test = command('test', path.join(root, 'a.txt'));
+  fs.mkdirSync(path.join(root, '.string'));
+  fs.writeFileSync(path.join(root, '.string', 'config.json'), JSON.stringify({ level, commands }));
+  if (commit) commitAll(root, 'init');
+  const env = { CLAUDE_PLUGIN_DATA: dataDir };
+  const stateDir = state.resolveStateDir(root, env).dir;
+  if (commit) state.writeBaseSha(stateDir, state.getHeadSha(root));
+  return { root, runLog, dataDir, stateDir, commands, env };
+}
+
+const runs = (project) => (fs.existsSync(project.runLog) ? fs.readFileSync(project.runLog, 'utf8').split('\n').filter(Boolean) : []);
+const withEvidence = (project) => `Ran ${project.commands.test}\nTEST-OUTPUT-MARKER\nall green`;
+const modify = (project, text = 'edit\n') => fs.appendFileSync(path.join(project.root, 'a.txt'), text);
+const currentHash = (project) => state.getDiffSnapshot(project.root, state.readBaseSha(project.stateDir)).hash;
+
+function runStop(project, { message = withEvidence(project), env = {}, cwd = project.root, keepData = true } = {}) {
+  const fullEnv = { ...process.env, ...env };
+  delete fullEnv.CLAUDE_PLUGIN_DATA;
+  if (keepData) fullEnv.CLAUDE_PLUGIN_DATA = project.dataDir;
+  return new Promise((resolve) => {
+    const child = spawn('node', [scriptPath], { env: fullEnv, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('close', (status) => resolve({ status, stdout, stderr, output: stdout ? JSON.parse(stdout) : null }));
+    child.stdin.end(JSON.stringify({ cwd, last_assistant_message: message }));
+  });
+}
+
+test('stop does nothing in lite and with absent config, even with a diff', async () => {
+  const lite = makeProject({ level: 'lite' });
+  modify(lite);
+  const absent = makeProject();
+  fs.rmSync(path.join(absent.root, '.string'), { recursive: true });
+  modify(absent);
+  for (const project of [lite, absent]) {
+    const result = await runStop(project);
+    assert.deepEqual([result.status, result.stdout, result.stderr], [0, '', '']);
+    assert.deepEqual(runs(project), []);
+  }
+});
+
+test('stop skips an empty diff and runs nothing', async () => {
+  const project = makeProject();
+  const result = await runStop(project);
+  assert.deepEqual([result.stdout, result.stderr], ['', '']);
+  assert.deepEqual(runs(project), []);
+});
+
+test('stop runs lint, typecheck, architecture, test in order and validates on green with evidence', async () => {
+  const project = makeProject();
+  modify(project);
+  const hash = currentHash(project);
+  const result = await runStop(project);
+  assert.deepEqual([result.stdout, result.stderr], ['', '']);
+  assert.deepEqual(runs(project), ['lint', 'typecheck', 'architecture', 'test']);
+  assert.ok(state.areChecksGreen(project.stateDir, hash));
+  assert.ok(state.isDiffValidated(project.stateDir, hash));
+  assert.equal(state.readBaseSha(project.stateDir), state.getHeadSha(project.root));
+});
+
+test('stop skips an already validated diff on the next run', async () => {
+  const project = makeProject();
+  modify(project);
+  await runStop(project);
+  const result = await runStop(project);
+  assert.equal(result.stdout, '');
+  assert.equal(runs(project).length, 4);
+});
+
+test('stop skips a diff equal to escapedHash', async () => {
+  const project = makeProject();
+  modify(project);
+  fs.writeFileSync(path.join(project.stateDir, 'escaped-hash'), currentHash(project));
+  const result = await runStop(project);
+  assert.equal(result.stdout, '');
+  assert.deepEqual(runs(project), []);
+});
+
+for (const failing of ['lint', 'typecheck', 'architecture', 'test']) {
+  test(`stop blocks with the output tail when ${failing} fails and runs nothing after it`, async () => {
+    const project = makeProject({ modes: { [failing]: 'fail' } });
+    modify(project);
+    const result = await runStop(project);
+    assert.equal(result.output.decision, 'block');
+    assert.match(result.output.reason, new RegExp(`${failing} command failed`));
+    assert.match(result.output.reason, new RegExp(`${failing.toUpperCase()}-OUTPUT-MARKER`));
+    const order = ['lint', 'typecheck', 'architecture', 'test'];
+    assert.deepEqual(runs(project), order.slice(0, order.indexOf(failing) + 1));
+    assert.equal(state.isDiffValidated(project.stateDir, currentHash(project)), false);
+  });
+}
+
+test('stop checks evidence only after the commands pass, with the hook command and output tail in the reason', async () => {
+  const failing = makeProject({ modes: { lint: 'fail' } });
+  modify(failing);
+  const failingResult = await runStop(failing, { message: 'done' });
+  assert.match(failingResult.output.reason, /lint command failed/);
+  assert.doesNotMatch(failingResult.output.reason, /final message/);
+
+  const project = makeProject();
+  modify(project);
+  for (const message of ['done', `ran ${project.commands.test}`, `${project.commands.test}\n\`\`\``, null]) {
+    const result = await runStop(project, { message });
+    assert.equal(result.output.decision, 'block');
+    assert.ok(result.output.reason.includes(project.commands.test));
+    assert.match(result.output.reason, /TEST-OUTPUT-MARKER/);
+    assert.equal(state.isDiffValidated(project.stateDir, currentHash(project)), false);
+  }
+});
+
+test('stop needs no evidence when no test command is configured', async () => {
+  const project = makeProject({ withTest: false });
+  modify(project);
+  const result = await runStop(project, { message: 'done' });
+  assert.equal(result.stdout, '');
+  assert.deepEqual(runs(project), ['lint', 'typecheck', 'architecture']);
+});
+
+test('stop blocks on a change committed after baseSha was initialized and then advances baseSha', async () => {
+  const project = makeProject();
+  modify(project);
+  commitAll(project.root, 'work');
+  const result = await runStop(project);
+  assert.equal(result.stdout, '');
+  assert.deepEqual(runs(project), ['lint', 'typecheck', 'architecture', 'test']);
+  assert.equal(state.readBaseSha(project.stateDir), state.getHeadSha(project.root));
+  const second = await runStop(project);
+  assert.equal(second.stdout, '');
+  assert.equal(runs(project).length, 4);
+});
+
+test('stop does not rerun commands or evidence when the checks are cached green for the hash', async () => {
+  const project = makeProject({ modes: { lint: 'fail' } });
+  modify(project);
+  state.markChecksGreen(project.stateDir, currentHash(project));
+  const result = await runStop(project, { message: 'no evidence at all' });
+  assert.equal(result.stdout, '');
+  assert.deepEqual(runs(project), []);
+});
+
+test('stop judges the pre-check hash and registers the post-check hash as validated with a warning', async () => {
+  const project = makeProject({ modes: { test: 'touch' } });
+  modify(project);
+  const preHash = currentHash(project);
+  const result = await runStop(project);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /checks changed files/);
+  const postHash = currentHash(project);
+  assert.notEqual(preHash, postHash);
+  assert.ok(state.isDiffValidated(project.stateDir, preHash));
+  assert.ok(state.isDiffValidated(project.stateDir, postHash));
+});
+
+test('stop with an unreachable baseSha treats the diff as non-empty, warns, and realigns baseSha on success', async () => {
+  const project = makeProject();
+  state.writeBaseSha(project.stateDir, 'f'.repeat(40));
+  const result = await runStop(project);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /unreachable/);
+  assert.equal(runs(project).length, 4);
+  assert.equal(state.readBaseSha(project.stateDir), state.getHeadSha(project.root));
+  const blocked = makeProject({ modes: { lint: 'fail' } });
+  state.writeBaseSha(blocked.stateDir, 'f'.repeat(40));
+  const blockedResult = await runStop(blocked);
+  assert.match(blockedResult.output.reason, /lint command failed[\s\S]*Warning: baseSha .* unreachable/);
+});
+
+test('stop without baseSha diffs against HEAD with a warning', async () => {
+  const project = makeProject();
+  fs.rmSync(path.join(project.stateDir, 'base-sha'));
+  modify(project);
+  const result = await runStop(project);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /baseSha is missing/);
+  assert.equal(runs(project).length, 4);
+  assert.equal(state.readBaseSha(project.stateDir), state.getHeadSha(project.root));
+});
+
+test('stop always runs the checks, with a warning, without CLAUDE_PLUGIN_DATA or outside git', async () => {
+  const project = makeProject();
+  modify(project);
+  const noData = await runStop(project, { keepData: false });
+  assert.equal(noData.stdout, '');
+  assert.match(noData.stderr, /CLAUDE_PLUGIN_DATA/);
+  await runStop(project, { keepData: false });
+  assert.equal(runs(project).length, 8);
+
+  const outside = makeProject({ commit: false });
+  fs.rmSync(path.join(outside.root, '.git'), { recursive: true, force: true });
+  const outsideResult = await runStop(outside);
+  assert.match(outsideResult.stderr, /not a git repository/);
+  assert.equal(runs(outside).length, 4);
+});
+
+test('stop runs against an unborn repository with changes', async () => {
+  const project = makeProject({ commit: false });
+  state.writeBaseSha(project.stateDir, state.EMPTY_TREE_SHA);
+  const result = await runStop(project);
+  assert.equal(result.stdout, '');
+  assert.equal(runs(project).length, 4);
+});
+
+function isProcessAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+test('stop blocks with "timeout" at the deadline and kills the whole process tree', async () => {
+  const project = makeProject({ modes: { lint: 'hang' } });
+  const pidFile = path.join(makeTempDirectory(), 'grandchild.pid');
+  const config = JSON.parse(fs.readFileSync(path.join(project.root, '.string', 'config.json'), 'utf8'));
+  config.commands.lint = `node "${toolScript}" "${project.runLog}" lint hang "${pidFile}"`;
+  fs.writeFileSync(path.join(project.root, '.string', 'config.json'), JSON.stringify(config));
+  modify(project);
+  const startedAt = Date.now();
+  const result = await runStop(project, { env: { STRING_STOP_DEADLINE_MS: '2500' } });
+  assert.equal(result.output.decision, 'block');
+  assert.match(result.output.reason, /^timeout:/);
+  assert.ok(Date.now() - startedAt < 20000);
+  const grandchildPid = Number(fs.readFileSync(pidFile, 'utf8'));
+  for (let attempt = 0; attempt < 20 && isProcessAlive(grandchildPid); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(isProcessAlive(grandchildPid), false);
+});
+
+test('runCommand reports success, failure and an already expired deadline', async () => {
+  const deadlineAt = Date.now() + 30000;
+  const ok = await runCommand('node -e "console.log(1)"', { cwd: os.tmpdir(), deadlineAt });
+  assert.deepEqual([ok.status, ok.timedOut, ok.output.trim()], [0, false, '1']);
+  const failed = await runCommand('node -e "process.exit(3)"', { cwd: os.tmpdir(), deadlineAt });
+  assert.equal(failed.status, 3);
+  const expired = await runCommand('node -e "1"', { cwd: os.tmpdir(), deadlineAt: Date.now() - 1 });
+  assert.equal(expired.timedOut, true);
+});
