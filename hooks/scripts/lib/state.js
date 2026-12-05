@@ -114,6 +114,14 @@ function getDiffSnapshot(root, baseSha) {
   return { text, hash: diffHash(text), isEmpty: text === '', warning: null };
 }
 
+// Diff against baseSha; an unreachable baseSha falls back to the HEAD diff and is never treated as empty.
+function takeDiffSnapshot(root, stateDir) {
+  const baseSha = readBaseSha(stateDir);
+  const snapshot = getDiffSnapshot(root, baseSha);
+  if (!snapshot.warning) return { snapshot, isBaseUnreachable: false, isBaseMissing: !baseSha, warning: null };
+  return { snapshot: { ...getDiffSnapshot(root, null), isEmpty: false }, isBaseUnreachable: true, isBaseMissing: false, warning: snapshot.warning };
+}
+
 function readJsonOrNull(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -182,6 +190,51 @@ function readEscapedHash(stateDir) {
 }
 
 // Moves the diff reference to the current HEAD (empty tree without commits) and returns it.
+function writeEscapedHash(stateDir, diffHashValue) {
+  writeFileAtomic(path.join(stateDir, 'escaped-hash'), diffHashValue);
+}
+
+// One file per agent_id, so concurrent agents never share a write.
+const getAgentRecordPath = (stateDir, agentId) => path.join(stateDir, 'agents', `${agentId.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+
+function writeAgentHash(stateDir, agentId, diffHashValue) {
+  writeFileAtomic(getAgentRecordPath(stateDir, agentId), JSON.stringify({ hash: diffHashValue }));
+}
+
+function readAgentHash(stateDir, agentId) {
+  const record = readJsonOrNull(getAgentRecordPath(stateDir, agentId));
+  return record && typeof record.hash === 'string' ? record.hash : null;
+}
+
+// Exclusive creation: true only for the caller that created the marker, so a round is counted once per hash.
+function claimFailedRound(stateDir, diffHashValue) {
+  const marker = getMarkerPath(stateDir, 'rounds', diffHashValue);
+  fs.mkdirSync(path.dirname(marker), { recursive: true });
+  try {
+    fs.writeFileSync(marker, '', { flag: 'wx' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const FAILED_ROUNDS_FILE = 'failed-rounds';
+
+function readFailedRounds(stateDir) {
+  const count = Number.parseInt(readFileOrEmpty(path.join(stateDir, FAILED_ROUNDS_FILE)), 10);
+  return count > 0 ? count : 0;
+}
+
+const writeFailedRounds = (stateDir, count) => writeFileAtomic(path.join(stateDir, FAILED_ROUNDS_FILE), String(count));
+
+function readFileOrEmpty(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
 function advanceBaseSha(root, stateDir) {
   const newBaseSha = getHeadSha(root) || EMPTY_TREE_SHA;
   writeBaseSha(stateDir, newBaseSha);
@@ -202,6 +255,13 @@ function deleteDiffFiles(stateDir) {
 }
 
 module.exports = {
+  takeDiffSnapshot,
+  writeEscapedHash,
+  writeAgentHash,
+  readAgentHash,
+  claimFailedRound,
+  readFailedRounds,
+  writeFailedRounds,
   markDiffValidated,
   isDiffValidated,
   markChecksGreen,

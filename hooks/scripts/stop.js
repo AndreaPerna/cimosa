@@ -3,6 +3,7 @@ const path = require('node:path');
 const { runHookAsync, buildStopBlock } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
 const { runCommand, tailLines } = require('./lib/command-runner');
+const { REVIEW_AGENT_TYPES } = require('./lib/review-agents');
 const state = require('./lib/state');
 
 const DEFAULT_DEADLINE_MS = 540000;
@@ -12,14 +13,6 @@ const OUTPUT_TAIL_LINES = 30;
 function getDeadlineMs(env = process.env) {
   const configured = Number.parseInt(env.STRING_STOP_DEADLINE_MS, 10);
   return configured > 0 ? configured : DEFAULT_DEADLINE_MS;
-}
-
-// Diff taken against baseSha; an unreachable baseSha falls back to HEAD and is never treated as empty.
-function takeSnapshot(root, stateDir) {
-  const baseSha = state.readBaseSha(stateDir);
-  const snapshot = state.getDiffSnapshot(root, baseSha);
-  if (!snapshot.warning) return { snapshot, isBaseUnreachable: false, isBaseMissing: !baseSha, warning: null };
-  return { snapshot: { ...state.getDiffSnapshot(root, null), isEmpty: false }, isBaseUnreachable: true, isBaseMissing: false, warning: snapshot.warning };
 }
 
 function openDiffTracking(gitState, warnings) {
@@ -32,7 +25,7 @@ function openDiffTracking(gitState, warnings) {
     warnings.push(`${warning}; the stop checks always run`);
     return null;
   }
-  const taken = takeSnapshot(gitState.root, stateDir);
+  const taken = state.takeDiffSnapshot(gitState.root, stateDir);
   if (taken.warning) warnings.push(taken.warning);
   if (taken.isBaseMissing) warnings.push('baseSha is missing: the diff is taken against HEAD');
   return { root: gitState.root, stateDir, ...taken };
@@ -73,15 +66,48 @@ function buildMissingEvidenceReason(testCommand, testOutput) {
   ].join('\n');
 }
 
-// Hook point for the judge/review verdict gate: returns a block reason, or null when nothing blocks.
-function findGateBlockReason() {
-  return null;
+const MAX_FAILED_ROUNDS = 3;
+
+function buildRethinkReason(failedAgentTypes) {
+  return [
+    `The review has now failed ${MAX_FAILED_ROUNDS} rounds in a row (failing: ${failedAgentTypes.join(', ')}).`,
+    'Stop fixing: tell the user the current approach is not converging and propose rethinking it.',
+    'This block is shown once; the next stop on this same diff is let through without validating it.',
+  ].join('\n');
+}
+
+// One counted round per hash; the third consecutive failed round blocks once and writes escapedHash.
+function findFailedRoundReason(stateDir, hash, failedAgentTypes) {
+  if (state.claimFailedRound(stateDir, hash)) {
+    const failedRounds = state.readFailedRounds(stateDir) + 1;
+    if (failedRounds >= MAX_FAILED_ROUNDS) {
+      state.writeEscapedHash(stateDir, hash);
+      state.writeFailedRounds(stateDir, 0);
+      return buildRethinkReason(failedAgentTypes);
+    }
+    state.writeFailedRounds(stateDir, failedRounds);
+  }
+  return `The review round failed for the current diff: ${failedAgentTypes.join(', ')} returned STRING-VERDICT: FAIL. Fix the findings, re-run the checks, then run all four review agents again.`;
+}
+
+// Returns a block reason, or null when the four verdicts for the current hash are PASS (or the gate cannot apply).
+function findGateBlockReason(tracking) {
+  if (!tracking) return null;
+  const { stateDir, snapshot } = tracking;
+  const verdicts = REVIEW_AGENT_TYPES.map((agentType) => ({ agentType, record: state.readVerdict(stateDir, snapshot.hash, agentType) }));
+  const missing = verdicts.filter(({ record }) => !record).map(({ agentType }) => agentType);
+  if (missing.length > 0) {
+    return `No verdict for the current diff from: ${missing.join(', ')}. Run them now (each receives the diff from a hook) and end with the verdict line; a verdict for an earlier diff does not count.`;
+  }
+  const failed = verdicts.filter(({ record }) => record.verdict !== 'PASS').map(({ agentType }) => agentType);
+  return failed.length > 0 ? findFailedRoundReason(stateDir, snapshot.hash, failed) : null;
 }
 
 function recordValidation(tracking, validatedHash, warnings) {
   const { root, stateDir } = tracking;
   state.markDiffValidated(stateDir, validatedHash);
-  const postChecks = takeSnapshot(root, stateDir).snapshot;
+  state.writeFailedRounds(stateDir, 0);
+  const postChecks = state.takeDiffSnapshot(root, stateDir).snapshot;
   if (postChecks.hash !== validatedHash) {
     warnings.push('the checks changed files: the diff after the checks is registered as validated too');
     state.markDiffValidated(stateDir, postChecks.hash);
