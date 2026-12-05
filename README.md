@@ -87,3 +87,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Without Node no rule is active.
 - GitHub tool names may change: the header exclusion and the regex are both kept.
 - Without `CLAUDE_PLUGIN_DATA` the review gate and the skip logic are disabled with a warning, and the Stop checks always run.
+
+## Evaluation
+
+Setting `STRING_EVAL_TELEMETRY` to a file path makes every hook decision (deny, ask, block, context) append one JSON line `{ts, script, hookEventName, decision, reason}` to that file; `reason` is truncated to 300 characters and write errors are ignored. With the variable unset the cost is a single check and hook output is unchanged. The `eval/` harness uses it; see `eval/README.md`.
