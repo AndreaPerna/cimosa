@@ -57,7 +57,7 @@ function hashTaskContent(tasksRoot, taskId) {
   for (const root of roots) {
     for (const file of listFilesRecursively(root)) {
       hash.update(`${path.relative(tasksRoot, file).split(path.sep).join('/')}\0`);
-      hash.update(fs.readFileSync(file));
+      hash.update(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
       hash.update('\0');
     }
   }
