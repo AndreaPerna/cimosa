@@ -54,6 +54,13 @@ test('empty command strings count as missing', () => {
   assert.equal(config.warnings.length, COMMAND_NAMES.length);
 });
 
+test('release key is ignored without warnings', () => {
+  const release = { checks: ['npm run e2e'], steps: ['bump version'] };
+  const config = loadConfig(makeProject(JSON.stringify({ level: 'full', commands: fullCommands, testPaths: ['tests/**'], release })));
+  assert.equal(config.level, 'full');
+  assert.deepEqual(config.warnings, []);
+});
+
 test('malformed JSON warns and falls back to lite', () => {
   const config = loadConfig(makeProject('{ nope'));
   assert.equal(config.level, 'lite');

@@ -89,6 +89,11 @@ for (const [label, root] of everyLevel) {
   });
 }
 
+test('pre-bash allows the vendored security-audit validators in full', () => {
+  const validator = path.join(__dirname, '..', '..', 'skills', 'security-audit', 'validate-findings.cjs');
+  assert.equal(runBash(`node ${validator} out`, { cwd: projects.full }), null);
+});
+
 test('pre-bash reads the commit message from -F and --file', () => {
   const root = makeTempDirectory();
   fs.writeFileSync(path.join(root, 'bad.txt'), 'fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n');

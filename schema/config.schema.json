@@ -15,7 +15,15 @@
       },
       "additionalProperties": false
     },
-    "testPaths": { "type": "array", "items": { "type": "string" } }
+    "testPaths": { "type": "array", "items": { "type": "string" } },
+    "release": {
+      "type": "object",
+      "properties": {
+        "checks": { "type": "array", "items": { "type": "string" } },
+        "steps": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    }
   },
   "additionalProperties": false
 }
