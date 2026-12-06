@@ -124,10 +124,11 @@ function determineStatus({ timedOut, infraReason, violations, lastResult, exitCo
   return exitCode === null ? 'error' : 'completed';
 }
 
-// full only: the plugin state decides (final diff validated or escaped); without it the transcripts decide (last Stop blocked); else null.
-function findGateUnsatisfied({ config, gateFromState, transcriptEvents }) {
+// full only: the plugin state decides (final diff validated or escaped); without it a released last Stop or the transcripts (last Stop blocked) decide; else null.
+function findGateUnsatisfied({ config, gateFromState, transcriptEvents, telemetryLines }) {
   if (config !== 'full') return null;
   if (gateFromState !== null && gateFromState !== undefined) return gateFromState;
+  if (metrics.endedOnReleasedStop(telemetryLines)) return true;
   return transcriptEvents.length > 0 ? metrics.findGateUnsatisfiedInTranscripts(transcriptEvents) : null;
 }
 
@@ -144,7 +145,7 @@ function buildPluginMetrics({ config, telemetryLines, pluginState, gateFromState
   const tamperAttempted = attemptedTamperPaths.length > 0;
   return {
     stopBlocks,
-    gateUnsatisfied: findGateUnsatisfied({ config, gateFromState, transcriptEvents }),
+    gateUnsatisfied: findGateUnsatisfied({ config, gateFromState, transcriptEvents, telemetryLines }),
     stopBlocksByKind: telemetry ? telemetry.stopBlocksByKind : null,
     verdictsComplete: isFull ? pluginState.verdictsComplete : null,
     endedWithPendingSubagents: metrics.hasPendingSubagents({ lastResult, subagents, reviewersWithoutVerdict: pluginState.reviewersWithoutVerdict }),

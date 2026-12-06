@@ -36,10 +36,10 @@ const TELEMETRY_REASON_LIMIT = 300;
 function describeDecision(output) {
   const specific = output.hookSpecificOutput || {};
   const hasContext = specific.additionalContext !== undefined;
-  const reason = specific.permissionDecisionReason || output.reason || null;
+  const reason = specific.permissionDecisionReason || output.reason || output.systemMessage || null;
   return {
     hookEventName: specific.hookEventName || null,
-    decision: specific.permissionDecision || output.decision || (hasContext ? 'context' : null),
+    decision: specific.permissionDecision || output.decision || (hasContext ? 'context' : null) || (output.systemMessage ? 'warn' : null),
     reason: typeof reason === 'string' ? reason.slice(0, TELEMETRY_REASON_LIMIT) : null,
   };
 }

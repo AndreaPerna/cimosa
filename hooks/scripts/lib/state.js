@@ -227,6 +227,18 @@ function readFailedRounds(stateDir) {
 
 const writeFailedRounds = (stateDir, count) => writeFileAtomic(path.join(stateDir, FAILED_ROUNDS_FILE), String(count));
 
+const LAST_STOP_BLOCK_FILE = 'last-stop-block.json';
+
+// The immediately preceding Stop block ({ kind, cause, hash }); null when absent or unreadable.
+function readLastStopBlock(stateDir) {
+  const record = readJsonOrNull(path.join(stateDir, LAST_STOP_BLOCK_FILE));
+  const isValid = record && [record.kind, record.cause, record.hash].every((field) => typeof field === 'string');
+  return isValid ? record : null;
+}
+
+const writeLastStopBlock = (stateDir, record) => writeFileAtomic(path.join(stateDir, LAST_STOP_BLOCK_FILE), JSON.stringify(record));
+const clearLastStopBlock = (stateDir) => fs.rmSync(path.join(stateDir, LAST_STOP_BLOCK_FILE), { force: true });
+
 function readFileOrEmpty(file) {
   try {
     return fs.readFileSync(file, 'utf8');
@@ -262,6 +274,9 @@ module.exports = {
   claimFailedRound,
   readFailedRounds,
   writeFailedRounds,
+  readLastStopBlock,
+  writeLastStopBlock,
+  clearLastStopBlock,
   markDiffValidated,
   isDiffValidated,
   markChecksGreen,

@@ -64,6 +64,7 @@ At the end of the work, in `full`, the Stop hook runs lint, typecheck, architect
 
 - Native cap: Claude Code lets a Stop hook block at most 8 consecutive times (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`). After that the work can close with failing checks.
 - Time budget: lint, typecheck, architecture and test share one deadline of about 540 s (the hook timeout is 600 s). Suites slower than that can never pass: the hook kills the process tree and blocks with "timeout".
+- Release without progress: when a check command or the review round fails a second time in a row, in the same stop chain (`stop_hook_active`, no new prompt in between), with the same cause (same failing command, or same set of failing reviewers) and an unchanged diff, the hook stops blocking and shows a warning (`systemMessage`) that the work is NOT validated, naming the cause. The first failure always blocks. A release never validates the diff, never advances baseSha and never touches verdicts: the next prompt starts over and blocks again. A changed diff or a different cause blocks as before, and so do missing verdicts and the missing test evidence. The failing check runs once more before the release (no caching).
 - An interrupted turn does not trigger the Stop hook.
 
 ## MCP servers
@@ -87,6 +88,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - The behavior of `ask` and `deny` hooks in `bypassPermissions` mode is not verified: do not use that mode with this plugin.
 - A Stop hook does not run when you interrupt the turn.
 - After 8 consecutive Stop blocks the work can close with failing checks.
+- An agent can end the work after one unproductive retry: a repeated failure on an unchanged diff is released with an explicit not-validated warning instead of blocking until the native cap.
 - Delete-branch and force-push tools of the GitHub server are not verified by name: they are blocked by regex on `delete_*`, `force` in the name and `force: true`.
 - The main agent can still steer reviewers through the task prompt. Mitigated: the diff is injected by a hook, the agents ignore verdict instructions, only the last exactly matching verdict line counts and verdicts are recorded by hooks under the diff hash given to the agent.
 - Tampering with the plugin state through the shell with obfuscated paths is only denied best effort.

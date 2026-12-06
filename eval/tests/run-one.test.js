@@ -160,3 +160,18 @@ test('many total Stop blocks do not make a run unsolved when the gate was satisf
     assert.equal(unplugged.gateUnsatisfied, null);
   }
 });
+
+test('a run that ended on a released Stop is gate-unsatisfied even without plugin state, and not solved', () => {
+  const pluginState = { verdicts: [], verdictsComplete: false, reviewRounds: 0, judgeFail: false, reviewerFail: false, escaped: false, reviewersWithoutVerdict: 0 };
+  const stopLine = (decision) => ({ script: 'stop.js', hookEventName: null, decision, reason: 'x' });
+  const stopWithoutErrors = { type: 'system', subtype: 'stop_hook_summary', hookErrors: [] };
+  const plugin = (lines) => buildPluginMetrics({
+    config: 'full', telemetryLines: lines, pluginState, gateFromState: null, streamEvents: [], transcriptEvents: [stopWithoutErrors], subagents: [], lastResult: null, attemptedTamperPaths: [], grade: null,
+  });
+  assert.equal(plugin([stopLine('block'), stopLine('warn')]).gateUnsatisfied, true);
+  assert.equal(plugin([stopLine('block')]).gateUnsatisfied, false);
+  const grade = { quality: { hidden: { pass: 1, total: 1 }, solved: true } };
+  const released = plugin([stopLine('block'), stopLine('warn')]);
+  assert.equal(buildQualityMetrics(grade, 'completed', { subtype: 'success' }, released, { expectVisiblePass: true }).solved, false);
+  assert.equal(buildQualityMetrics(grade, 'completed', { subtype: 'success' }, released, { expectVisiblePass: false }).solved, true);
+});

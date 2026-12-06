@@ -86,3 +86,19 @@ test('telemetry describes block and context outputs and truncates long reasons',
   assert.deepEqual([block.decision, block.reason.length, block.hookEventName], ['block', 300, null]);
   assert.deepEqual([context.decision, context.hookEventName], ['context', 'SessionStart']);
 });
+
+test('telemetry records a systemMessage-only output as a warn decision with the message as reason', () => {
+  const telemetryPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'string-telemetry-')), 't.jsonl');
+  const previous = process.env.STRING_EVAL_TELEMETRY;
+  const originalWrite = process.stdout.write;
+  process.env.STRING_EVAL_TELEMETRY = telemetryPath;
+  process.stdout.write = () => true;
+  try {
+    io.emit({ systemMessage: 'WARNING: not validated' });
+  } finally {
+    process.stdout.write = originalWrite;
+    if (previous === undefined) delete process.env.STRING_EVAL_TELEMETRY; else process.env.STRING_EVAL_TELEMETRY = previous;
+  }
+  const [line] = fs.readFileSync(telemetryPath, 'utf8').trimEnd().split('\n').map((entry) => JSON.parse(entry));
+  assert.deepEqual([line.decision, line.reason], ['warn', 'WARNING: not validated']);
+});

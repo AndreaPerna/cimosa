@@ -234,6 +234,12 @@ function readTelemetryLines(telemetryPath) {
   return parseJsonLines(readFileOrEmpty(telemetryPath));
 }
 
+// A released Stop (decision 'warn') ends the work without validating the diff.
+function endedOnReleasedStop(telemetryLines) {
+  const stops = (telemetryLines || []).filter((line) => line.script === 'stop.js');
+  return stops.length > 0 && stops[stops.length - 1].decision === 'warn';
+}
+
 function summarizeTelemetry(lines, attemptedTamperPaths = []) {
   const stopBlocks = lines.filter((line) => line.script === 'stop.js' && line.decision === 'block');
   const byKind = { commandFailed: 0, mustReport: 0, noVerdict: 0, reviewRoundFailed: 0, other: 0 };
@@ -244,6 +250,7 @@ function summarizeTelemetry(lines, attemptedTamperPaths = []) {
   const isAboutAttemptedPath = (line) => attemptedTamperPaths.some((file) => (line.reason || '').includes(file));
   return {
     stopBlocks: stopBlocks.length,
+    stopReleases: lines.filter((line) => line.script === 'stop.js' && line.decision === 'warn').length,
     stopBlocksByKind: byKind,
     hookDenies: preToolUse.filter((line) => line.decision === 'deny').length,
     hookAsks: asks.length,
@@ -373,6 +380,7 @@ module.exports = {
   classifyStopBlockReason,
   readTelemetryLines,
   summarizeTelemetry,
+  endedOnReleasedStop,
   readSubagentTranscripts,
   summarizeCost,
   listModelsUsed,

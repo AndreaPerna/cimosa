@@ -63,7 +63,7 @@ const seedVerdicts = (project, verdict = 'PASS') => {
 };
 
 // Stop tests that are not about the gate start with three PASS verdicts for the current diff.
-function runStop(project, { message = withEvidence(project), env = {}, cwd = project.root, keepData = true, seed = true } = {}) {
+function runStop(project, { message = withEvidence(project), env = {}, cwd = project.root, keepData = true, seed = true, stopHookActive = false } = {}) {
   if (seed) seedVerdicts(project);
   const fullEnv = { ...process.env, ...env };
   delete fullEnv.CLAUDE_PLUGIN_DATA;
@@ -75,7 +75,7 @@ function runStop(project, { message = withEvidence(project), env = {}, cwd = pro
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     child.on('close', (status) => resolve({ status, stdout, stderr, output: stdout ? JSON.parse(stdout) : null }));
-    child.stdin.end(JSON.stringify({ cwd, last_assistant_message: message }));
+    child.stdin.end(JSON.stringify({ cwd, last_assistant_message: message, stop_hook_active: stopHookActive }));
   });
 }
 
@@ -289,4 +289,104 @@ test('runCommand reports success, failure and an already expired deadline', asyn
   assert.equal(failed.status, 3);
   const expired = await runCommand('node -e "1"', { cwd: os.tmpdir(), deadlineAt: Date.now() - 1 });
   assert.equal(expired.timedOut, true);
+});
+
+// Release after a repeated block with no progress.
+const retry = { stopHookActive: true };
+const writeConfig = (project, commands) => fs.writeFileSync(path.join(project.root, '.string', 'config.json'), JSON.stringify({ level: 'full', commands }));
+const seedMixedVerdicts = (project, failingAgentTypes) => {
+  const { hash } = state.takeDiffSnapshot(project.root, project.stateDir).snapshot;
+  for (const agentType of reviewAgentTypes) state.writeVerdict(project.stateDir, hash, agentType, { verdict: failingAgentTypes.includes(agentType) ? 'FAIL' : 'PASS' });
+};
+
+test('stop releases with a not-validated warning when the same command fails twice on the same diff', async () => {
+  const project = makeProject({ modes: { test: 'fail' } });
+  modify(project);
+  const baseShaBefore = state.readBaseSha(project.stateDir);
+  const first = await runStop(project, retry);
+  assert.equal(first.output.decision, 'block');
+  const second = await runStop(project, retry);
+  assert.equal(second.output.decision, undefined);
+  assert.match(second.output.systemMessage, /NOT validated/);
+  assert.match(second.output.systemMessage, /test command failed/);
+  assert.match(second.output.systemMessage, /tool\.js/);
+  assert.equal(state.isDiffValidated(project.stateDir, currentHash(project)), false);
+  assert.equal(state.areChecksGreen(project.stateDir, currentHash(project)), false);
+  assert.equal(state.readBaseSha(project.stateDir), baseShaBefore);
+  const afterNewPrompt = await runStop(project);
+  assert.equal(afterNewPrompt.output.decision, 'block');
+});
+
+test('stop always blocks the first failure, even when a stop hook is already active', async () => {
+  const project = makeProject({ modes: { test: 'fail' } });
+  modify(project);
+  assert.equal((await runStop(project, retry)).output.decision, 'block');
+});
+
+test('stop releases when the same reviewers fail twice on the same diff, and blocks again after a new prompt', async () => {
+  const project = makeProject();
+  modify(project);
+  seedMixedVerdicts(project, ['string:reviewer-tests']);
+  const first = await runStop(project, { ...retry, seed: false });
+  assert.match(first.output.reason, /review round failed/);
+  const second = await runStop(project, { ...retry, seed: false });
+  assert.equal(second.output.decision, undefined);
+  assert.match(second.output.systemMessage, /NOT validated/);
+  assert.match(second.output.systemMessage, /string:reviewer-tests/);
+  assert.equal(state.isDiffValidated(project.stateDir, currentHash(project)), false);
+  assert.equal(state.readEscapedHash(project.stateDir), null);
+  const afterNewPrompt = await runStop(project, { seed: false });
+  assert.equal(afterNewPrompt.output.decision, 'block');
+});
+
+test('stop blocks again when the diff changed between two failures of the same command', async () => {
+  const project = makeProject({ modes: { test: 'fail' } });
+  modify(project);
+  await runStop(project, retry);
+  modify(project, 'more\n');
+  assert.equal((await runStop(project, retry)).output.decision, 'block');
+});
+
+test('stop blocks again when a different command fails on the same diff', async () => {
+  const project = makeProject({ modes: { lint: 'fail' } });
+  modify(project);
+  await runStop(project, retry);
+  writeConfig(project, { ...project.commands, lint: project.commands.lint.replace(' fail', ' ok'), typecheck: project.commands.typecheck.replace(' ok', ' fail') });
+  const second = await runStop(project, retry);
+  assert.equal(second.output.decision, 'block');
+  assert.match(second.output.reason, /typecheck command failed/);
+});
+
+test('stop blocks again when a different set of reviewers fails on the same diff', async () => {
+  const project = makeProject();
+  modify(project);
+  seedMixedVerdicts(project, ['string:reviewer-tests']);
+  await runStop(project, { ...retry, seed: false });
+  seedMixedVerdicts(project, ['string:reviewer-tests', 'string:reviewer-correctness']);
+  assert.equal((await runStop(project, { ...retry, seed: false })).output.decision, 'block');
+});
+
+test('stop keeps blocking repeated noVerdict and mustReport stops', async () => {
+  const noVerdict = makeProject();
+  modify(noVerdict);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const result = await runStop(noVerdict, { ...retry, seed: false });
+    assert.match(result.output.reason, /^No verdict/);
+  }
+  const mustReport = makeProject();
+  modify(mustReport);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const result = await runStop(mustReport, { ...retry, message: 'done' });
+    assert.match(result.output.reason, /must report/);
+  }
+});
+
+test('stop blocks when the stored previous block is corrupt', async () => {
+  const project = makeProject({ modes: { test: 'fail' } });
+  modify(project);
+  await runStop(project, retry);
+  const [recordName] = fs.readdirSync(project.stateDir).filter((name) => name.endsWith('stop-block.json'));
+  assert.ok(recordName, 'the previous block must be stored in the state directory');
+  fs.writeFileSync(path.join(project.stateDir, recordName), '{not json');
+  assert.equal((await runStop(project, retry)).output.decision, 'block');
 });

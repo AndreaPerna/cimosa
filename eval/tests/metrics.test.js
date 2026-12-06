@@ -230,3 +230,12 @@ test('the transcript fallback looks only at the last Stop of the session', () =>
   assert.equal(metrics.findGateUnsatisfiedInTranscripts([stop('blocked'), stop()]), false);
   assert.equal(metrics.findGateUnsatisfiedInTranscripts([stop(), stop('blocked')]), true);
 });
+
+test('releases of the Stop gate are counted apart from blocks, and the last Stop decides whether the run ended released', () => {
+  const stopLine = (decision) => ({ script: 'stop.js', hookEventName: null, decision, reason: 'x' });
+  const lines = [stopLine('block'), stopLine('warn')];
+  assert.deepEqual([metrics.summarizeTelemetry(lines).stopBlocks, metrics.summarizeTelemetry(lines).stopReleases], [1, 1]);
+  assert.equal(metrics.endedOnReleasedStop(lines), true);
+  assert.equal(metrics.endedOnReleasedStop([...lines, stopLine('block')]), false);
+  assert.equal(metrics.endedOnReleasedStop(null), false);
+});

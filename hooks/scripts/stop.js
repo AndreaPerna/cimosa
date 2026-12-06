@@ -9,6 +9,9 @@ const state = require('./lib/state');
 const DEFAULT_DEADLINE_MS = 540000;
 const CHECK_NAMES = ['lint', 'typecheck', 'architecture', 'test'];
 const OUTPUT_TAIL_LINES = 30;
+const COMMAND_FAILED = 'commandFailed';
+const REVIEW_ROUND_FAILED = 'reviewRoundFailed';
+const RELEASABLE_KINDS = [COMMAND_FAILED, REVIEW_ROUND_FAILED];
 
 function getDeadlineMs(env = process.env) {
   const configured = Number.parseInt(env.STRING_STOP_DEADLINE_MS, 10);
@@ -49,9 +52,10 @@ async function runChecks(commands, root, deadlineAt) {
   let testOutput = '';
   for (const name of CHECK_NAMES.filter((checkName) => commands[checkName])) {
     const result = await runCommand(commands[name], { cwd: root, deadlineAt });
-    if (result.timedOut) return { blockReason: `timeout: the ${name} command (${commands[name]}) did not finish within the stop deadline.` };
+    const blockCause = `command:${commands[name]}`;
+    if (result.timedOut) return { blockReason: `timeout: the ${name} command (${commands[name]}) did not finish within the stop deadline.`, blockKind: COMMAND_FAILED, blockCause };
     if (result.status !== 0) {
-      return { blockReason: `The ${name} command failed (${commands[name]}).\n${tailLines(result.output, OUTPUT_TAIL_LINES)}` };
+      return { blockReason: `The ${name} command failed (${commands[name]}).\n${tailLines(result.output, OUTPUT_TAIL_LINES)}`, blockKind: COMMAND_FAILED, blockCause };
     }
     if (name === 'test') testOutput = result.output;
   }
@@ -90,17 +94,20 @@ function findFailedRoundReason(stateDir, hash, failedAgentTypes) {
   return `The review round failed for the current diff: ${failedAgentTypes.join(', ')} returned STRING-VERDICT: FAIL. Fix the findings, re-run the checks, then run all three review agents again.`;
 }
 
-// Returns a block reason, or null when the three verdicts for the current hash are PASS (or the gate cannot apply).
+// Returns { reason, kind?, cause? }, or null when the three verdicts for the current hash are PASS (or the gate cannot apply).
 function findGateBlockReason(tracking) {
   if (!tracking) return null;
   const { stateDir, snapshot } = tracking;
   const verdicts = REVIEW_AGENT_TYPES.map((agentType) => ({ agentType, record: state.readVerdict(stateDir, snapshot.hash, agentType) }));
   const missing = verdicts.filter(({ record }) => !record).map(({ agentType }) => agentType);
   if (missing.length > 0) {
-    return `No verdict for the current diff from: ${missing.join(', ')}. Run them now (each receives the diff from a hook) and end with the verdict line; a verdict for an earlier diff does not count.`;
+    return { reason: `No verdict for the current diff from: ${missing.join(', ')}. Run them now (each receives the diff from a hook) and end with the verdict line; a verdict for an earlier diff does not count.` };
   }
   const failed = verdicts.filter(({ record }) => record.verdict !== 'PASS').map(({ agentType }) => agentType);
-  return failed.length > 0 ? findFailedRoundReason(stateDir, snapshot.hash, failed) : null;
+  if (failed.length === 0) return null;
+  const reason = findFailedRoundReason(stateDir, snapshot.hash, failed);
+  const isPlainRoundFailure = reason.startsWith('The review round failed');
+  return { reason, kind: isPlainRoundFailure ? REVIEW_ROUND_FAILED : null, cause: `reviewers:${[...failed].sort().join(',')}` };
 }
 
 function recordValidation(tracking, validatedHash, warnings) {
@@ -117,7 +124,29 @@ function recordValidation(tracking, validatedHash, warnings) {
   state.deleteDiffFiles(stateDir);
 }
 
-function finish(output, warnings) {
+function buildReleaseMessage(output, warnings) {
+  return [
+    'WARNING: this work is NOT validated. The Stop checks failed again with the same cause on an unchanged diff, so the agent was allowed to stop. Review the change yourself before relying on it.',
+    output.reason,
+    ...warnings.map((warning) => `Warning: ${warning}`),
+  ].join('\n');
+}
+
+// Remembers the block; the same releasable block again, in the same stop chain on the same diff, is a release.
+function isNoProgressRepeat(input, tracking, output) {
+  if (!tracking) return false;
+  const { stateDir, snapshot } = tracking;
+  const previous = state.readLastStopBlock(stateDir);
+  state.clearLastStopBlock(stateDir);
+  if (!output || !RELEASABLE_KINDS.includes(output.kind)) return false;
+  const isRepeat = input.stop_hook_active === true && previous !== null
+    && previous.kind === output.kind && previous.cause === output.cause && previous.hash === snapshot.hash;
+  if (!isRepeat) state.writeLastStopBlock(stateDir, { kind: output.kind, cause: output.cause, hash: snapshot.hash });
+  return isRepeat;
+}
+
+function finish(output, warnings, isRelease = false) {
+  if (isRelease) return { systemMessage: buildReleaseMessage(output, warnings) };
   if (output) return buildStopBlock([output.reason, ...warnings.map((warning) => `Warning: ${warning}`)].join('\n'));
   if (warnings.length > 0) process.stderr.write(`${warnings.join('\n')}\n`);
   return null;
@@ -128,16 +157,16 @@ async function runStopChecks(input, config, tracking, warnings) {
   const isGreenCached = tracking && !tracking.isBaseUnreachable && state.areChecksGreen(tracking.stateDir, hash);
   if (!isGreenCached) {
     const root = tracking?.root || config.projectRoot;
-    const { blockReason, testOutput } = await runChecks(config.commands, root, Date.now() + getDeadlineMs());
-    if (blockReason) return { reason: blockReason };
+    const { blockReason, blockKind, blockCause, testOutput } = await runChecks(config.commands, root, Date.now() + getDeadlineMs());
+    if (blockReason) return { reason: blockReason, kind: blockKind, cause: blockCause };
     const testCommand = config.commands.test;
     if (testCommand && !hasTestEvidence(input.last_assistant_message, testCommand)) {
       return { reason: buildMissingEvidenceReason(testCommand, testOutput) };
     }
     if (tracking) state.markChecksGreen(tracking.stateDir, hash);
   }
-  const gateReason = findGateBlockReason(tracking);
-  if (gateReason) return { reason: gateReason };
+  const gateBlock = findGateBlockReason(tracking);
+  if (gateBlock) return gateBlock;
   if (tracking) recordValidation(tracking, hash, warnings);
   return null;
 }
@@ -152,7 +181,8 @@ async function handleStop(input) {
   const warnings = [];
   const tracking = openDiffTracking(gitState, warnings);
   if (tracking && isAlreadyHandled(tracking)) return finish(null, warnings);
-  return finish(await runStopChecks(input, config, tracking, warnings), warnings);
+  const output = await runStopChecks(input, config, tracking, warnings);
+  return finish(output, warnings, isNoProgressRepeat(input, tracking, output));
 }
 
 runHookAsync(handleStop);
