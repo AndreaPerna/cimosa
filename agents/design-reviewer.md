@@ -2,7 +2,7 @@
 name: design-reviewer
 description: Reviews a design document and plan in a fresh context before implementation. Read-only.
 tools: Read, Grep, Glob
-disallowedTools: Edit, Write, MultiEdit, NotebookEdit, Bash
+disallowedTools: Edit, Write, MultiEdit, NotebookEdit, Bash, PowerShell
 model: sonnet
 ---
 

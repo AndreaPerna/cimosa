@@ -62,7 +62,7 @@ test('agents are read-only, all use sonnet, and verdict instructions are present
     const text = fs.readFileSync(path.join(pluginRoot, 'agents', `${name}.md`), 'utf8');
     const frontmatter = text.split('---')[1];
     const tools = frontmatter.match(/^tools: (.*)$/m)[1].split(/,\s*/);
-    for (const writer of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash']) {
+    for (const writer of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell']) {
       assert.equal(tools.includes(writer), false, `${name} tools ${writer}`);
       assert.match(frontmatter, new RegExp(`^disallowedTools: .*\\b${writer}\\b`, 'm'));
     }

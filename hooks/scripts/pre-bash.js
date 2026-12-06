@@ -18,9 +18,9 @@ function isFullLevel(workingDirectory) {
   return loadConfig(getProjectRoot(workingDirectory)).level === 'full';
 }
 
-function decideFullLevelRules(command, workingDirectory) {
+function decideFullLevelRules(command, workingDirectory, isPowerShell) {
   const referencesData = referencesPluginData(command);
-  const installReason = referencesData ? null : findDependencyInstallReason(command);
+  const installReason = referencesData ? null : findDependencyInstallReason(command, { isPowerShell });
   if (!referencesData && !installReason) return null;
   if (!isFullLevel(workingDirectory)) return null;
   return referencesData ? buildPreToolUseDeny(PLUGIN_DATA_DENY_REASON) : buildPreToolUseAsk(installReason);
@@ -30,9 +30,10 @@ function decideBashCommand(input) {
   const command = input.tool_input && input.tool_input.command;
   if (typeof command !== 'string' || command.trim() === '') return null;
   const workingDirectory = input.cwd || process.cwd();
-  const denyReason = findDenyReason(command) || findAiAttributionReason(command, workingDirectory);
+  const isPowerShell = input.tool_name === 'PowerShell';
+  const denyReason = findDenyReason(command, { isPowerShell }) || findAiAttributionReason(command, workingDirectory, isPowerShell);
   if (denyReason) return buildPreToolUseDeny(denyReason);
-  return decideFullLevelRules(command, workingDirectory);
+  return decideFullLevelRules(command, workingDirectory, isPowerShell);
 }
 
 runHook(decideBashCommand);

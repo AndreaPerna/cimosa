@@ -7,13 +7,22 @@ const MAX_SHELL_NESTING = 2;
 const MAX_COMMIT_MESSAGE_FILE_BYTES = 1024 * 1024;
 const WRAPPER_COMMANDS = new Set(['sudo', 'command', 'builtin', 'time', 'nohup', 'env', 'exec', 'npx', 'pnpx', 'bunx']);
 const SHELL_COMMANDS = new Set(['bash', 'sh', 'zsh', 'powershell', 'pwsh', 'cmd']);
-const INLINE_SCRIPT_FLAGS = /^(-c|-lc|-command|-encodedcommand|\/c)$/i;
+const POWERSHELL_COMMANDS = new Set(['powershell', 'pwsh']);
+const INLINE_SCRIPT_FLAGS = /^(-c|-lc|-comm?a?n?d?|-encodedcommand|\/c)$/i;
 const POWERSHELL_DELETE_COMMANDS = new Set(['remove-item', 'ri']);
 const CMD_DELETE_COMMANDS = new Set(['rd', 'rmdir', 'del', 'erase']);
+const POWERSHELL_LIST_COMMANDS = new Set(['get-childitem', 'gci', 'dir', 'ls', 'get-item', 'gi']);
+const POWERSHELL_SEARCH_COMMANDS = new Set(['select-string', 'sls']);
+const POWERSHELL_COPY_COMMANDS = new Set(['copy-item', 'cpi']);
+// Parameters that take a value; every other -Name is read as a switch.
+const POWERSHELL_VALUE_PARAMETERS = ['path', 'literalpath', 'filter', 'include', 'exclude', 'pattern', 'encoding', 'context', 'erroraction', 'ea', 'depth', 'attributes'];
+const POWERSHELL_RECURSE_PARAMETER = /^-r(?:e(?:c(?:u(?:r(?:se?)?)?)?)?)?(?::\$?true)?$/i;
+const DOTNET_FILE_READ = /\[(?:system\.)?io\.(?:file\]::(?:read|open|copy)|streamreader\]::new)/i;
 const FILE_READER_COMMANDS = new Set([
   'cat', 'type', 'head', 'tail', 'less', 'more', 'get-content', 'gc', 'bat', 'nl', 'base64', 'xxd', 'strings', 'cp', 'copy',
 ]);
 const BROAD_DELETE_TARGETS = new Set(['', '~', '.', '..', '*', '/*', './*', '../*', '~/*', '$home', '${home}', '$home/*', '$env:userprofile', '%userprofile%']);
+const POWERSHELL_BROAD_DELETE_TARGET = /^\$(?:pwd(?:\.path)?|env:userprofile|env:systemdrive)(?:\/\*)?$/;
 const PUBLISH_COMMANDS = [
   ['npm', ['publish']], ['pnpm', ['publish']], ['yarn', ['publish']], ['yarn', ['npm', 'publish']], ['bun', ['publish']],
   ['cargo', ['publish']], ['gem', ['push']], ['twine', ['upload']], ['docker', ['push']], ['dotnet', ['nuget', 'push']],
@@ -22,6 +31,7 @@ const PUBLISH_COMMANDS = [
 ];
 const PRODUCTION_FLAG_DEPLOYERS = new Set(['vercel', 'netlify']);
 const PRODUCTION_ENVIRONMENT_ASSIGNMENT = /^(RAILS_ENV|NODE_ENV|APP_ENV|ENVIRONMENT|FLASK_ENV|DJANGO_ENV)=(production|prod)$/i;
+const POWERSHELL_PRODUCTION_ASSIGNMENT = /\$env:(RAILS_ENV|NODE_ENV|APP_ENV|ENVIRONMENT|FLASK_ENV|DJANGO_ENV)\s*=\s*['"]?(production|prod)\b/i;
 const INSTALL_SUBCOMMANDS = {
   npm: ['install', 'i', 'add'], pnpm: ['add', 'install', 'i'], yarn: ['add'], bun: ['add', 'install', 'i'],
   pip: ['install'], pip3: ['install'], uv: ['add'], poetry: ['add'], cargo: ['add'], go: ['get'], composer: ['require'],
@@ -35,13 +45,30 @@ const AI_ATTRIBUTION_PATTERNS = [
   /claude\.(?:com|ai)\/(?:claude-)?code/i,
 ];
 
+// Rewrites the PowerShell syntax the tokenizer does not know: a here-string becomes one quoted token, ${x} becomes $x,
+// block comments and redirections to a stream or $null are dropped, a comma list (also across lines) becomes one token.
+function normalizePowerShell(command) {
+  return command
+    .replace(/\r\n/g, '\n')
+    .replace(/@(['"])[ \t]*\n([\s\S]*?)^\1@/gm, (match, quote, body) => `"${body.replace(/["`]/g, ' ')}"`)
+    .replace(/\$\{([\w:]+)\}/g, (match, name) => `$${name}`)
+    .replace(/<#[\s\S]*?#>/g, ' ')
+    .replace(/[ \t][\d*]?>>?[ \t]*(?:&\d|\$null\b)/gi, ' ')
+    .replace(/(?<=^[^#\n]*),[ \t]*\n\s*/gm, ',')
+    .replace(/[ \t]*,[ \t]*/g, ',');
+}
+
 // Splits a command line into segments (on ; & | newline and parentheses) of quote-aware tokens.
-function tokenizeCommand(command) {
+// In PowerShell braces also split, and the backtick is the escape and line continuation character.
+function tokenizeCommand(command, isPowerShell = false) {
+  const separators = isPowerShell ? ';&|\n\r(){}' : ';&|\n\r()`';
   const segments = [];
   let tokens = [];
   let current = '';
   let hasToken = false;
   let quote = null;
+  let isEscaped = false;
+  let isComment = false;
   const endToken = () => {
     if (hasToken) tokens.push(current);
     current = '';
@@ -52,14 +79,28 @@ function tokenizeCommand(command) {
     if (tokens.length > 0) segments.push(tokens);
     tokens = [];
   };
-  for (const character of command) {
-    if (quote) {
+  for (const character of isPowerShell ? normalizePowerShell(command) : command) {
+    if (isComment && character !== '\n') continue;
+    isComment = false;
+    if (isEscaped) {
+      isEscaped = false;
+      if (character === '\n' && !quote) {
+        endToken();
+      } else {
+        current += character;
+        hasToken = true;
+      }
+    } else if (isPowerShell && character === '`' && quote !== "'") {
+      isEscaped = true;
+    } else if (quote) {
       if (character === quote) quote = null;
       else current += character;
     } else if (character === '"' || character === "'") {
       quote = character;
       hasToken = true;
-    } else if (';&|\n\r()`'.includes(character)) {
+    } else if (isPowerShell && character === '#' && !hasToken) {
+      isComment = true;
+    } else if (separators.includes(character)) {
       endSegment();
     } else if (/\s/.test(character)) {
       endToken();
@@ -77,7 +118,19 @@ function getBinaryName(token) {
   return lastSegment.replace(/\.(exe|cmd|bat|ps1)$/, '');
 }
 
-function stripWrappers(tokens) {
+// Drops "$x =", "$x in" (foreach), return and the dot operator, which can precede a PowerShell command.
+function stripPowerShellPrefix(tokens) {
+  if (tokens[0] === '.' || tokens[0].toLowerCase() === 'return') return tokens.slice(1);
+  if (!/^[$[]/.test(tokens[0])) return tokens;
+  if (tokens[1] === 'in') return tokens.slice(2);
+  const index = tokens.slice(0, 3).findIndex((token) => token.includes('='));
+  if (index === -1) return tokens;
+  const assigned = tokens[index].slice(tokens[index].indexOf('=') + 1);
+  return assigned ? [assigned, ...tokens.slice(index + 1)] : tokens.slice(index + 1);
+}
+
+function stripWrappers(rawTokens, isPowerShell) {
+  const tokens = isPowerShell ? stripPowerShellPrefix(rawTokens) : rawTokens;
   let index = 0;
   while (index < tokens.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[index]) || WRAPPER_COMMANDS.has(getBinaryName(tokens[index])))) {
     index += 1;
@@ -88,13 +141,15 @@ function stripWrappers(tokens) {
 const isFlag = (token) => token.startsWith('-');
 const hasShortFlag = (args, letter) => args.some((arg) => /^-[A-Za-z]+$/.test(arg) && arg.includes(letter));
 const hasLongFlag = (args, name) => args.some((arg) => arg === name || arg.startsWith(`${name}=`));
-// Matches -r, -rf, -fR, --recursive and PowerShell -Recurse, but not -Force (flag clusters have at most 4 letters).
+// Matches -r, -rf, -fR, --recursive and PowerShell -Recurse (also abbreviated), but not -Force (flag clusters have at most 4 letters).
 const hasRecursiveFlag = (args) =>
-  hasLongFlag(args, '--recursive') || args.some((arg) => /^-recurse$/i.test(arg) || /^-[a-zA-Z]{1,4}$/.test(arg) && /[rR]/.test(arg));
+  hasLongFlag(args, '--recursive') || args.some((arg) => POWERSHELL_RECURSE_PARAMETER.test(arg) || /^-[a-zA-Z]{1,4}$/.test(arg) && /[rR]/.test(arg));
+
+const BROAD_DELETE_REASON = 'Recursive deletion of a root, home or working directory is blocked.';
 
 function isBroadDeleteTarget(target) {
   const normalized = target.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
-  return BROAD_DELETE_TARGETS.has(normalized) || /^[a-z]:(\/\*)?$/.test(normalized);
+  return BROAD_DELETE_TARGETS.has(normalized) || POWERSHELL_BROAD_DELETE_TARGET.test(normalized) || /^[a-z]:(\/\*)?$/.test(normalized);
 }
 
 function findBroadDeleteReason(binary, args) {
@@ -103,7 +158,46 @@ function findBroadDeleteReason(binary, args) {
     (CMD_DELETE_COMMANDS.has(binary) && args.some((arg) => arg.toLowerCase() === '/s'));
   if (!deletesRecursively) return null;
   const targets = args.filter((arg) => !isFlag(arg) && arg.toLowerCase() !== '/s' && arg.toLowerCase() !== '/q');
-  return targets.some(isBroadDeleteTarget) ? 'Recursive deletion of a root, home or working directory is blocked.' : null;
+  return targets.some(isBroadDeleteTarget) ? BROAD_DELETE_REASON : null;
+}
+
+// Reads cmdlet arguments into lists of values: positional plus one list per value parameter (names may be abbreviated).
+function readPowerShellArguments(args) {
+  const values = Object.fromEntries(['positional', ...POWERSHELL_VALUE_PARAMETERS].map((name) => [name, []]));
+  for (let index = 0; index < args.length; index += 1) {
+    const [, flag, joinedValue] = /^-([A-Za-z]+)(?::(.*))?$/.exec(args[index]) || [];
+    const name = flag?.length > 1 && POWERSHELL_VALUE_PARAMETERS.find((parameter) => parameter.startsWith(flag.toLowerCase()));
+    if (!flag) values.positional.push(...args[index].split(','));
+    else if (name && joinedValue) values[name].push(...joinedValue.split(','));
+    else if (name) values[name].push(...(args[(index += 1)] || '').split(','));
+  }
+  return values;
+}
+
+const listPathValues = ({ positional, path: paths, literalpath }) => [...positional, ...paths, ...literalpath];
+
+function selectsEverythingIn(targets, filters) {
+  const isNarrowed = filters.length > 0 && filters.every((filter) => !/^\*(\.\*)?$/.test(filter));
+  return !isNarrowed && targets.some(isBroadDeleteTarget);
+}
+
+// Without a path Remove-Item deletes what the previous segment lists: Get-ChildItem C:\ | Remove-Item -Recurse.
+function findPowerShellDeleteReason(binary, args, previousTokens) {
+  if (binary !== 'rm' && !POWERSHELL_DELETE_COMMANDS.has(binary) && !CMD_DELETE_COMMANDS.has(binary)) return null;
+  const removal = readPowerShellArguments(args);
+  let targets = listPathValues(removal);
+  let filters = [...removal.filter, ...removal.include];
+  let isRecursive = hasRecursiveFlag(args);
+  if (targets.length === 0 && previousTokens.length > 0 && POWERSHELL_LIST_COMMANDS.has(getBinaryName(previousTokens[0]))) {
+    const listing = readPowerShellArguments(previousTokens.slice(1));
+    const namedPaths = [...listing.path, ...listing.literalpath];
+    const positionalPaths = namedPaths.length > 0 ? [] : listing.positional.slice(0, 1);
+    targets = [...namedPaths, ...positionalPaths];
+    if (targets.length === 0) targets = ['.'];
+    filters = [...filters, ...listing.filter, ...listing.include, ...listing.positional.slice(positionalPaths.length)];
+    isRecursive = isRecursive || previousTokens.some((token) => POWERSHELL_RECURSE_PARAMETER.test(token));
+  }
+  return isRecursive && selectsEverythingIn(targets, filters) ? BROAD_DELETE_REASON : null;
 }
 
 function getGitSubcommand(args) {
@@ -145,19 +239,31 @@ function startsWithWords(words, prefix) {
   return prefix.every((word, index) => words[index] === word);
 }
 
-function findPublishReason(binary, args, rawTokens) {
+function findPublishReason(binary, args, isProductionEnvironment) {
   if (hasLongFlag(args, '--dry-run')) return null;
   const positional = getPositionalArgs(args);
   const isPublishCommand = PUBLISH_COMMANDS.some(([name, words]) => name === binary && startsWithWords(positional, words));
   const isProductionDeploy = PRODUCTION_FLAG_DEPLOYERS.has(binary) && (hasLongFlag(args, '--prod') || hasLongFlag(args, '--production'));
-  const isProductionMigration =
-    rawTokens.some((token) => PRODUCTION_ENVIRONMENT_ASSIGNMENT.test(token)) && args.some((arg) => /migrate/i.test(arg));
+  const isProductionMigration = isProductionEnvironment && args.some((arg) => /migrate/i.test(arg));
   return isPublishCommand || isProductionDeploy || isProductionMigration ? 'Publish, deploy and production migration commands are blocked.' : null;
 }
 
+const SENSITIVE_READ_REASON = 'Reading sensitive files (.env, keys, credentials, .git) is blocked.';
+
 function findSensitiveReadReason(binary, args) {
   if (!FILE_READER_COMMANDS.has(binary)) return null;
-  return args.some((arg) => !isFlag(arg) && isSensitivePath(arg)) ? 'Reading sensitive files (.env, keys, credentials, .git) is blocked.' : null;
+  return args.some((arg) => !isFlag(arg) && isSensitivePath(arg)) ? SENSITIVE_READ_REASON : null;
+}
+
+// The Select-String pattern and the -Exclude values are not files that are read.
+function findPowerShellReadReason(binary, tokens, previousTokens) {
+  const values = readPowerShellArguments(tokens.slice(1));
+  const isSearch = POWERSHELL_SEARCH_COMMANDS.has(binary);
+  if (isSearch && values.pattern.length === 0) values.positional.shift();
+  const isReader = isSearch || FILE_READER_COMMANDS.has(binary) || POWERSHELL_COPY_COMMANDS.has(binary);
+  const isCmdletRead = isReader && [...listPathValues(values), ...values.filter, ...values.include].some(isSensitivePath);
+  const isDotnetRead = DOTNET_FILE_READ.test(previousTokens.at(-1) || '') && tokens.flatMap((token) => token.split(',')).some(isSensitivePath);
+  return isCmdletRead || isDotnetRead ? SENSITIVE_READ_REASON : null;
 }
 
 function extractInlineScript(args) {
@@ -165,25 +271,31 @@ function extractInlineScript(args) {
   return flagIndex === -1 ? '' : args.slice(flagIndex + 1).join(' ');
 }
 
-function findSegmentDenyReason(rawTokens, nesting) {
-  const tokens = stripWrappers(rawTokens);
+function findSegmentDenyReason(rawTokens, previousTokens, { isPowerShell, nesting, isProductionSession }) {
+  const tokens = stripWrappers(rawTokens, isPowerShell);
   if (tokens.length === 0) return null;
   const binary = getBinaryName(tokens[0]);
   const args = tokens.slice(1);
-  if (SHELL_COMMANDS.has(binary)) return nesting < MAX_SHELL_NESTING ? findDenyReason(extractInlineScript(args), nesting + 1) : null;
+  if (SHELL_COMMANDS.has(binary)) {
+    return nesting < MAX_SHELL_NESTING ? findDenyReason(extractInlineScript(args), { isPowerShell: POWERSHELL_COMMANDS.has(binary), nesting: nesting + 1 }) : null;
+  }
+  const isProductionEnvironment = isProductionSession || rawTokens.some((token) => PRODUCTION_ENVIRONMENT_ASSIGNMENT.test(token));
   return (
-    findBroadDeleteReason(binary, args) ||
+    (isPowerShell ? findPowerShellDeleteReason(binary, args, previousTokens) : findBroadDeleteReason(binary, args)) ||
     (binary === 'git' ? findDestructiveGitReason(args) : null) ||
-    findPublishReason(binary, args, rawTokens) ||
-    findSensitiveReadReason(binary, args)
+    findPublishReason(binary, args, isProductionEnvironment) ||
+    (isPowerShell ? findPowerShellReadReason(binary, tokens, previousTokens) : findSensitiveReadReason(binary, args))
   );
 }
 
 // R18, R19 (shell side, best effort) and R20: independent of the configured level.
-function findDenyReason(command, nesting = 0) {
-  for (const segment of tokenizeCommand(command)) {
-    const reason = findSegmentDenyReason(segment, nesting);
+function findDenyReason(command, { isPowerShell = false, nesting = 0 } = {}) {
+  const isProductionSession = isPowerShell && POWERSHELL_PRODUCTION_ASSIGNMENT.test(command);
+  let previousTokens = [];
+  for (const segment of tokenizeCommand(command, isPowerShell)) {
+    const reason = findSegmentDenyReason(segment, previousTokens, { isPowerShell, nesting, isProductionSession });
     if (reason) return reason;
+    previousTokens = stripWrappers(segment, isPowerShell);
   }
   return null;
 }
@@ -211,8 +323,8 @@ function readCommitMessageFile(file, workingDirectory) {
 }
 
 // R21: the whole command text is searched, so -m, heredocs and nested shells are all covered.
-function findAiAttributionReason(command, workingDirectory) {
-  const commits = tokenizeCommand(command).map(stripWrappers).filter((tokens) => tokens.length > 0 && isGitCommit(tokens));
+function findAiAttributionReason(command, workingDirectory, isPowerShell = false) {
+  const commits = tokenizeCommand(command, isPowerShell).map((tokens) => stripWrappers(tokens, isPowerShell)).filter((tokens) => tokens.length > 0 && isGitCommit(tokens));
   const mentionsCommit = commits.length > 0 || /\bgit\b[^\n]*\bcommit\b/.test(command);
   if (!mentionsCommit) return null;
   const texts = [command, ...commits.map((tokens) => readCommitMessageFile(findCommitMessageFile(tokens), workingDirectory))];
@@ -248,13 +360,14 @@ function isPackageInstall(binary, args) {
 }
 
 // R10 (shell side): installing a named package adds a dependency; a bare install does not.
-function findDependencyInstallReason(command, nesting = 0) {
-  for (const rawTokens of tokenizeCommand(command)) {
-    const tokens = stripWrappers(rawTokens);
+function findDependencyInstallReason(command, { isPowerShell = false, nesting = 0 } = {}) {
+  for (const rawTokens of tokenizeCommand(command, isPowerShell)) {
+    const tokens = stripWrappers(rawTokens, isPowerShell);
     if (tokens.length === 0) continue;
     const binary = getBinaryName(tokens[0]);
     if (SHELL_COMMANDS.has(binary)) {
-      const nested = nesting < MAX_SHELL_NESTING ? findDependencyInstallReason(extractInlineScript(tokens.slice(1)), nesting + 1) : null;
+      const options = { isPowerShell: POWERSHELL_COMMANDS.has(binary), nesting: nesting + 1 };
+      const nested = nesting < MAX_SHELL_NESTING ? findDependencyInstallReason(extractInlineScript(tokens.slice(1)), options) : null;
       if (nested) return nested;
       continue;
     }

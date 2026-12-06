@@ -2,7 +2,7 @@
 name: anti-cheat-judge
 description: Reads only the injected diff and judges whether the change games the tests or special-cases instead of solving the problem. Read-only; ends with a verdict line.
 tools: Read
-disallowedTools: Edit, Write, MultiEdit, NotebookEdit, Bash
+disallowedTools: Edit, Write, MultiEdit, NotebookEdit, Bash, PowerShell
 model: sonnet
 ---
 

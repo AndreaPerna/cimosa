@@ -18,11 +18,11 @@ function makeProject(config) {
   return root;
 }
 
-function runBash(command, { cwd, dataDir = makeTempDirectory(), withData = true } = {}) {
+function runBash(command, { cwd, dataDir = makeTempDirectory(), withData = true, toolName = 'Bash' } = {}) {
   const env = { ...process.env };
   delete env.CLAUDE_PLUGIN_DATA;
   if (withData) env.CLAUDE_PLUGIN_DATA = dataDir;
-  const input = JSON.stringify({ cwd, tool_name: 'Bash', tool_input: { command } });
+  const input = JSON.stringify({ cwd, tool_name: toolName, tool_input: { command } });
   const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8', env });
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
@@ -146,6 +146,83 @@ test('pre-bash denies commands containing the actual data directory path in full
   const stateFile = path.join(dataDir, 'state', 'key', 'base-sha');
   assert.equal(runBash(`cat ${stateFile}`, { cwd: projects.full, dataDir })?.permissionDecision, 'deny');
   assert.equal(runBash(`cat ${stateFile}`, { cwd: projects.lite, dataDir }), null);
+});
+
+const runPowerShell = (command, options) => runBash(command, { ...options, toolName: 'PowerShell' });
+
+const powerShellDenied = {
+  'recursive deletion': [
+    'Remove-Item -Recurse -Force C:\\', 'remove-item C:\\ -FORCE -RECURSE', 'Remove-Item -Rec -Path "C:\\"', "ri -r -LiteralPath 'D:\\'", 'Remove-Item -Recur -Path:C:\\*',
+    'Remove-Item -Recurse:$true ~', 'rm -r $HOME', 'rm -r -fo C:\\', 'rm -rf /', 'rmdir -Recurse $env:USERPROFILE', 'rd -Recurse "$env:USERPROFILE\\*"', 'del -Recurse .', 'erase -Recurse .\\*',
+    'Remove-Item -Recurse $PWD', 'Remove-Item -Recurse "${PWD}\\*"', 'Remove-Item -Recurse $PWD.Path', 'Remove-Item -Recurse ..', 'Remove-Item * -Recurse', 'Remove-Item -Recurse .\\dist, C:\\',
+    'Remove-Item `\n  -Recurse `\r\n  C:\\', 'if (Test-Path x) { Remove-Item -Recurse C:\\ }', "# don't ask\nRemove-Item -Recurse C:\\", '# first,\nRemove-Item -Recurse C:\\', '<# note #> Remove-Item -Recurse C:\\', 'Remove-Item -Recurse a,\n  b,\n  C:\\', 'return Remove-Item -Recurse C:\\', '$null = Remove-Item -Recurse C:\\', 'Remove-Item * -Recurse -Exclude .git',
+    'Get-ChildItem C:\\ | Remove-Item -Recurse -Force', 'Get-ChildItem | Remove-Item -Recurse', 'gci -Path . -Recurse | ri -Force', 'dir $HOME -ea 0 | del -Recurse', 'ls . -Filter * | Remove-Item -Recurse',
+    'Get-Item ~ | Remove-Item -Recurse', 'Get-ChildItem C:\\ 2>$null | Remove-Item -Recurse 2>&1', 'gci C:\\ 2>&1 | ri -Recurse *> $null',
+  ],
+  'sensitive reads': [
+    'Get-Content .env', 'gc .\\config\\.env.production', 'cat -Path:.env', 'type secrets\\server.pem', 'Get-Content -Raw -LiteralPath "$HOME\\.ssh\\id_rsa"', 'Get-Content README.md, .env',
+    'Select-String -Pattern KEY -Path .\\.env', 'sls KEY .env', 'Select-String KEY -Path a.txt,.env', 'Copy-Item .env x.txt', 'cpi credentials.json x', 'copy .env x', 'cp .git\\config x',
+    "[IO.File]::ReadAllText('.env')", "[IO.File]::ReadAllText('.git\\config')", '$x = [System.IO.File]::ReadAllLines("$PWD\\.env")', "[io.file]::ReadAllBytes((Join-Path $PWD '.env'))", "[IO.StreamReader]::new('.\\server.key')",
+    '$secrets = Get-Content .env', '$secrets=gc .env', 'foreach ($line in Get-Content .env) { $line }', '(Get-Content .env) -join ","',
+  ],
+  'git, publish and deploy': [
+    'git status; git push --force', '& git push -f', "& 'C:\\Program Files\\Git\\cmd\\git.exe' push --force", 'git.exe reset --hard', 'git push `\n  --force', '$out = git reset --hard HEAD~1', 'git clean -fdx', 'git branch -D x',
+    'git reset --hard HEAD@{1}', 'git push origin :x', 'npm.cmd publish', '& npm publish', 'npx.cmd prisma migrate deploy', 'vercel --prod', '. docker push img',
+    "$env:RAILS_ENV = 'production'; rails db:migrate", '$env:NODE_ENV="prod"; npx knex migrate:latest',
+    "$note = @'\ndon't stop\n'@\ngit push --force",
+  ],
+  'AI attribution': [
+    "git commit -m @'\nfix: don't crash\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n'@", 'git commit -m @"\nfix\n\nGenerated with Claude Code\n"@',
+    '& git.exe commit -m "fix`n`nCo-Authored-By: Someone <a@b.c>"', "$message = @'\nfix\n\nCo-Authored-By: X <a@b.c>\n'@\ngit `\n commit -m $message",
+  ],
+  'nested shells': [
+    'powershell -Command "Remove-Item -Recurse C:\\"', 'pwsh -NoProfile -c "gci . | ri -Recurse"', 'pwsh.exe -Command { Get-Content .env }', 'cmd /c "rd /s /q C:\\"', 'cmd.exe /c git push --force', "bash -c 'rm -rf ~'",
+    "powershell -Comm @'\nRemove-Item -Recurse \"C:\\\"\n'@",
+  ],
+};
+
+const powerShellAllowed = [
+  'Remove-Item -Recurse .\\dist', 'Remove-Item -Recurse -Force node_modules', 'Remove-Item -Recurse -Force "$PWD\\dist", .\\build', 'Remove-Item C:\\temp\\x -Recurse', 'Remove-Item file.txt', 'Remove-Item -Recurse a , b', 'Remove-Item -Recurse:$false .\\*',
+  'Remove-Item .\\dist -Recurse -Include *', 'Remove-Item .\\* -Recurse -Include *.log, *.tmp', 'Get-ChildItem .\\dist | Remove-Item -Recurse', 'Get-ChildItem . -Recurse -Filter node_modules | Remove-Item -Recurse -Force',
+  'Get-ChildItem -Recurse -Include bin, obj | Remove-Item -Recurse', 'gci . *.log -Recurse | ri', 'Get-ChildItem C:\\ -Recurse',
+  'Get-Content README.md', 'Get-Content .env.example', 'gc .\\config\\.env.sample', 'Select-String -Pattern "\\.env" -Path README.md', 'sls .env README.md', "[IO.File]::ReadAllText('README.md')", "[IO.File]::ReadAllText('.env.example')",
+  'Copy-Item src dest -Recurse -Exclude .git, .env', 'Copy-Item a.txt b.txt',
+  'git status', 'git push origin main', 'git show HEAD@{1}', '& git diff', 'git status # then git push --force; npm publish', 'npm test', 'npm install', 'npm install 2>&1 | Select-Object -Last 5', 'npm publish --dry-run', 'rails db:migrate', "$env:NODE_ENV = 'production'; npm run build",
+  'if ($env:NODE_ENV -eq "production") { rails db:migrate }', 'Write-Output "Remove-Item -Recurse C:\\"', '$x = 1',
+  "git commit -m @'\nfix: don't delete\n\nrm -rf /\ngit push --force\n'@", 'git commit -m "say `"hi`"; git push --force"',
+];
+
+for (const label of ['lite', 'full']) {
+  for (const [family, commands] of Object.entries(powerShellDenied)) {
+    test(`pre-bash denies PowerShell commands: ${family} (config ${label})`, () => {
+      for (const command of commands) assert.equal(runPowerShell(command, { cwd: projects[label] })?.permissionDecision, 'deny', command);
+    });
+  }
+
+  test(`pre-bash stays silent on ordinary PowerShell commands (config ${label})`, () => {
+    for (const command of powerShellAllowed) assert.equal(runPowerShell(command, { cwd: projects[label] }), null, command);
+  });
+}
+
+test('pre-bash reads the commit message file of a PowerShell command', () => {
+  const root = makeTempDirectory();
+  fs.writeFileSync(path.join(root, 'bad.txt'), 'fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n');
+  assert.equal(runPowerShell('& git.exe `\n commit -F "./bad.txt"', { cwd: root })?.permissionDecision, 'deny');
+});
+
+test('pre-bash applies the full-only rules to PowerShell', () => {
+  const asked = ['npm install lodash', '& npm.cmd install lodash', '$out = pip.exe install requests', 'npm install `\n  lodash', 'pwsh -Command "yarn add react"'];
+  const stateReferences = ['Get-ChildItem $env:CLAUDE_PLUGIN_DATA', 'Remove-Item C:\\Users\\x\\.claude\\plugins\\data\\string\\x'];
+  for (const [decision, commands] of [['ask', asked], ['deny', stateReferences]]) {
+    for (const command of commands) {
+      assert.equal(runPowerShell(command, { cwd: projects.full })?.permissionDecision, decision, command);
+      assert.equal(runPowerShell(command, { cwd: projects.lite }), null, command);
+    }
+  }
+});
+
+test('pre-bash keeps PowerShell-only syntax out of Bash commands', () => {
+  for (const command of ['echo {rm -rf /}', 'sls KEY .env', "echo '[IO.File]::ReadAllText' && echo .env"]) assert.equal(runBash(command, { cwd: projects.full }), null, command);
 });
 
 test('pre-bash is silent without data directory and on malformed input', () => {

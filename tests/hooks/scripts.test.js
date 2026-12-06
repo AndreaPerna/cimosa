@@ -16,7 +16,7 @@ test('hooks.json registers the expected events, matchers and timeouts in exec fo
   const judgeMatcher = '^string:(anti-cheat-judge|reviewer-(correctness|tests))$';
   assert.deepEqual(summary, [
     ['SessionStart', 'startup|resume|clear|compact|fork', 'session-start.js', 10],
-    ['PreToolUse', 'Bash', 'pre-bash.js', 10],
+    ['PreToolUse', 'Bash|PowerShell', 'pre-bash.js', 10],
     ['PreToolUse', 'Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob', 'pre-file.js', 10],
     ['PreToolUse', '^mcp__', 'pre-mcp.js', 10],
     ['PostToolUse', 'Edit|Write|MultiEdit', 'post-edit.js', 60],

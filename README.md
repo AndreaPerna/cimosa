@@ -27,7 +27,7 @@ Change the level with `/string:level lite` or `/string:level full`. In `full` th
 
 Security blocks, active at both levels:
 
-- Shell commands (`Bash` tool only; the `PowerShell` tool is not covered): recursive deletion of a root, home or working directory; `git push` with force or deleting a remote branch, `git reset --hard`, forced `git clean`, forced branch deletion; publish, deploy and production migration commands; reading sensitive files with common commands.
+- Shell commands (`Bash` and `PowerShell` tools): recursive deletion of a root, home or working directory; `git push` with force or deleting a remote branch, `git reset --hard`, forced `git clean`, forced branch deletion; publish, deploy and production migration commands; reading sensitive files with common commands. For PowerShell this includes cmdlet aliases and abbreviated parameters, `Get-ChildItem ... | Remove-Item`, `Select-String`, `Copy-Item`, `[IO.File]` reads, the call operator, here-strings and `-Command` of a nested shell.
 - Sensitive files through the file tools: `.env` and `.env.*` (except names ending in `.example` or `.sample`), `*.pem`, `*.key`, `id_rsa*`, `credentials*` and anything under `.git`.
 - Commits whose message contains `Co-Authored-By` or AI attribution.
 - Destructive calls to the plugin's GitHub MCP server (see MCP servers).
@@ -117,6 +117,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Edits to test files through the shell bypass the test-file confirmation; the test run and the review reduce the impact.
 - Reading sensitive files through the shell is only blocked best effort; there is no sandbox.
 - The detection of destructive commands is regex based and conservative: obfuscated commands can bypass it.
+- Known PowerShell forms that are not detected: `-EncodedCommand`, `Invoke-Expression`, `Start-Process`, script files, a nested shell without `-Command`, paths or commands held in variables or returned by an expression, `$(...)` inside double quotes, deletion through `ForEach-Object`, `Where-Object` or .NET methods, and sensitive files matched by a wildcard, piped into a reader or moved.
 - The behavior of `ask` and `deny` hooks in `bypassPermissions` mode is not verified: do not use that mode with this plugin.
 - A Stop hook does not run when you interrupt the turn.
 - After 8 consecutive Stop blocks the work can close with failing checks.
