@@ -4,7 +4,8 @@ Claude Code plugin with development rules, review gates and security hooks.
 
 ## Prerequisites
 
-- Node.js: the enforcement hooks run on Node. Without it no security rule is active.
+- Node.js: the enforcement hooks run on Node. Without it no security rule is active. Tested with v26.13.1; no minimum version has been established.
+- git: needed for diff tracking and the review gate. Outside a git repository the Stop checks always run in `full` and the review gate is off.
 - Recommended: the `ponytail` plugin for minimal-change discipline. It is not a hard dependency; a warning appears at session start when it is not enabled.
 - Recommended: the official LSP plugins from `claude-plugins-official` for code navigation (`typescript-lsp`, `pyright-lsp`, `rust-analyzer-lsp`, `gopls-lsp`, ...).
 
@@ -22,7 +23,14 @@ Or interactively in Claude Code: `/plugin`.
 - `lite` (default when the config is missing or invalid): guidance plus the security blocks, which are always on.
 - `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, dependency and test-file confirmations, MCP allowlist confirmation, and mandatory review (anti-cheat judge plus two reviewers).
 
-Change the level with `/string:level lite` or `/string:level full`. In `full` the edit of `.string/config.json` asks for your confirmation. Only you can run the command.
+Change the level with `/string:level lite` or `/string:level full`. In `full` the edit of `.string/config.json` asks for your confirmation. Only you can run the command. Hooks read the level on every call, so a change applies immediately; only the session start message is updated at the next session.
+
+Security blocks, active at both levels:
+
+- Shell commands (`Bash` tool only; the `PowerShell` tool is not covered): recursive deletion of a root, home or working directory; `git push` with force or deleting a remote branch, `git reset --hard`, forced `git clean`, forced branch deletion; publish, deploy and production migration commands; reading sensitive files with common commands.
+- Sensitive files through the file tools: `.env` and `.env.*` (except names ending in `.example` or `.sample`), `*.pem`, `*.key`, `id_rsa*`, `credentials*` and anything under `.git`.
+- Commits whose message contains `Co-Authored-By` or AI attribution.
+- Destructive calls to the plugin's GitHub MCP server (see MCP servers).
 
 ## Configuration
 
@@ -51,6 +59,27 @@ Change the level with `/string:level lite` or `/string:level full`. In `full` th
 - Editing a file that matches `testPaths` asks for confirmation in `full`.
 - Not configurable: sensitive files, dependency manifests, destructive and publish/deploy commands, the MCP allowlist.
 
+## Skills and agents
+
+Skills (`/string:<name>`; those marked "user-only" cannot be invoked by the model):
+
+- `string-rules`: core development rules and what applies at each level.
+- `plan-workflow`: research, plan, implement for non-trivial features, with a reviewed design doc.
+- `test-first`: a reproducing test before the code, for bug fixes and behavior changes.
+- `property-testing`: property-based tests with Hypothesis or fast-check.
+- `e2e-playwright`: end-to-end browser tests with Playwright.
+- `review`: the review gate, with the judge and the two reviewers.
+- `level` (user-only): set the level.
+- `release` (user-only): prepare a release commit.
+- `security-audit` (user-only): vulnerability review of a codebase.
+
+Agents, all read-only:
+
+- `anti-cheat-judge`: reads only the diff and looks for test gaming and special-casing.
+- `reviewer-correctness`: correctness and security of the diff.
+- `reviewer-tests`: test quality and coverage of the changed behavior.
+- `design-reviewer`: reviews a design doc and plan before implementation; not part of the Stop gate.
+
 ## Release and security audit
 
 Both commands are user-only: the model cannot invoke them.
@@ -63,8 +92,10 @@ Both commands are user-only: the model cannot invoke them.
 At the end of the work, in `full`, the Stop hook runs lint, typecheck, architecture and test, requires the final message to show the test command and its output, then requires a PASS from the judge and the two reviewers on the current diff.
 
 - Native cap: Claude Code lets a Stop hook block at most 8 consecutive times (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`). After that the work can close with failing checks.
-- Time budget: lint, typecheck, architecture and test share one deadline of about 540 s (the hook timeout is 600 s). Suites slower than that can never pass: the hook kills the process tree and blocks with "timeout".
+- No time limit: lint, typecheck, architecture and test run until they finish. A command that never ends (for example a test runner in watch mode) holds the turn until you interrupt it.
+- The large Stop `timeout` in `hooks/hooks.json` is there only to override Claude Code's default.
 - Release without progress: when a check command or the review round fails a second time in a row, in the same stop chain (`stop_hook_active`, no new prompt in between), with the same cause (same failing command, or same set of failing reviewers) and an unchanged diff, the hook stops blocking and shows a warning (`systemMessage`) that the work is NOT validated, naming the cause. The first failure always blocks. A release never validates the diff, never advances baseSha and never touches verdicts: the next prompt starts over and blocks again. A changed diff or a different cause blocks as before, and so do missing verdicts and the missing test evidence. The failing check runs once more before the release (no caching).
+- Three failed review rounds: each diff with a FAIL verdict counts as one round, and a validated diff resets the count. The third consecutive failed round blocks once, asking to rethink the approach; the next stop on that same diff passes without checks, warning or validation. Any other diff goes through the normal gate, with the count back at zero.
 - An interrupted turn does not trigger the Stop hook.
 
 ## MCP servers
@@ -72,6 +103,7 @@ At the end of the work, in `full`, the Stop hook runs lint, typecheck, architect
 Installing the plugin adds three MCP servers, started in every project: `github`, `context7` and `playwright`. Disable any of them with `/mcp`.
 
 - `github`: remote `https://api.githubcopilot.com/mcp/`. The token comes from the `GITHUB_PERSONAL_ACCESS_TOKEN` environment variable and is never stored in the repository; when it is unset the server fails to connect and the others are unaffected. `${VAR}` expansion in `.mcp.json` headers is confirmed on Windows. The header `X-MCP-Exclude-Tools: delete_file,delete_repository` hides the two delete tools, and a hook also denies any `delete_*` tool, any tool with `force` in its name, any input with `force: true`, and commit messages with AI attribution. Merges and normal writes are allowed.
+- `context7` and `playwright` are started with `cmd /c npx`, so as configured in `.mcp.json` they work only on Windows.
 - `context7`: documentation lookup.
 - `playwright`: `--isolated` and `--allowed-origins` limited to localhost and 127.0.0.1 on any port. Playwright documents this list as not being a security boundary.
 - Ask on any other MCP tool (level `full`): every tool whose server is not `github`, `context7` or `playwright` of this plugin asks for confirmation. That includes claude.ai connectors (Gmail, Drive, ...) and the MCP tools of other plugins. Nothing is asked at `lite`.
@@ -89,11 +121,12 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - A Stop hook does not run when you interrupt the turn.
 - After 8 consecutive Stop blocks the work can close with failing checks.
 - An agent can end the work after one unproductive retry: a repeated failure on an unchanged diff is released with an explicit not-validated warning instead of blocking until the native cap.
+- After three consecutive failed review rounds and one block asking to rethink, the work can close on that same diff without validation.
 - Delete-branch and force-push tools of the GitHub server are not verified by name: they are blocked by regex on `delete_*`, `force` in the name and `force: true`.
 - The main agent can still steer reviewers through the task prompt. Mitigated: the diff is injected by a hook, the agents ignore verdict instructions, only the last exactly matching verdict line counts and verdicts are recorded by hooks under the diff hash given to the agent.
 - Tampering with the plugin state through the shell with obfuscated paths is only denied best effort.
 - Free-form questions in the middle of the work trigger the Stop gate; approvals asked with the built-in question tool do not.
-- Suites slower than the Stop deadline can never pass.
+- A check command that never ends holds the turn until you interrupt it: the Stop checks have no time limit.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
 - `full` is heavy: three review subagents at every closing with changes (skipped when the diff is empty or already validated).
@@ -106,6 +139,14 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Without Node no rule is active.
 - GitHub tool names may change: the header exclusion and the regex are both kept.
 - Without `CLAUDE_PLUGIN_DATA` the review gate and the skip logic are disabled with a warning, and the Stop checks always run.
+
+## Development
+
+Run the hook tests from the repository root:
+
+```
+node --test tests/hooks
+```
 
 ## Evaluation
 

@@ -11,4 +11,4 @@ Set the level in `.string/config.json` of the current project root. The requeste
 2. If `.string/config.json` does not exist, create it by copying `${CLAUDE_SKILL_DIR}/config.template.json` and then set `level` to the requested value.
 3. Otherwise change only the `level` field. Leave every other field and the formatting of the file as they are.
 4. In `full` the edit asks the user for confirmation: that is expected, the user just invoked this command.
-5. Report the new level. Mention that `full` needs the `commands` and `testPaths` entries filled in, and that the level applies from the next session start.
+5. Report the new level. Mention that `full` needs the `commands` and `testPaths` entries filled in, and that the hooks apply the level immediately; only the session start message is updated at the next session.

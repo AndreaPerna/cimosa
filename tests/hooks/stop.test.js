@@ -262,17 +262,13 @@ function isProcessAlive(pid) {
   }
 }
 
-test('stop blocks with "timeout" at the deadline and kills the whole process tree', async () => {
-  const project = makeProject({ modes: { lint: 'hang' } });
-  const pidFile = path.join(makeTempDirectory(), 'grandchild.pid');
-  const config = JSON.parse(fs.readFileSync(path.join(project.root, '.string', 'config.json'), 'utf8'));
-  config.commands.lint = `node "${toolScript}" "${project.runLog}" lint hang "${pidFile}"`;
-  fs.writeFileSync(path.join(project.root, '.string', 'config.json'), JSON.stringify(config));
-  modify(project);
+test('runCommand times out at the deadline and kills the whole process tree', async () => {
+  const directory = makeTempDirectory();
+  const pidFile = path.join(directory, 'grandchild.pid');
+  const command = `node "${toolScript}" "${path.join(directory, 'runs.log')}" lint hang "${pidFile}"`;
   const startedAt = Date.now();
-  const result = await runStop(project, { env: { STRING_STOP_DEADLINE_MS: '2500' } });
-  assert.equal(result.output.decision, 'block');
-  assert.match(result.output.reason, /^timeout:/);
+  const result = await runCommand(command, { cwd: directory, deadlineAt: startedAt + 2500 });
+  assert.deepEqual([result.status, result.timedOut], [null, true]);
   assert.ok(Date.now() - startedAt < 20000);
   const grandchildPid = Number(fs.readFileSync(pidFile, 'utf8'));
   for (let attempt = 0; attempt < 20 && isProcessAlive(grandchildPid); attempt += 1) {
@@ -289,6 +285,11 @@ test('runCommand reports success, failure and an already expired deadline', asyn
   assert.equal(failed.status, 3);
   const expired = await runCommand('node -e "1"', { cwd: os.tmpdir(), deadlineAt: Date.now() - 1 });
   assert.equal(expired.timedOut, true);
+});
+
+test('runCommand without a deadline waits for the command and does not report a timeout', async () => {
+  const result = await runCommand('node -e "setTimeout(() => console.log(1), 300)"', { cwd: os.tmpdir() });
+  assert.deepEqual([result.status, result.timedOut, result.output.trim()], [0, false, '1']);
 });
 
 // Release after a repeated block with no progress.

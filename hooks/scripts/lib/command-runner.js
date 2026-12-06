@@ -17,12 +17,13 @@ function killProcessTree(child) {
   }
 }
 
-// Runs a configured command through the shell until deadlineAt (epoch ms).
+// Runs a configured command through the shell until deadlineAt (epoch ms), or with no time limit when it is omitted.
 // Resolves { status, output, timedOut }; never rejects. Output keeps only its last characters.
 function runCommand(command, { cwd, deadlineAt }) {
   return new Promise((resolve) => {
-    const remainingMs = deadlineAt - Date.now();
-    if (remainingMs <= 0) return resolve({ status: null, output: '', timedOut: true });
+    const hasDeadline = deadlineAt !== undefined;
+    const remainingMs = hasDeadline ? deadlineAt - Date.now() : null;
+    if (hasDeadline && remainingMs <= 0) return resolve({ status: null, output: '', timedOut: true });
 
     const child = spawn(command, { cwd, shell: true, detached: !isWindows, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let output = '';
@@ -36,10 +37,10 @@ function runCommand(command, { cwd, deadlineAt }) {
       clearTimeout(deadlineTimer);
       resolve({ output, ...result });
     };
-    const deadlineTimer = setTimeout(() => {
+    const deadlineTimer = hasDeadline ? setTimeout(() => {
       killProcessTree(child);
       settle({ status: null, timedOut: true });
-    }, remainingMs);
+    }, remainingMs) : null;
 
     child.stdout.setEncoding('utf8').on('data', appendOutput);
     child.stderr.setEncoding('utf8').on('data', appendOutput);

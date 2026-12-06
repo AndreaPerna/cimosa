@@ -6,17 +6,11 @@ const { runCommand, tailLines } = require('./lib/command-runner');
 const { REVIEW_AGENT_TYPES } = require('./lib/review-agents');
 const state = require('./lib/state');
 
-const DEFAULT_DEADLINE_MS = 540000;
 const CHECK_NAMES = ['lint', 'typecheck', 'architecture', 'test'];
 const OUTPUT_TAIL_LINES = 30;
 const COMMAND_FAILED = 'commandFailed';
 const REVIEW_ROUND_FAILED = 'reviewRoundFailed';
 const RELEASABLE_KINDS = [COMMAND_FAILED, REVIEW_ROUND_FAILED];
-
-function getDeadlineMs(env = process.env) {
-  const configured = Number.parseInt(env.STRING_STOP_DEADLINE_MS, 10);
-  return configured > 0 ? configured : DEFAULT_DEADLINE_MS;
-}
 
 function openDiffTracking(gitState, warnings) {
   if (!gitState.isRepository) {
@@ -48,12 +42,11 @@ function hasTestEvidence(lastAssistantMessage, testCommand) {
   return followingLines.some((line) => line.replace(/`/g, '').trim() !== '');
 }
 
-async function runChecks(commands, root, deadlineAt) {
+async function runChecks(commands, root) {
   let testOutput = '';
   for (const name of CHECK_NAMES.filter((checkName) => commands[checkName])) {
-    const result = await runCommand(commands[name], { cwd: root, deadlineAt });
+    const result = await runCommand(commands[name], { cwd: root });
     const blockCause = `command:${commands[name]}`;
-    if (result.timedOut) return { blockReason: `timeout: the ${name} command (${commands[name]}) did not finish within the stop deadline.`, blockKind: COMMAND_FAILED, blockCause };
     if (result.status !== 0) {
       return { blockReason: `The ${name} command failed (${commands[name]}).\n${tailLines(result.output, OUTPUT_TAIL_LINES)}`, blockKind: COMMAND_FAILED, blockCause };
     }
@@ -157,7 +150,7 @@ async function runStopChecks(input, config, tracking, warnings) {
   const isGreenCached = tracking && !tracking.isBaseUnreachable && state.areChecksGreen(tracking.stateDir, hash);
   if (!isGreenCached) {
     const root = tracking?.root || config.projectRoot;
-    const { blockReason, blockKind, blockCause, testOutput } = await runChecks(config.commands, root, Date.now() + getDeadlineMs());
+    const { blockReason, blockKind, blockCause, testOutput } = await runChecks(config.commands, root);
     if (blockReason) return { reason: blockReason, kind: blockKind, cause: blockCause };
     const testCommand = config.commands.test;
     if (testCommand && !hasTestEvidence(input.last_assistant_message, testCommand)) {
