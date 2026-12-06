@@ -3,6 +3,7 @@ const path = require('node:path');
 const { runHookAsync, buildStopBlock } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
 const { runCommand, tailLines } = require('./lib/command-runner');
+const { matchesAnyGlob } = require('./lib/match');
 const { REVIEW_AGENT_TYPES } = require('./lib/review-agents');
 const state = require('./lib/state');
 
@@ -10,7 +11,10 @@ const CHECK_NAMES = ['lint', 'typecheck', 'architecture', 'test'];
 const OUTPUT_TAIL_LINES = 30;
 const COMMAND_FAILED = 'commandFailed';
 const REVIEW_ROUND_FAILED = 'reviewRoundFailed';
+const REVIEW_RUNNING = 'reviewRunning';
 const RELEASABLE_KINDS = [COMMAND_FAILED, REVIEW_ROUND_FAILED];
+// Only files that cannot load code into a tool or hide changes from the diff, plus the plugin's own config.
+const REVIEW_EXEMPT_PATHS = ['.string/config.json', '.vscode/extensions.json', '**/.editorconfig', '**/.prettierignore'];
 
 function openDiffTracking(gitState, warnings) {
   if (!gitState.isRepository) {
@@ -87,16 +91,33 @@ function findFailedRoundReason(stateDir, hash, failedAgentTypes) {
   return `The review round failed for the current diff: ${failedAgentTypes.join(', ')} returned STRING-VERDICT: FAIL. Fix the findings, re-run the checks, then run all three review agents again.`;
 }
 
+// Listed after the checks ran, so a file they changed counts too.
+function isReviewExempt({ root, stateDir, isBaseUnreachable }) {
+  if (isBaseUnreachable) return false;
+  const changedPaths = state.listChangedPaths(root, state.readBaseSha(stateDir));
+  return Boolean(changedPaths?.length) && changedPaths.every((file) => matchesAnyGlob(file, REVIEW_EXEMPT_PATHS));
+}
+
+// Running means listed by Claude Code as a running subagent and recorded at its start on this same diff hash.
+function isReviewerRunning(agentType, { stateDir, snapshot }, backgroundTasks) {
+  return Array.isArray(backgroundTasks) && backgroundTasks.some((task) =>
+    task?.type === 'subagent' && task.status === 'running' && task.agent_type === agentType
+    && typeof task.id === 'string' && state.readAgentHash(stateDir, task.id) === snapshot.hash);
+}
+
 // Returns { reason, kind?, cause? }, or null when the three verdicts for the current hash are PASS (or the gate cannot apply).
-function findGateBlockReason(tracking) {
-  if (!tracking) return null;
+function findGateBlockReason(tracking, backgroundTasks) {
+  if (!tracking || isReviewExempt(tracking)) return null;
   const { stateDir, snapshot } = tracking;
   const verdicts = REVIEW_AGENT_TYPES.map((agentType) => ({ agentType, record: state.readVerdict(stateDir, snapshot.hash, agentType) }));
   const missing = verdicts.filter(({ record }) => !record).map(({ agentType }) => agentType);
+  const failed = verdicts.filter(({ record }) => record && record.verdict !== 'PASS').map(({ agentType }) => agentType);
   if (missing.length > 0) {
+    if (failed.length === 0 && missing.every((agentType) => isReviewerRunning(agentType, tracking, backgroundTasks))) {
+      return { reason: `The review is in progress (${missing.join(', ')}): this work is NOT validated yet. The gate applies again when the reviewers finish.`, kind: REVIEW_RUNNING };
+    }
     return { reason: `No verdict for the current diff from: ${missing.join(', ')}. Run them now (each receives the diff from a hook) and end with the verdict line; a verdict for an earlier diff does not count.` };
   }
-  const failed = verdicts.filter(({ record }) => record.verdict !== 'PASS').map(({ agentType }) => agentType);
   if (failed.length === 0) return null;
   const reason = findFailedRoundReason(stateDir, snapshot.hash, failed);
   const isPlainRoundFailure = reason.startsWith('The review round failed');
@@ -140,7 +161,10 @@ function isNoProgressRepeat(input, tracking, output) {
 
 function finish(output, warnings, isRelease = false) {
   if (isRelease) return { systemMessage: buildReleaseMessage(output, warnings) };
-  if (output) return buildStopBlock([output.reason, ...warnings.map((warning) => `Warning: ${warning}`)].join('\n'));
+  if (output) {
+    const message = [output.reason, ...warnings.map((warning) => `Warning: ${warning}`)].join('\n');
+    return output.kind === REVIEW_RUNNING ? { systemMessage: message } : buildStopBlock(message);
+  }
   if (warnings.length > 0) process.stderr.write(`${warnings.join('\n')}\n`);
   return null;
 }
@@ -158,7 +182,7 @@ async function runStopChecks(input, config, tracking, warnings) {
     }
     if (tracking) state.markChecksGreen(tracking.stateDir, hash);
   }
-  const gateBlock = findGateBlockReason(tracking);
+  const gateBlock = findGateBlockReason(tracking, input.background_tasks);
   if (gateBlock) return gateBlock;
   if (tracking) recordValidation(tracking, hash, warnings);
   return null;

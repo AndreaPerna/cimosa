@@ -1,9 +1,13 @@
 ---
 name: review
-description: Review gate with an anti-cheat judge and two fresh-context reviewers (correctness and security; tests). Mandatory in full before work can finish; use it before closing any non-trivial change.
+description: Review gate with an anti-cheat judge and two fresh-context reviewers (correctness and security; tests). Mandatory in full before work can finish, except for diffs that contain only exempt config files; use it before closing any non-trivial change.
 ---
 
 # review
+
+## When to skip it
+
+In `full` the gate asks for no verdict when every changed path, committed or not, is one of: `.string/config.json`, `.vscode/extensions.json` (both at the project root), `.editorconfig` and `.prettierignore` (in any directory). Do not launch the reviewers for such a diff. The checks and the test evidence still apply. Any other path in the diff requires the full review.
 
 ## Order
 
@@ -15,7 +19,9 @@ description: Review gate with an anti-cheat judge and two fresh-context reviewer
 
 ## Verdict
 
-Each agent ends its message with exactly one line, always the last: `STRING-VERDICT: PASS` or `STRING-VERDICT: FAIL`. A missing or malformed line records nothing, and the gate keeps blocking. In `full` all three must PASS on the current diff; any later edit changes the diff and requires a new round.
+Each agent ends its report with exactly one line, always the last: `STRING-VERDICT: PASS` or `STRING-VERDICT: FAIL`. A missing or malformed line records nothing, and the gate keeps blocking. In `full` all three must PASS on the current diff; any later edit changes the diff and requires a new round.
+
+While the reviewers run in the background, end your turn: the gate lets it end, marked as not validated, and applies again when they finish. Do not edit files meanwhile; that changes the diff.
 
 ## Findings
 

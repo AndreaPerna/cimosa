@@ -391,3 +391,96 @@ test('stop blocks when the stored previous block is corrupt', async () => {
   fs.writeFileSync(path.join(project.stateDir, recordName), '{not json');
   assert.equal((await runStop(project, retry)).output.decision, 'block');
 });
+
+// Review exemption for harmless config.
+const unreviewed = { seed: false };
+const writeProjectFile = (project, file, content = 'changed') => {
+  const absolute = path.join(project.root, file);
+  fs.mkdirSync(path.dirname(absolute), { recursive: true });
+  fs.writeFileSync(absolute, content);
+};
+const touchConfig = (project) => fs.appendFileSync(path.join(project.root, '.string', 'config.json'), ' ');
+
+test('stop validates an exempt-only diff without verdicts: tracked, untracked, committed and deleted', async () => {
+  const changes = {
+    tracked: touchConfig,
+    untracked: (project) => ['.vscode/extensions.json', '.editorconfig', '.prettierignore', 'città x/.editorconfig'].forEach((file) => writeProjectFile(project, file)),
+    committed: (project) => { touchConfig(project); commitAll(project.root, 'config'); },
+    deleted: (project) => {
+      writeProjectFile(project, 'sub dir/.prettierignore');
+      commitAll(project.root, 'add');
+      state.writeBaseSha(project.stateDir, state.getHeadSha(project.root));
+      fs.rmSync(path.join(project.root, 'sub dir/.prettierignore'));
+    },
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const project = makeProject();
+    change(project);
+    const hash = currentHash(project);
+    const result = await runStop(project, unreviewed);
+    assert.deepEqual([result.stdout, result.stderr], ['', ''], name);
+    assert.deepEqual(runs(project), ['lint', 'typecheck', 'architecture', 'test'], name);
+    assert.ok(state.isDiffValidated(project.stateDir, hash), name);
+    assert.equal(state.readBaseSha(project.stateDir), state.getHeadSha(project.root), name);
+  }
+});
+
+test('stop still blocks an exempt-only diff on a failing check or missing test evidence', async () => {
+  const failing = makeProject({ modes: { lint: 'fail' } });
+  touchConfig(failing);
+  assert.match((await runStop(failing, unreviewed)).output.reason, /lint command failed/);
+  const silent = makeProject();
+  touchConfig(silent);
+  assert.match((await runStop(silent, { ...unreviewed, message: 'done' })).output.reason, /must report the test command/);
+});
+
+test('stop requires verdicts when any changed path is not exempt', async () => {
+  const files = [
+    'src/index.js', '.gitignore', '.gitattributes', 'package.json', '.mcp.json', '.claude/settings.json', '.vscode/settings.json', '.vscode/tasks.json', '.prettierrc', '.prettierrc.json',
+    'sub/.string/config.json', 'sub/.vscode/extensions.json', '.editorconfig.js', '.editorconfig/run.js', '.env',
+  ];
+  for (const file of files) {
+    const project = makeProject();
+    touchConfig(project);
+    writeProjectFile(project, file, '');
+    const result = await runStop(project, unreviewed);
+    assert.match(result.output?.reason || '', /^No verdict for the current diff/, file);
+  }
+});
+
+test('stop requires verdicts when a tracked sensitive file changes next to an exempt one', async () => {
+  const project = makeProject();
+  writeProjectFile(project, 'server.key', 'a');
+  commitAll(project.root, 'key');
+  state.writeBaseSha(project.stateDir, state.getHeadSha(project.root));
+  writeProjectFile(project, 'server.key', 'b');
+  touchConfig(project);
+  assert.match((await runStop(project, unreviewed)).output?.reason || '', /^No verdict/);
+});
+
+test('stop requires verdicts for a source file renamed to an exempt name', async () => {
+  const project = makeProject();
+  git(project.root, 'mv', 'a.txt', '.editorconfig');
+  assert.match((await runStop(project, unreviewed)).output?.reason || '', /^No verdict/);
+  commitAll(project.root, 'rename');
+  assert.match((await runStop(project, unreviewed)).output?.reason || '', /^No verdict/);
+});
+
+test('stop requires verdicts when the checks of an exempt-only diff change a source file', async () => {
+  const project = makeProject({ modes: { test: 'touch' } });
+  touchConfig(project);
+  assert.match((await runStop(project, unreviewed)).output?.reason || '', /^No verdict/);
+});
+
+test('stop requires verdicts for an exempt-only diff when baseSha is unreachable', async () => {
+  const project = makeProject();
+  touchConfig(project);
+  state.writeBaseSha(project.stateDir, 'f'.repeat(40));
+  assert.match((await runStop(project, unreviewed)).output?.reason || '', /^No verdict/);
+});
+
+test('listChangedPaths returns null when git cannot list the changes', () => {
+  const project = makeProject();
+  assert.equal(state.listChangedPaths(project.root, 'f'.repeat(40)), null);
+  assert.equal(state.listChangedPaths(makeTempDirectory(), null), null);
+});

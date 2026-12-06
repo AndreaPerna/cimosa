@@ -21,7 +21,7 @@ Or interactively in Claude Code: `/plugin`.
 ## Levels and `/string:level`
 
 - `lite` (default when the config is missing or invalid): guidance plus the security blocks, which are always on.
-- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, dependency and test-file confirmations, MCP allowlist confirmation, and mandatory review (anti-cheat judge plus two reviewers).
+- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, dependency and test-file confirmations, MCP allowlist confirmation, and mandatory review (anti-cheat judge plus two reviewers), except for diffs that contain only exempt config files (see Stop checks).
 
 Change the level with `/string:level lite` or `/string:level full`. In `full` the edit of `.string/config.json` asks for your confirmation. Only you can run the command. Hooks read the level on every call, so a change applies immediately; only the session start message is updated at the next session.
 
@@ -93,6 +93,9 @@ At the end of the work, in `full`, the Stop hook runs lint, typecheck, architect
 
 - Native cap: Claude Code lets a Stop hook block at most 8 consecutive times (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`). After that the work can close with failing checks.
 - Time limit: String sets no limit of its own on lint, typecheck, architecture and test. The Stop hook `timeout` in `hooks/hooks.json` is 24 h, because omitting it would apply Claude Code's default of 600 s. A command that never ends (for example a test runner in watch mode) holds the turn until you interrupt it or the hook times out.
+- Review exemption: no verdict is required when every changed path since the last validated state, tracked or untracked, is one of `.string/config.json`, `.vscode/extensions.json` (both at the project root), `.editorconfig` and `.prettierignore` (in any directory). The checks and the test evidence still apply. The list is fixed. Files that can run code, weaken checks or hide changes are not on it, for example `.gitignore`, `.vscode/settings.json` and `.prettierrc` (it can load plugins).
+- Verdicts: recorded from the report a reviewer delivers with the `SubagentHandback` tool, or from its final message. A later message without a verdict line changes nothing, and a FAIL is never replaced by a PASS from the same agent: run a new one.
+- Reviewers still running: when no verdict is FAIL and every missing reviewer is listed by Claude Code as a running subagent that started on the current diff, the turn can end with a warning that the work is NOT validated yet. Nothing is recorded, and the gate applies again at the next stop. In any other case a missing verdict blocks.
 - Release without progress: when a check command or the review round fails a second time in a row, in the same stop chain (`stop_hook_active`, no new prompt in between), with the same cause (same failing command, or same set of failing reviewers) and an unchanged diff, the hook stops blocking and shows a warning (`systemMessage`) that the work is NOT validated, naming the cause. The first failure always blocks. A release never validates the diff, never advances baseSha and never touches verdicts: the next prompt starts over and blocks again. A changed diff or a different cause blocks as before, and so do missing verdicts and the missing test evidence. The failing check runs once more before the release (no caching).
 - Three failed review rounds: each diff with a FAIL verdict counts as one round, and a validated diff resets the count. The third consecutive failed round blocks once, asking to rethink the approach; the next stop on that same diff passes without checks, warning or validation. Any other diff goes through the normal gate, with the count back at zero.
 - An interrupted turn does not trigger the Stop hook.
@@ -129,7 +132,9 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
-- `full` is heavy: three review subagents at every closing with changes (skipped when the diff is empty or already validated).
+- A diff that changes only `.string/config.json` is not reviewed, although its `commands` are what the Stop checks run: a weakened command is caught only by the confirmation on edits, which the shell bypasses.
+- A turn can end while the reviewers are still running; until the next stop the work is not validated.
+- `full` is heavy: three review subagents at every closing with changes (skipped when the diff is empty, already validated or only exempt config).
 - An agent lowering the level: the skill cannot be invoked by the model and editing the config asks for confirmation in `full`.
 - Tagging and pushing are not blocked by the hooks; `/string:release` never does them, but you can.
 - `release.steps` are guidance for the model, not enforced.

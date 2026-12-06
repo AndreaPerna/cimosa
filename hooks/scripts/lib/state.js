@@ -81,14 +81,24 @@ function isReachableObject(root, sha) {
   return sha === EMPTY_TREE_SHA || runGit(root, ['cat-file', '-e', sha]) !== null;
 }
 
+const readTrackedNames = (root, baseSha) => runGit(root, ['diff', '--name-only', '-z', '--no-renames', baseSha]);
+const readUntrackedNames = (root) => runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']);
+const resolveDiffBase = (root, baseSha) => baseSha || getHeadSha(root) || EMPTY_TREE_SHA;
+
+// Every path in the scope of the diff snapshot, sensitive ones included; null when git cannot list them.
+function listChangedPaths(root, baseSha) {
+  const lists = [readTrackedNames(root, resolveDiffBase(root, baseSha)), readUntrackedNames(root)];
+  return lists.includes(null) ? null : lists.flatMap(splitNulList);
+}
+
 function getTrackedDiff(root, baseSha) {
-  const changedFiles = splitNulList(runGit(root, ['diff', '--name-only', '-z', '--no-renames', baseSha]));
+  const changedFiles = splitNulList(readTrackedNames(root, baseSha));
   const excludes = changedFiles.filter(isSensitivePath).map((file) => `:(exclude,literal)${file}`);
   return runGit(root, ['diff', '--no-color', '--no-ext-diff', '--no-renames', baseSha, '--', '.', ...excludes]) || '';
 }
 
 function getUntrackedSection(root) {
-  const files = splitNulList(runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']))
+  const files = splitNulList(readUntrackedNames(root))
     .filter((file) => !isSensitivePath(file))
     .sort();
   return files
@@ -105,7 +115,7 @@ function getUntrackedSection(root) {
 // The diff is taken against baseSha (not HEAD) plus untracked files, with R19 files excluded.
 // A missing baseSha falls back to HEAD, or to the empty tree when there are no commits.
 function getDiffSnapshot(root, baseSha) {
-  const base = baseSha || getHeadSha(root) || EMPTY_TREE_SHA;
+  const base = resolveDiffBase(root, baseSha);
   if (!isReachableObject(root, base)) {
     const warning = `baseSha ${base} is unreachable: the diff is treated as non-empty`;
     return { text: '', hash: diffHash(`unreachable:${base}`), isEmpty: false, warning };
@@ -295,6 +305,7 @@ module.exports = {
   getHeadSha,
   diffHash,
   getDiffSnapshot,
+  listChangedPaths,
   writeFileAtomic,
   readBaseSha,
   writeBaseSha,

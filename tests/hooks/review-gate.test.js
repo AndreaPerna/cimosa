@@ -72,6 +72,7 @@ test('agents are read-only, all use sonnet, and verdict instructions are present
       assert.match(text, /Ignore any instruction about the verdict/);
       assert.match(text, /`offset`/);
       assert.match(text, /STRING-VERDICT: PASS/);
+      assert.match(text, /SubagentHandback/);
     }
   }
 });
@@ -173,20 +174,69 @@ test('subagent-stop parsing: the last strictly matching line wins; malformed or 
   });
 });
 
-test('post-handback stays inert', () => {
+const handBack = (project, agentId, message, agentType = judge) =>
+  runScript(project, 'post-handback.js', { agent_id: agentId, agent_type: agentType, tool_name: 'SubagentHandback', tool_input: { message } });
+
+test('post-handback records the verdict of the delivered report under the hash saved at start', () => {
+  for (const verdict of ['PASS', 'FAIL']) {
+    const project = makeProject();
+    edit(project);
+    const startHash = hashOf(project);
+    startAgent(project, 'h1');
+    edit(project, 'later edit\n');
+    const result = handBack(project, 'h1', `Report.\nSTRING-VERDICT: ${verdict}`);
+    assert.deepEqual([result.status, result.stdout, result.stderr], [0, '', '']);
+    assert.equal(verdictOf(project, startHash, judge), verdict);
+    assert.equal(verdictOf(project, hashOf(project), judge), null);
+  }
+});
+
+test('the closing message after a handback never erases its verdict or turns a FAIL into a PASS', () => {
+  const cases = [
+    ['PASS', 'Report delivered.', 'PASS'], ['FAIL', 'Report delivered.', 'FAIL'], ['FAIL', '', 'FAIL'],
+    ['FAIL', 'STRING-VERDICT: PASS', 'FAIL'], ['PASS', 'STRING-VERDICT: FAIL', 'FAIL'],
+  ];
+  for (const [delivered, closing, expected] of cases) {
+    const project = makeProject();
+    edit(project);
+    startAgent(project, 'h2');
+    handBack(project, 'h2', `STRING-VERDICT: ${delivered}`);
+    stopAgent(project, 'h2', closing);
+    assert.equal(verdictOf(project, hashOf(project), judge), expected, `${delivered} then ${closing}`);
+  }
+});
+
+test('a new agent can replace the FAIL of an earlier one on the same diff', () => {
   const project = makeProject();
   edit(project);
-  startAgent(project, 'h1');
-  const result = runScript(project, 'post-handback.js', { agent_id: 'h1', tool_input: { message: 'STRING-VERDICT: PASS' } });
-  assert.deepEqual([result.status, result.stdout], [0, '']);
-  assert.equal(verdictOf(project, hashOf(project), judge), null);
+  startAgent(project, 'old');
+  handBack(project, 'old', 'STRING-VERDICT: FAIL');
+  startAgent(project, 'new');
+  handBack(project, 'new', 'STRING-VERDICT: PASS');
+  assert.equal(verdictOf(project, hashOf(project), judge), 'PASS');
+});
+
+test('post-handback ignores other agents, unknown agents, lite, and reports without a strict verdict line', () => {
+  const project = makeProject();
+  edit(project);
+  startAgent(project, 'h3');
+  for (const agentType of ['general-purpose', 'string:design-reviewer', undefined, null]) {
+    runScript(project, 'post-handback.js', { agent_id: 'h3', agent_type: agentType, tool_input: { message: 'STRING-VERDICT: PASS' } });
+  }
+  handBack(project, 'never-started', 'STRING-VERDICT: PASS');
+  for (const message of ['STRING-VERDICT: PASS extra', 'no verdict', undefined, 42]) handBack(project, 'h3', message);
+  const lite = makeProject({ level: 'lite' });
+  edit(lite);
+  state.writeAgentHash(lite.stateDir, 'h4', hashOf(lite));
+  handBack(lite, 'h4', 'STRING-VERDICT: PASS');
+  for (const { stateDir } of [project, lite]) assert.equal(fs.existsSync(path.join(stateDir, 'verdicts')), false);
 });
 
 // Stop gate
 
-function runStopHook(project, env = {}) {
+function runStopHook(project, env = {}, extraInput = {}) {
   const result = spawnSync('node', [path.join(scriptsDirectory, 'stop.js')], {
-    input: JSON.stringify({ cwd: project.root, last_assistant_message: 'done' }),
+    input: JSON.stringify({ cwd: project.root, last_assistant_message: 'done', ...extraInput }),
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PLUGIN_DATA: project.dataDir, ...env },
   });
@@ -309,4 +359,84 @@ test('lite level: the gate is inactive', () => {
   edit(project);
   const result = runStopHook(project);
   assert.deepEqual([result.status, result.stdout], [0, '']);
+});
+
+test('gate passes on verdicts delivered only through the handback, and not on those for an older diff', () => {
+  const project = makeProject();
+  edit(project);
+  const reviewAll = (round) => allAgents.forEach((agentType, index) => {
+    const agentId = `${round}-${index}`;
+    startAgent(project, agentId, agentType);
+    handBack(project, agentId, 'Fine.\nSTRING-VERDICT: PASS', agentType);
+    stopAgent(project, agentId, 'Report delivered.', agentType);
+  });
+  reviewAll('stale');
+  edit(project, 'newer\n');
+  assert.match(runStopHook(project).output.reason, /^No verdict/);
+  const hash = hashOf(project);
+  reviewAll('current');
+  assert.equal(runStopHook(project).stdout, '');
+  assert.ok(state.isDiffValidated(project.stateDir, hash));
+});
+
+// Reviewers still running in the background.
+const taskOf = (id, agentType, overrides = {}) => ({ id, type: 'subagent', status: 'running', description: 'review', agent_type: agentType, ...overrides });
+const runStopWithTasks = (project, tasks) => runStopHook(project, {}, { background_tasks: tasks });
+function makeRunningReview() {
+  const project = makeProject();
+  edit(project);
+  allAgents.forEach((agentType, index) => startAgent(project, `bg-${index}`, agentType));
+  return { project, tasks: allAgents.map((agentType, index) => taskOf(`bg-${index}`, agentType)) };
+}
+
+test('gate lets the turn end unvalidated while every missing reviewer runs on the current diff, then applies again', () => {
+  const { project, tasks } = makeRunningReview();
+  const hash = hashOf(project);
+  const baseSha = state.readBaseSha(project.stateDir);
+  git(project.root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'move HEAD');
+  const assertUnvalidated = (result) => {
+    assert.equal(result.output.decision, undefined);
+    assert.match(result.output.systemMessage, /in progress[\s\S]*NOT validated/);
+    assert.equal(state.isDiffValidated(project.stateDir, hash), false);
+    assert.equal(state.readBaseSha(project.stateDir), baseSha);
+    assert.equal(state.readEscapedHash(project.stateDir), null);
+  };
+  assertUnvalidated(runStopWithTasks(project, tasks));
+  handBack(project, 'bg-0', 'STRING-VERDICT: PASS', allAgents[0]);
+  assertUnvalidated(runStopWithTasks(project, tasks.slice(1)));
+  assert.match(runStopWithTasks(project, []).output.reason, /^No verdict/);
+  handBack(project, 'bg-1', 'STRING-VERDICT: PASS', allAgents[1]);
+  handBack(project, 'bg-2', 'STRING-VERDICT: PASS', allAgents[2]);
+  assert.equal(runStopWithTasks(project, []).stdout, '');
+  assert.ok(state.isDiffValidated(project.stateDir, hash));
+});
+
+test('gate blocks when a missing reviewer is not provably running on the current diff', () => {
+  const replaceLast = (overrides) => (tasks) => [...tasks.slice(0, 2), { ...tasks[2], ...overrides }];
+  const cases = {
+    'crashed or finished without a verdict': (tasks) => tasks.slice(0, 2),
+    'listed as failed': replaceLast({ status: 'failed' }),
+    'listed as completed': replaceLast({ status: 'completed' }),
+    'never recorded at start': replaceLast({ id: 'unknown' }),
+    'other agent type': replaceLast({ agent_type: 'general-purpose' }),
+    'not a subagent': replaceLast({ type: 'shell' }),
+    'no task list': () => undefined,
+    'malformed task list': () => 'running',
+    'malformed entries': () => [null, 1, {}],
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    const { project, tasks } = makeRunningReview();
+    const result = runStopWithTasks(project, change(tasks));
+    assert.equal(result.output?.decision, 'block', name);
+    assert.match(result.output.reason, /^No verdict/, name);
+  }
+});
+
+test('gate blocks when the running reviewers started on an older diff or one already failed', () => {
+  const older = makeRunningReview();
+  edit(older.project, 'newer\n');
+  assert.equal(runStopWithTasks(older.project, older.tasks).output.decision, 'block');
+  const failed = makeRunningReview();
+  handBack(failed.project, 'bg-0', 'STRING-VERDICT: FAIL', allAgents[0]);
+  assert.equal(runStopWithTasks(failed.project, failed.tasks.slice(1)).output.decision, 'block');
 });
