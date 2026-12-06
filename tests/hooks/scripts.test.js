@@ -23,7 +23,7 @@ test('hooks.json registers the expected events, matchers and timeouts in exec fo
     ['PostToolUse', 'SubagentHandback', 'post-handback.js', 10],
     ['SubagentStart', judgeMatcher, 'subagent-start.js', 30],
     ['SubagentStop', judgeMatcher, 'subagent-stop.js', 30],
-    ['Stop', null, 'stop.js', 2147483],
+    ['Stop', null, 'stop.js', 86400],
   ]);
   for (const hook of registered) {
     assert.equal(hook.type, 'command');

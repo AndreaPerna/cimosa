@@ -92,8 +92,7 @@ Both commands are user-only: the model cannot invoke them.
 At the end of the work, in `full`, the Stop hook runs lint, typecheck, architecture and test, requires the final message to show the test command and its output, then requires a PASS from the judge and the two reviewers on the current diff.
 
 - Native cap: Claude Code lets a Stop hook block at most 8 consecutive times (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`). After that the work can close with failing checks.
-- No time limit: lint, typecheck, architecture and test run until they finish. A command that never ends (for example a test runner in watch mode) holds the turn until you interrupt it.
-- The large Stop `timeout` in `hooks/hooks.json` is there only to override Claude Code's default.
+- Time limit: String sets no limit of its own on lint, typecheck, architecture and test. The Stop hook `timeout` in `hooks/hooks.json` is 24 h, because omitting it would apply Claude Code's default of 600 s. A command that never ends (for example a test runner in watch mode) holds the turn until you interrupt it or the hook times out.
 - Release without progress: when a check command or the review round fails a second time in a row, in the same stop chain (`stop_hook_active`, no new prompt in between), with the same cause (same failing command, or same set of failing reviewers) and an unchanged diff, the hook stops blocking and shows a warning (`systemMessage`) that the work is NOT validated, naming the cause. The first failure always blocks. A release never validates the diff, never advances baseSha and never touches verdicts: the next prompt starts over and blocks again. A changed diff or a different cause blocks as before, and so do missing verdicts and the missing test evidence. The failing check runs once more before the release (no caching).
 - Three failed review rounds: each diff with a FAIL verdict counts as one round, and a validated diff resets the count. The third consecutive failed round blocks once, asking to rethink the approach; the next stop on that same diff passes without checks, warning or validation. Any other diff goes through the normal gate, with the count back at zero.
 - An interrupted turn does not trigger the Stop hook.
@@ -127,7 +126,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - The main agent can still steer reviewers through the task prompt. Mitigated: the diff is injected by a hook, the agents ignore verdict instructions, only the last exactly matching verdict line counts and verdicts are recorded by hooks under the diff hash given to the agent.
 - Tampering with the plugin state through the shell with obfuscated paths is only denied best effort.
 - Free-form questions in the middle of the work trigger the Stop gate; approvals asked with the built-in question tool do not.
-- A check command that never ends holds the turn until you interrupt it: the Stop checks have no time limit.
+- A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
 - `full` is heavy: three review subagents at every closing with changes (skipped when the diff is empty or already validated).

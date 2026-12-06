@@ -44,7 +44,7 @@
     ],
     "Stop": [
       {
-        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop.js"], "timeout": 2147483 }]
+        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop.js"], "timeout": 86400 }]
       }
     ]
   }
