@@ -16,7 +16,7 @@
         "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-file.js"], "timeout": 10 }]
       },
       {
-        "matcher": "^mcp__",
+        "matcher": "^mcp__plugin_string_github__",
         "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-mcp.js"], "timeout": 10 }]
       }
     ],

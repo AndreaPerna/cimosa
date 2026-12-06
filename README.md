@@ -21,7 +21,7 @@ Or interactively in Claude Code: `/plugin`.
 ## Levels and `/string:level`
 
 - `lite` (default when the config is missing or invalid): guidance plus the security blocks, which are always on.
-- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, dependency and test-file confirmations, MCP allowlist confirmation, and mandatory review (anti-cheat judge plus two reviewers), except for diffs that contain only exempt config files (see Stop checks).
+- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, dependency and test-file confirmations, and mandatory review (anti-cheat judge plus two reviewers), except for diffs that contain only exempt config files (see Stop checks).
 
 Change the level with `/string:level lite` or `/string:level full`. In `full` the edit of `.string/config.json` asks for your confirmation. Only you can run the command. Hooks read the level on every call, so a change applies immediately; only the session start message is updated at the next session.
 
@@ -57,7 +57,7 @@ Security blocks, active at both levels:
 - `{file}` in `format` is replaced with the edited path. A missing command disables its rule with a warning.
 - `release` (optional, read only by `/string:release`): `checks` are extra commands run after the standard ones, `steps` are the release edits to apply. Hooks ignore it.
 - Editing a file that matches `testPaths` asks for confirmation in `full`.
-- Not configurable: sensitive files, dependency manifests, destructive and publish/deploy commands, the MCP allowlist.
+- Not configurable: sensitive files, dependency manifests, destructive and publish/deploy commands.
 
 ## Skills and agents
 
@@ -108,7 +108,7 @@ Installing the plugin adds three MCP servers, started in every project: `github`
 - `context7` and `playwright` are started with `cmd /c npx`, so as configured in `.mcp.json` they work only on Windows.
 - `context7`: documentation lookup.
 - `playwright`: `--isolated` and `--allowed-origins` limited to localhost and 127.0.0.1 on any port. Playwright documents this list as not being a security boundary.
-- Ask on any other MCP tool (level `full`): every tool whose server is not `github`, `context7` or `playwright` of this plugin asks for confirmation. That includes claude.ai connectors (Gmail, Drive, ...) and the MCP tools of other plugins. Nothing is asked at `lite`.
+- Any other MCP tool (claude.ai connectors, the desktop app, other plugins) follows Claude Code's own permissions: String neither asks nor decides, at any level.
 
 ## Optional user setting
 
@@ -125,6 +125,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - After 8 consecutive Stop blocks the work can close with failing checks.
 - An agent can end the work after one unproductive retry: a repeated failure on an unchanged diff is released with an explicit not-validated warning instead of blocking until the native cap.
 - After three consecutive failed review rounds and one block asking to rethink, the work can close on that same diff without validation.
+- String does not check MCP tools of other servers, including those that write or delete: only Claude Code's own permissions apply.
 - Delete-branch and force-push tools of the GitHub server are not verified by name: they are blocked by regex on `delete_*`, `force` in the name and `force: true`.
 - The main agent can still steer reviewers through the task prompt. Mitigated: the diff is injected by a hook, the agents ignore verdict instructions, only the last exactly matching verdict line counts and verdicts are recorded by hooks under the diff hash given to the agent.
 - Tampering with the plugin state through the shell with obfuscated paths is only denied best effort.

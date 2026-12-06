@@ -54,6 +54,9 @@ const silent = [
   [github('create_or_update_file'), { message: 'add file' }],
   ['mcp__plugin_string_context7__resolve-library-id', {}],
   ['mcp__plugin_string_playwright__browser_navigate', { url: 'http://localhost:3000' }],
+  ['mcp__ccd_turn__update_plan', {}],
+  ['mcp__claude_ai_Gmail__send_message', {}],
+  ['mcp__other__delete_thing', { force: true }],
 ];
 
 for (const [level, root] of Object.entries(projects)) {
@@ -69,16 +72,14 @@ for (const [level, root] of Object.entries(projects)) {
   }
 }
 
-test('full: asks for a tool of a server outside the allowlist', () => {
-  assert.equal(runMcp('mcp__other__do_thing', {}, projects.full).permissionDecision, 'ask');
-  assert.equal(runMcp('mcp__claude_ai_Gmail__send_message', {}, projects.full).permissionDecision, 'ask');
+test('the hook is registered only for the GitHub server of the plugin', () => {
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'hooks', 'hooks.json'), 'utf8'));
+  const { matcher } = hooks.PreToolUse.find((group) => group.hooks[0].args[0].endsWith('pre-mcp.js'));
+  for (const [toolName] of denied) assert.match(toolName, new RegExp(matcher));
+  for (const toolName of ['mcp__ccd_turn__update_plan', 'mcp__github__delete_file', 'mcp__plugin_string_context7__query-docs', 'mcp__x__mcp__plugin_string_github__y']) {
+    assert.doesNotMatch(toolName, new RegExp(matcher));
+  }
 });
-
-for (const level of ['absent', 'invalid', 'lite']) {
-  test(`${level}: no ask for a tool of a server outside the allowlist`, () => {
-    assert.equal(runMcp('mcp__other__do_thing', {}, projects[level]), null);
-  });
-}
 
 test('malformed input produces no output', () => {
   const result = spawnSync('node', [scriptPath], { input: 'not json', encoding: 'utf8' });
