@@ -95,12 +95,12 @@ test('pre-file asks on config changes in full only, and never on reads', () => {
   }
 });
 
-test('pre-file asks on dependency manifests in full only', () => {
-  for (const name of ['package.json', 'sub/pyproject.toml', 'Cargo.toml', 'requirements.txt', 'requirements-dev.txt', 'go.mod']) {
-    const file = path.join(projects.full, name);
-    assert.equal(runFileHook('Edit', { file_path: file }, { cwd: projects.full })?.permissionDecision, 'ask', name);
-    assert.equal(runFileHook('Read', { file_path: file }, { cwd: projects.full }), null, `read ${name}`);
-    assert.equal(runFileHook('Edit', { file_path: path.join(projects.lite, name) }, { cwd: projects.lite }), null, `lite ${name}`);
+test('pre-file makes no decision on dependency manifests', () => {
+  for (const name of ['package.json', 'sub/pyproject.toml', 'Cargo.toml', 'requirements.txt', 'requirements-dev.txt', 'go.mod', 'src/Raggy/Raggy.csproj']) {
+    for (const label of ['lite', 'full']) {
+      const file = path.join(projects[label], name);
+      for (const toolName of ['Edit', 'Write', 'MultiEdit', 'Read']) assert.equal(runFileHook(toolName, { file_path: file }, { cwd: projects[label] }), null, `${label} ${toolName} ${name}`);
+    }
   }
   assert.equal(runFileHook('Edit', { file_path: path.join(projects.full, 'src', 'index.js') }, { cwd: projects.full }), null);
 });
@@ -186,29 +186,12 @@ test('pre-file is silent on malformed input', () => {
   }
 });
 
-const testPathConfig = { commands: {}, testPaths: ['tests/**', '**/*.test.ts'] };
-const testPathProjects = {
-  full: makeProject({ level: 'full', ...testPathConfig }),
-  lite: makeProject({ level: 'lite', ...testPathConfig }),
-  absent: makeProject(),
-  noPaths: makeProject({ level: 'full', commands: {} }),
-};
-
-test('pre-file asks before editing a file matching testPaths in full', () => {
-  for (const toolName of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
-    for (const file of ['tests/unit/a.js', 'src\\deep\\b.test.ts', 'c.test.ts']) {
-      const output = runFileHook(toolName, toolInputsFor(toolName, path.join(testPathProjects.full, file)), { cwd: testPathProjects.full });
-      assert.equal(output?.permissionDecision, 'ask', `${toolName} ${file}`);
-      assert.match(output.permissionDecisionReason, /test file/);
+test('pre-file makes no decision on files matching testPaths, but still asks for protected files among them', () => {
+  const root = makeProject({ level: 'full', commands: {}, testPaths: ['tests/**', '**/*.test.ts', '.claude/**'] });
+  for (const toolName of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Read']) {
+    for (const file of ['tests/unit/a.js', 'src/deep/b.test.ts', 'c.test.ts']) {
+      assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(root, file)), { cwd: root }), null, `${toolName} ${file}`);
     }
   }
-});
-
-test('pre-file stays silent for non-test files, reads and non-full levels', () => {
-  const testFile = (root) => path.join(root, 'tests', 'a.js');
-  assert.equal(runFileHook('Edit', { file_path: path.join(testPathProjects.full, 'src', 'a.js') }, { cwd: testPathProjects.full }), null);
-  assert.equal(runFileHook('Read', { file_path: testFile(testPathProjects.full) }, { cwd: testPathProjects.full }), null);
-  for (const root of [testPathProjects.lite, testPathProjects.absent, testPathProjects.noPaths]) {
-    assert.equal(runFileHook('Edit', { file_path: testFile(root) }, { cwd: root }), null);
-  }
+  assert.equal(runFileHook('Edit', { file_path: path.join(root, '.claude', 'settings.json') }, { cwd: root })?.permissionDecision, 'ask');
 });

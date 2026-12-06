@@ -108,19 +108,20 @@ test('pre-bash reads the commit message from -F and --file', () => {
 const installs = [
   'npm install lodash', 'npm i -D typescript', 'npm add left-pad', 'pnpm add zod', 'yarn add react', 'pip install requests', 'python -m pip install requests',
   'uv add httpx', 'poetry add flask', 'cargo add serde', 'go get github.com/x/y', 'dotnet add package Newtonsoft.Json', 'composer require monolog/monolog',
-  'cd app && npm install lodash',
-];
-const notInstalls = [
-  'npm install', 'npm ci', 'yarn install', 'pnpm install', 'pip install -r requirements.txt', 'pip install -e .', 'npm run build', 'cargo build', 'go test ./...',
+  'cd app && npm install lodash', 'npm install', 'npm ci', 'yarn install', 'pnpm install', 'pip install -r requirements.txt', 'pip install -e .',
+  'npm run build', 'cargo build', 'go test ./...',
 ];
 
-test('pre-bash asks before installing a named package in full only', () => {
+test('pre-bash makes no decision on package installs at any level', () => {
   for (const command of installs) {
-    const output = runBash(command, { cwd: projects.full });
-    assert.equal(output?.permissionDecision, 'ask', command);
-    for (const label of ['absent', 'invalid', 'lite']) assert.equal(runBash(command, { cwd: projects[label] }), null, `${label}: ${command}`);
+    for (const [label, root] of everyLevel) assert.equal(runBash(command, { cwd: root }), null, `${label}: ${command}`);
   }
-  for (const command of notInstalls) assert.equal(runBash(command, { cwd: projects.full }), null, command);
+});
+
+test('pre-bash denies an install combined with a destructive command', () => {
+  for (const command of ['npm install lodash && git reset --hard', 'pip install requests; rm -rf ~', 'git push --force && npm install lodash', 'bash -c "npm install lodash && git clean -fd"']) {
+    assert.equal(runBash(command, { cwd: projects.full })?.permissionDecision, 'deny', command);
+  }
 });
 
 const dataReferences = [
@@ -210,14 +211,28 @@ test('pre-bash reads the commit message file of a PowerShell command', () => {
   assert.equal(runPowerShell('& git.exe `\n commit -F "./bad.txt"', { cwd: root })?.permissionDecision, 'deny');
 });
 
-test('pre-bash applies the full-only rules to PowerShell', () => {
-  const asked = ['npm install lodash', '& npm.cmd install lodash', '$out = pip.exe install requests', 'npm install `\n  lodash', 'pwsh -Command "yarn add react"'];
-  const stateReferences = ['Get-ChildItem $env:CLAUDE_PLUGIN_DATA', 'Remove-Item C:\\Users\\x\\.claude\\plugins\\data\\string\\x'];
-  for (const [decision, commands] of [['ask', asked], ['deny', stateReferences]]) {
-    for (const command of commands) {
-      assert.equal(runPowerShell(command, { cwd: projects.full })?.permissionDecision, decision, command);
-      assert.equal(runPowerShell(command, { cwd: projects.lite }), null, command);
-    }
+test('pre-bash denies PowerShell references to the plugin data directory in full only', () => {
+  for (const command of ['Get-ChildItem $env:CLAUDE_PLUGIN_DATA', 'Remove-Item C:\\Users\\x\\.claude\\plugins\\data\\string\\x']) {
+    assert.equal(runPowerShell(command, { cwd: projects.full })?.permissionDecision, 'deny', command);
+    assert.equal(runPowerShell(command, { cwd: projects.lite }), null, command);
+  }
+});
+
+const addPackagesLoop = (extra = '') => `foreach ($package in 'A', 'B') {\n  dotnet add src/Raggy package $package${extra}\n}`;
+
+test('pre-bash makes no decision on PowerShell package installs', () => {
+  const commands = [
+    'npm install lodash', '& npm.cmd install lodash', '$out = pip.exe install requests', 'npm install `\n  lodash', 'pwsh -Command "yarn add react"',
+    'dotnet add src/Raggy package X', addPackagesLoop(), addPackagesLoop(' 2>&1 | Select-Object -Last 2'),
+  ];
+  for (const command of commands) {
+    for (const label of ['lite', 'full']) assert.equal(runPowerShell(command, { cwd: projects[label] }), null, `${label}: ${command}`);
+  }
+});
+
+test('pre-bash denies a PowerShell install combined with a destructive command', () => {
+  for (const command of ['npm install lodash; git reset --hard', addPackagesLoop('; git reset --hard'), `${addPackagesLoop()}\nRemove-Item -Recurse -Force C:\\`]) {
+    assert.equal(runPowerShell(command, { cwd: projects.full })?.permissionDecision, 'deny', command);
   }
 });
 

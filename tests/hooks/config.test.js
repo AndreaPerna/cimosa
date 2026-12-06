@@ -54,6 +54,13 @@ test('empty command strings count as missing', () => {
   assert.equal(config.warnings.length, COMMAND_NAMES.length);
 });
 
+test('invalid testPaths warns about its effect on the review', () => {
+  const config = loadConfig(makeProject(JSON.stringify({ level: 'full', commands: fullCommands, testPaths: 'x' })));
+  assert.deepEqual(config.testPaths, []);
+  assert.equal(config.warnings.length, 1);
+  assert.match(config.warnings[0], /testPaths.*review/);
+});
+
 test('release key is ignored without warnings', () => {
   const release = { checks: ['npm run e2e'], steps: ['bump version'] };
   const config = loadConfig(makeProject(JSON.stringify({ level: 'full', commands: fullCommands, testPaths: ['tests/**'], release })));

@@ -3,13 +3,10 @@ const path = require('node:path');
 const { runHook, buildPreToolUseDeny, buildPreToolUseAsk } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
 const { getProjectRoot, resolveStateDir, getDiffsDir } = require('./lib/state');
-const { normalizePath, isSensitivePath, matchesAnyGlob, toProjectRelativePath } = require('./lib/match');
+const { normalizePath, isSensitivePath } = require('./lib/match');
 
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const DIFF_READER_AGENT_TYPE = /^string:(anti-cheat-judge|reviewer-(correctness|tests))$/;
-const DEPENDENCY_MANIFEST_NAMES = new Set([
-  'package.json', 'pyproject.toml', 'cargo.toml', 'go.mod', 'gemfile', 'composer.json', 'pipfile', 'pom.xml', 'build.gradle', 'build.gradle.kts',
-]);
 const CONFIG_FILE_SUFFIX = '/.string/config.json';
 const CLAUDE_SETTINGS_FILE = /\/\.claude\/settings[^/]*\.json$/;
 
@@ -60,17 +57,6 @@ function findFullLevelAskReason(targets) {
     if (target.endsWith(CONFIG_FILE_SUFFIX)) return 'This changes the string plugin configuration (.string/config.json), including the rule level.';
     if (pluginRoot && isInside(toComparablePath(process.cwd(), pluginRoot), target)) return 'This writes inside the string plugin directory.';
     if (CLAUDE_SETTINGS_FILE.test(target)) return 'This changes a Claude Code settings file.';
-    const name = path.posix.basename(target);
-    if (DEPENDENCY_MANIFEST_NAMES.has(name) || /^requirements.*\.txt$/.test(name)) return `This changes a dependency manifest (${name}).`;
-  }
-  return null;
-}
-
-function findTestPathAskReason(pathInputs, workingDirectory, config) {
-  const projectRoot = getProjectRoot(workingDirectory);
-  for (const value of pathInputs) {
-    const relativePath = toProjectRelativePath(projectRoot, path.resolve(workingDirectory, value));
-    if (matchesAnyGlob(relativePath, config.testPaths)) return `This edits a test file (${relativePath}, matches testPaths).`;
   }
   return null;
 }
@@ -91,10 +77,8 @@ function decideFileAccess(input) {
   const stateRoot = getStateRoot(workingDirectory);
   if (stateRoot && targets.some((target) => isInside(stateRoot, target))) return decideStateAccess(input, targets, workingDirectory);
 
-  if (!WRITE_TOOLS.has(input.tool_name)) return null;
-  const config = loadConfig(getProjectRoot(workingDirectory));
-  if (config.level !== 'full') return null;
-  const askReason = findFullLevelAskReason(targets) || findTestPathAskReason(pathInputs, workingDirectory, config);
+  if (!WRITE_TOOLS.has(input.tool_name) || !isFullLevel(workingDirectory)) return null;
+  const askReason = findFullLevelAskReason(targets);
   return askReason ? buildPreToolUseAsk(askReason) : null;
 }
 

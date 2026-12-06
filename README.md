@@ -21,7 +21,7 @@ Or interactively in Claude Code: `/plugin`.
 ## Levels and `/string:level`
 
 - `lite` (default when the config is missing or invalid): guidance plus the security blocks, which are always on.
-- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, dependency and test-file confirmations, and mandatory review (anti-cheat judge plus two reviewers), except when only documents or exempt config files changed (see Stop checks).
+- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, confirmation before the file tools edit `.string/config.json`, `.claude/settings*.json` or the plugin directory, and mandatory review (anti-cheat judge plus two reviewers), except when only documents or exempt config files changed (see Stop checks).
 
 Change the level with `/string:level lite` or `/string:level full`. In `full` the edit of `.string/config.json` asks for your confirmation. Only you can run the command. Hooks read the level on every call, so a change applies immediately; only the session start message is updated at the next session.
 
@@ -56,8 +56,8 @@ Security blocks, active at both levels:
 
 - `{file}` in `format` is replaced with the edited path. A missing command disables its rule with a warning.
 - `release` (optional, read only by `/string:release`): `checks` are extra commands run after the standard ones, `steps` are the release edits to apply. Hooks ignore it.
-- Editing a file that matches `testPaths` asks for confirmation in `full`.
-- Not configurable: sensitive files, dependency manifests, destructive and publish/deploy commands.
+- `testPaths` marks the test files: in `full` a change to one is always reviewed, even when it has a document extension. String does not ask before test files or dependency manifests are edited, or packages installed: only Claude Code's own permissions apply.
+- Not configurable: sensitive files, destructive and publish/deploy commands.
 
 ## Skills and agents
 
@@ -121,7 +121,8 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 
 ## Accepted risks
 
-- Edits to test files through the shell bypass the test-file confirmation; the test run and the review reduce the impact.
+- Test files can be edited without confirmation; the test run and the review reduce the impact.
+- Packages can be installed without confirmation: a new package is installed, and may run code, before the reviewers see the manifest change. An install that changes no file in the diff is never reviewed.
 - Reading sensitive files through the shell is only blocked best effort; there is no sandbox.
 - The detection of destructive commands is regex based and conservative: obfuscated commands can bypass it.
 - Known PowerShell forms that are not detected: `-EncodedCommand`, `Invoke-Expression`, `Start-Process`, script files, a nested shell without `-Command`, paths or commands held in variables or returned by an expression, `$(...)` inside double quotes, deletion through `ForEach-Object`, `Where-Object` or .NET methods, and sensitive files matched by a wildcard, piped into a reader or moved.

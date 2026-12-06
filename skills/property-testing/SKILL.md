@@ -11,4 +11,4 @@ Use it for parsers, serializers, encoders, sorting or merging, state machines an
 2. Write generators that produce only valid inputs, and widen them on purpose: empty, boundary and unicode values.
 3. Python: `hypothesis` with `@given(...)` and `strategies`. JavaScript/TypeScript: `fast-check` with `fc.assert(fc.property(...))`.
 4. Keep failing seeds and shrunk counterexamples as plain example tests so the regression stays deterministic.
-5. Do not add the library without asking: a new dependency needs the user's confirmation.
+5. If the library is missing, add it as a development dependency and name it in the final report.

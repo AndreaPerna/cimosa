@@ -45,7 +45,7 @@ function pickTestPaths(rawTestPaths, warnings) {
   if (Array.isArray(rawTestPaths) && rawTestPaths.every((entry) => typeof entry === 'string')) {
     return rawTestPaths;
   }
-  warnings.push('testPaths is missing or invalid: the test file rule is disabled');
+  warnings.push('testPaths is missing or invalid: test files with a document extension may skip the review');
   return [];
 }
 

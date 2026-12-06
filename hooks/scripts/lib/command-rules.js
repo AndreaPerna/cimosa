@@ -32,12 +32,6 @@ const PUBLISH_COMMANDS = [
 const PRODUCTION_FLAG_DEPLOYERS = new Set(['vercel', 'netlify']);
 const PRODUCTION_ENVIRONMENT_ASSIGNMENT = /^(RAILS_ENV|NODE_ENV|APP_ENV|ENVIRONMENT|FLASK_ENV|DJANGO_ENV)=(production|prod)$/i;
 const POWERSHELL_PRODUCTION_ASSIGNMENT = /\$env:(RAILS_ENV|NODE_ENV|APP_ENV|ENVIRONMENT|FLASK_ENV|DJANGO_ENV)\s*=\s*['"]?(production|prod)\b/i;
-const INSTALL_SUBCOMMANDS = {
-  npm: ['install', 'i', 'add'], pnpm: ['add', 'install', 'i'], yarn: ['add'], bun: ['add', 'install', 'i'],
-  pip: ['install'], pip3: ['install'], uv: ['add'], poetry: ['add'], cargo: ['add'], go: ['get'], composer: ['require'],
-};
-const PYTHON_COMMANDS = new Set(['python', 'python3', 'py']);
-const INSTALL_FLAGS_WITH_VALUE = new Set(['-r', '-e', '-c', '--requirement', '--editable', '--constraint', '--prefix', '--registry', '--cwd']);
 const AI_ATTRIBUTION_PATTERNS = [
   /co-authored-by\s*:/i,
   /noreply@anthropic\.com/i,
@@ -332,53 +326,8 @@ function findAiAttributionReason(command, workingDirectory, isPowerShell = false
   return hasAttribution ? 'Commit messages must not contain Co-Authored-By trailers or AI attribution.' : null;
 }
 
-function normalizeInstall(binary, args) {
-  if (PYTHON_COMMANDS.has(binary) && args[0] === '-m') return { binary: args[1], args: args.slice(2) };
-  if (binary === 'uv' && args[0] === 'pip') return { binary: 'pip', args: args.slice(1) };
-  return { binary, args };
-}
-
-function listInstallPackages(args) {
-  const packages = [];
-  for (let index = 0; index < args.length; index += 1) {
-    if (INSTALL_FLAGS_WITH_VALUE.has(args[index])) index += 1;
-    else if (!isFlag(args[index])) packages.push(args[index]);
-  }
-  return packages.filter((name) => name !== '.');
-}
-
-function isDotnetPackageAdd(binary, args) {
-  return binary === 'dotnet' && args[0] === 'add' && args.includes('package');
-}
-
-function isPackageInstall(binary, args) {
-  if (isDotnetPackageAdd(binary, args)) return true;
-  const subcommands = INSTALL_SUBCOMMANDS[binary];
-  const subcommandIndex = args.findIndex((arg) => !isFlag(arg));
-  if (!subcommands || subcommandIndex === -1 || !subcommands.includes(args[subcommandIndex])) return false;
-  return listInstallPackages(args.slice(subcommandIndex + 1)).length > 0;
-}
-
-// R10 (shell side): installing a named package adds a dependency; a bare install does not.
-function findDependencyInstallReason(command, { isPowerShell = false, nesting = 0 } = {}) {
-  for (const rawTokens of tokenizeCommand(command, isPowerShell)) {
-    const tokens = stripWrappers(rawTokens, isPowerShell);
-    if (tokens.length === 0) continue;
-    const binary = getBinaryName(tokens[0]);
-    if (SHELL_COMMANDS.has(binary)) {
-      const options = { isPowerShell: POWERSHELL_COMMANDS.has(binary), nesting: nesting + 1 };
-      const nested = nesting < MAX_SHELL_NESTING ? findDependencyInstallReason(extractInlineScript(tokens.slice(1)), options) : null;
-      if (nested) return nested;
-      continue;
-    }
-    const install = normalizeInstall(binary, tokens.slice(1));
-    if (isPackageInstall(install.binary, install.args)) return 'This command adds a new dependency. Confirm before installing.';
-  }
-  return null;
-}
-
 function hasAiAttribution(text) {
   return AI_ATTRIBUTION_PATTERNS.some((pattern) => pattern.test(text));
 }
 
-module.exports = { tokenizeCommand, hasAiAttribution, findDenyReason, findAiAttributionReason, findDependencyInstallReason };
+module.exports = { tokenizeCommand, hasAiAttribution, findDenyReason, findAiAttributionReason };

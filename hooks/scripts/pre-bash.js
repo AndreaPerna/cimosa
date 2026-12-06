@@ -1,9 +1,9 @@
 'use strict';
-const { runHook, buildPreToolUseDeny, buildPreToolUseAsk } = require('./lib/io');
+const { runHook, buildPreToolUseDeny } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
 const { getProjectRoot } = require('./lib/state');
 const { normalizePath } = require('./lib/match');
-const { findDenyReason, findAiAttributionReason, findDependencyInstallReason } = require('./lib/command-rules');
+const { findDenyReason, findAiAttributionReason } = require('./lib/command-rules');
 
 const PLUGIN_DATA_REFERENCE = /plugins[\\/]+data|CLAUDE_PLUGIN_DATA/i;
 const PLUGIN_DATA_DENY_REASON = 'Commands that reference the plugin data directory are blocked: plugin state must not be touched from the shell.';
@@ -18,14 +18,6 @@ function isFullLevel(workingDirectory) {
   return loadConfig(getProjectRoot(workingDirectory)).level === 'full';
 }
 
-function decideFullLevelRules(command, workingDirectory, isPowerShell) {
-  const referencesData = referencesPluginData(command);
-  const installReason = referencesData ? null : findDependencyInstallReason(command, { isPowerShell });
-  if (!referencesData && !installReason) return null;
-  if (!isFullLevel(workingDirectory)) return null;
-  return referencesData ? buildPreToolUseDeny(PLUGIN_DATA_DENY_REASON) : buildPreToolUseAsk(installReason);
-}
-
 function decideBashCommand(input) {
   const command = input.tool_input && input.tool_input.command;
   if (typeof command !== 'string' || command.trim() === '') return null;
@@ -33,7 +25,7 @@ function decideBashCommand(input) {
   const isPowerShell = input.tool_name === 'PowerShell';
   const denyReason = findDenyReason(command, { isPowerShell }) || findAiAttributionReason(command, workingDirectory, isPowerShell);
   if (denyReason) return buildPreToolUseDeny(denyReason);
-  return decideFullLevelRules(command, workingDirectory, isPowerShell);
+  return referencesPluginData(command) && isFullLevel(workingDirectory) ? buildPreToolUseDeny(PLUGIN_DATA_DENY_REASON) : null;
 }
 
 runHook(decideBashCommand);

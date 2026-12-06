@@ -37,7 +37,7 @@ function isInside(directory, target) {
   return relativePath !== '' && !relativePath.startsWith('..') && !path.isAbsolute(relativePath);
 }
 
-// Edits that the plugin asks about for reasons other than the test file rule.
+// Edits that the plugin asks about for reasons other than the test file rule (dependency manifests and test files: only before 0.2.1).
 function isOtherAskTarget(relativePath, absolutePath, pluginDirectory) {
   const name = path.posix.basename(relativePath).toLowerCase();
   return relativePath === PLUGIN_CONFIG_PATH
