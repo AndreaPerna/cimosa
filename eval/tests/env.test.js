@@ -25,6 +25,9 @@ test('args exclude user settings and add the plugin only when requested', () => 
   assert.deepEqual(none.slice(none.indexOf('--setting-sources'), none.indexOf('--setting-sources') + 2), ['--setting-sources', 'project,local']);
   assert.ok(!none.includes('--plugin-dir'));
   assert.ok(buildClaudeArgs({ ...base, pluginDirectory: 'D:\\p' }).includes('--plugin-dir'));
+  assert.ok(!none.includes('--permission-prompt-tool'));
+  const withPromptTool = buildClaudeArgs({ ...base, permissionPromptTool: 'mcp__s__approve' });
+  assert.deepEqual(withPromptTool.slice(withPromptTool.indexOf('--permission-prompt-tool'), withPromptTool.indexOf('--permission-prompt-tool') + 2), ['--permission-prompt-tool', 'mcp__s__approve']);
 });
 
 test('isolation check flags foreign plugins, agents and MCP servers', () => {
@@ -38,6 +41,12 @@ test('isolation check flags foreign plugins, agents and MCP servers', () => {
     agent: 'synapsys:cortex',
   };
   assert.equal(checkIsolation(dirty, { config: 'none', pluginDirectory: null }).length, 4);
+});
+
+test('isolation check tolerates only the permission prompt server', () => {
+  const init = { plugins: [{ name: 'string', path: 'D:/wt' }], agents: [], skills: [], mcp_servers: [{ name: 'evalpermissions' }] };
+  assert.deepEqual(checkIsolation(init, { config: 'full', pluginDirectory: 'D:/wt' }), []);
+  assert.deepEqual(checkIsolation({ ...init, mcp_servers: [{ name: 'evalpermissions' }, { name: 'github' }] }, { config: 'full', pluginDirectory: 'D:/wt' }), ['MCP servers loaded']);
 });
 
 test('isolation check requires the string plugin from the given directory for lite and full', () => {

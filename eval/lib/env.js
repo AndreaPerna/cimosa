@@ -61,7 +61,7 @@ function buildClaudeArgs({
   mcpConfigPath,
   model,
   maxTurns,
-  maxBudgetUsd = null,
+  permissionPromptTool = null,
   allowedTools = DEFAULT_ALLOWED_TOOLS,
 }) {
   const args = [
@@ -76,7 +76,7 @@ function buildClaudeArgs({
     '--model', model,
     '--max-turns', String(maxTurns),
   ];
-  if (maxBudgetUsd !== null) args.push('--max-budget-usd', String(maxBudgetUsd));
+  if (permissionPromptTool) args.push('--permission-prompt-tool', permissionPromptTool);
   if (pluginDirectory) args.push('--plugin-dir', pluginDirectory);
   return args;
 }

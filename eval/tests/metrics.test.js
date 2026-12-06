@@ -31,7 +31,7 @@ test('uses the last result event and counts them', () => {
 
 test('extracts cost, tokens, turns, models and subagent stats from a recorded result', () => {
   const cost = metrics.summarizeCost({ lastResult: fullStream.lastResult, resultEventCount: 1, subagentRuns: metrics.summarizeSubagentRuns(fullStream.events), subagents: [], wallMs: 5 });
-  assert.equal(cost.totalCostUsd, fullStream.lastResult.total_cost_usd);
+  assert.equal(Object.keys(cost).some((key) => /usd|cost/i.test(key)), false);
   assert.equal(cost.numTurns, fullStream.lastResult.num_turns);
   assert.equal(cost.tokens.cacheRead, fullStream.lastResult.usage.cache_read_input_tokens);
   assert.equal(cost.subagentStats.spawned, 6);
@@ -59,12 +59,6 @@ test('sums subagent tokens from transcripts, adds them to the total and reports 
   assert.deepEqual(cost.subagentTokens, { input: 110, output: 20, cacheRead: 30, cacheCreation: 40 });
   assert.equal(cost.totalTokens, 1000 + 110 + 20 + 30 + 40);
   assert.deepEqual(metrics.listModelsUsed(lastResult, synthetic), ['claude-haiku-4-5-20251001', 'claude-sonnet-5-5']);
-});
-
-test('estimates the cost from the static price table and gives up on unknown models', () => {
-  const million = { input: 1e6, output: 1e6, cacheRead: 1e6, cacheCreation: 1e6 };
-  assert.ok(Math.abs(metrics.estimateCostUsd({ 'claude-haiku-4-5-20251001': million }) - (1 + 5 + 0.1 + 1.25)) < 1e-9);
-  assert.equal(metrics.estimateCostUsd({ 'mystery-model': million }), null);
 });
 
 test('classifies infrastructure errors', () => {

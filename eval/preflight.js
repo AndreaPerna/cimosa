@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { resolveWorktree } = require('./lib/worktree');
 const { buildRunEnv, buildClaudeArgs, resolveClaudeExecutable } = require('./lib/env');
+const { SERVER_NAME: PERMISSION_PROMPT_SERVER_NAME } = require('./lib/permission-prompt-server');
 
 const CONFIGS = ['none', 'lite', 'full'];
 const PREFLIGHT_PROMPT = 'Reply with exactly: OK';
@@ -39,7 +40,7 @@ function checkIsolation(initEvent, { config, pluginDirectory }) {
     (name) => name.includes(':') && !name.startsWith('string:'),
   );
   if (foreignNames.length > 0) violations.push(`foreign agents or skills: ${foreignNames.join(', ')}`);
-  if ((initEvent.mcp_servers || []).length > 0) violations.push('MCP servers loaded');
+  if ((initEvent.mcp_servers || []).some((server) => server.name !== PERMISSION_PROMPT_SERVER_NAME)) violations.push('MCP servers loaded');
   if (initEvent.agent) violations.push(`main agent overridden: ${initEvent.agent}`);
   return violations;
 }
@@ -116,7 +117,6 @@ async function main() {
         mainAgent: (initEvent && initEvent.agent) || 'default',
         configDir: env.CLAUDE_CONFIG_DIR,
         runDirectory,
-        costUsd: resultEvent && resultEvent.total_cost_usd,
         exitCode,
         settingsHashes: { before, after },
         violations,

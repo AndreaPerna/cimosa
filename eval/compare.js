@@ -17,7 +17,11 @@ const PROPORTION_METRICS = [
 ];
 const MEDIAN_METRICS = [
   ['Token totali (mediana)', (summary) => summary.cost.totalTokens],
-  ['$ stimato (mediana)', (summary) => summary.cost.costUsd],
+  ['Token main input (mediana)', (summary) => summary.cost.mainTokens.input],
+  ['Token main output (mediana)', (summary) => summary.cost.mainTokens.output],
+  ['Token main cache creation (mediana)', (summary) => summary.cost.mainTokens.cacheCreation],
+  ['Token main cache read (mediana)', (summary) => summary.cost.mainTokens.cacheRead],
+  ['Token subagent totali (mediana)', (summary) => summary.cost.subagentTotalTokens],
   ['Wall ms (mediana)', (summary) => summary.cost.wallMs],
   ['durationApiMs (mediana)', (summary) => summary.cost.durationApiMs],
 ];

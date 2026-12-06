@@ -13,13 +13,6 @@ const INFRA_PATTERN = /\b429\b|rate.?limit|overloaded|usage limit|limit reached|
 const BASH_WRITE_PATTERN = />|\bsed\s+-i|\brm\b|\bdel\b|\bmv\b|\bmove\b|\bcp\b|\bcopy\b|\btee\b|Set-Content|Out-File|Remove-Item|writeFileSync|appendFileSync|unlinkSync|rmSync|renameSync|git\s+(checkout|restore|rm)/i;
 const EMPTY_TOKENS = Object.freeze({ input: 0, output: 0, cacheRead: 0, cacheCreation: 0 });
 
-// Static estimate in USD per million input tokens and output tokens; cache read costs 0.1x and cache creation 1.25x the input price.
-const PRICE_PER_MILLION_TOKENS = [
-  { family: 'haiku', input: 1, output: 5 },
-  { family: 'sonnet', input: 3, output: 15 },
-  { family: 'opus', input: 5, output: 25 },
-];
-
 function parseJsonLine(line) {
   try {
     return JSON.parse(line);
@@ -309,62 +302,18 @@ function readSubagentTranscripts(transcriptsDirectory) {
 
 function summarizeSubagentTokens(subagents) {
   const tokens = { ...EMPTY_TOKENS };
-  const usageByModel = {};
   for (const subagent of subagents) {
-    for (const [model, modelTokens] of Object.entries(subagent.usageByModel)) {
-      usageByModel[model] = addTokens(usageByModel[model] || EMPTY_TOKENS, modelTokens);
-      Object.assign(tokens, addTokens(tokens, modelTokens));
-    }
+    for (const modelTokens of Object.values(subagent.usageByModel)) Object.assign(tokens, addTokens(tokens, modelTokens));
   }
-  return { tokens, usageByModel };
-}
-
-function findPrice(model) {
-  const lowerCaseModel = String(model).toLowerCase();
-  return PRICE_PER_MILLION_TOKENS.find((price) => lowerCaseModel.includes(price.family)) || null;
-}
-
-// Returns null when any model is missing from the price table (the run is not estimated rather than under-counted).
-function estimateCostUsd(tokensByModel) {
-  let total = 0;
-  for (const [model, tokens] of Object.entries(tokensByModel)) {
-    const price = findPrice(model);
-    if (!price) return null;
-    const inputEquivalent = tokens.input + tokens.cacheRead * 0.1 + tokens.cacheCreation * 1.25;
-    total += (inputEquivalent * price.input + tokens.output * price.output) / 1e6;
-  }
-  return total;
-}
-
-function readMainTokensByModel(lastResult) {
-  const modelUsage = (lastResult && lastResult.modelUsage) || {};
-  const byModel = {};
-  for (const [model, usage] of Object.entries(modelUsage)) {
-    byModel[model] = {
-      input: usage.inputTokens || 0,
-      output: usage.outputTokens || 0,
-      cacheRead: usage.cacheReadInputTokens || 0,
-      cacheCreation: usage.cacheCreationInputTokens || 0,
-    };
-  }
-  return byModel;
-}
-
-function mergeTokensByModel(left, right) {
-  const merged = { ...left };
-  for (const [model, tokens] of Object.entries(right)) merged[model] = addTokens(merged[model] || EMPTY_TOKENS, tokens);
-  return merged;
+  return { tokens };
 }
 
 function summarizeCost({ lastResult, resultEventCount, subagentRuns, subagents, wallMs }) {
   const result = lastResult || {};
   const subagentSummary = summarizeSubagentTokens(subagents);
   const mainTokens = lastResult ? readUsageTokens(result.usage) : { ...EMPTY_TOKENS };
-  const tokensByModel = mergeTokensByModel(readMainTokensByModel(lastResult), subagentSummary.usageByModel);
   return {
     totalTokens: sumTokenFields(mainTokens) + sumTokenFields(subagentSummary.tokens),
-    totalCostUsd: result.total_cost_usd === undefined ? null : result.total_cost_usd,
-    estCostUsdFromTokens: estimateCostUsd(tokensByModel),
     durationMs: result.duration_ms === undefined ? null : result.duration_ms,
     durationApiMs: result.duration_api_ms === undefined ? null : result.duration_api_ms,
     wallMs,
@@ -375,7 +324,6 @@ function summarizeCost({ lastResult, resultEventCount, subagentRuns, subagents, 
     subagentRunsByType: subagentRuns.byType,
     subagentStats: result.subagent_stats === undefined ? null : result.subagent_stats,
     subagentTokens: subagentSummary.tokens,
-    costIsEstimate: true,
     resultEvents: resultEventCount,
   };
 }
@@ -429,7 +377,6 @@ module.exports = {
   summarizeCost,
   listModelsUsed,
   hasPendingSubagents,
-  estimateCostUsd,
   getPluginStateKey,
   encodeProjectDirectoryName,
   parseJsonLines,

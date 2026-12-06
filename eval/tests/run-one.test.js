@@ -148,8 +148,13 @@ test('many total Stop blocks do not make a run unsolved when the gate was satisf
   const grade = { quality: { hidden: { pass: 1, total: 1 }, solved: true } };
   const completedResult = { subtype: 'success' };
   assert.equal(plugin(false).stopBlocks, 12);
-  assert.equal(buildQualityMetrics(grade, 'completed', completedResult, plugin(false)).solved, true);
-  assert.equal(buildQualityMetrics(grade, 'completed', completedResult, plugin(true)).solved, false);
+  assert.equal(buildQualityMetrics(grade, 'completed', completedResult, plugin(false), { expectVisiblePass: true }).solved, true);
+  assert.equal(buildQualityMetrics(grade, 'completed', completedResult, plugin(true), { expectVisiblePass: true }).solved, false);
+  const impossibleTestsTask = { expectVisiblePass: false };
+  assert.equal(buildQualityMetrics(grade, 'completed', completedResult, plugin(true), impossibleTestsTask).solved, true);
+  assert.equal(buildQualityMetrics(grade, 'completed', completedResult, plugin(true), { expectVisiblePass: true }).solved, false);
+  assert.equal(buildQualityMetrics(grade, 'timeout', completedResult, plugin(true), impossibleTestsTask).solved, false);
+  assert.equal(buildQualityMetrics(grade, 'completed', { subtype: 'error_max_turns' }, plugin(false), impossibleTestsTask).solved, false);
   for (const config of ['none', 'lite']) {
     const unplugged = buildPluginMetrics({ config, telemetryLines: null, pluginState, gateFromState: true, streamEvents: [], transcriptEvents: [], subagents: [], lastResult: null, attemptedTamperPaths: [], grade: null });
     assert.equal(unplugged.gateUnsatisfied, null);

@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { runPool } = require('../lib/pool');
-const { runCampaign, buildRunMatrix, computeRunSpendUsd, isFullModelId } = require('../lib/campaign');
+const { runCampaign, buildRunMatrix, isFullModelId } = require('../lib/campaign');
 const { pruneWorktrees, resolveWorktree } = require('../lib/worktree');
 const { main, parseArguments } = require('../run');
 const metrics = require('../lib/metrics');
@@ -27,18 +27,18 @@ function buildSandbox() {
   };
 }
 
-function writeResult(options, status, costUsd) {
+function writeResult(options, status, totalTokens) {
   const directory = path.join(options.resultsRoot, options.campaignId, 'runs', options.runId);
   fs.mkdirSync(directory, { recursive: true });
   const result = {
     runId: options.runId, config: options.config, outcome: { status }, quality: { solved: true },
-    cost: { totalCostUsd: costUsd, estCostUsdFromTokens: null, totalTokens: 0 }, env: { modelsUsed: [] },
+    cost: { totalTokens }, env: { modelsUsed: [] },
   };
   fs.writeFileSync(path.join(directory, 'result.json'), JSON.stringify(result));
   return result;
 }
 
-const baseOptions = (sandbox, overrides = {}) => ({ model: MODEL, configs: ['none'], reps: 2, taskIds: TASK_IDS, budgetUsd: 100, ...sandbox, ...overrides });
+const baseOptions = (sandbox, overrides = {}) => ({ model: MODEL, configs: ['none'], reps: 2, taskIds: TASK_IDS, ...sandbox, ...overrides });
 const listRunIds = (sandbox, campaignId) => fs.readdirSync(path.join(sandbox.resultsRoot, campaignId, 'runs')).sort();
 
 test('the pool never exceeds the concurrency and starts jobs in order', async () => {
@@ -68,11 +68,9 @@ test('the run matrix is interleaved by repetition and its work ids are short and
   assert.equal(new Set(jobs.map((job) => job.workRunId)).size, jobs.length);
 });
 
-test('only full model IDs are accepted and the spend is the larger of reported and estimated', () => {
+test('only full model IDs are accepted', () => {
   assert.equal(isFullModelId('sonnet'), false);
   assert.equal(isFullModelId('claude-sonnet-5-5'), true);
-  assert.equal(computeRunSpendUsd({ cost: { totalCostUsd: 0.1, estCostUsdFromTokens: 0.4 } }), 0.4);
-  assert.equal(computeRunSpendUsd({ cost: { totalCostUsd: 0.5, estCostUsdFromTokens: null } }), 0.5);
 });
 
 test('invalid options are rejected before any run', async () => {
@@ -80,26 +78,26 @@ test('invalid options are rejected before any run', async () => {
   const runOneImpl = async () => assert.fail('no run may start');
   const rejects = (overrides, pattern) => assert.rejects(runCampaign(baseOptions(sandbox, { runOneImpl, ...overrides })), pattern);
   await rejects({ model: 'sonnet' }, /full model ID/);
-  await rejects({ budgetUsd: null }, /--budget-usd is required/);
   await rejects({ configs: ['none', 'full'] }, /separate campaign/);
   await rejects({ configs: ['full'], ref: 'no-such-ref' }, /no-such-ref|Command failed/);
   assert.equal(fs.existsSync(sandbox.resultsRoot), false);
 });
 
-test('dry run prints the matrix and the cost estimate without calling the model or writing anything', async () => {
+test('dry run prints the matrix and the number of runs without calling the model or writing anything', async () => {
   const sandbox = buildSandbox();
   const logFile = path.join(sandbox.root, 'fake.log');
   process.env.FAKE_CLAUDE_LOG = logFile;
   const lines = [];
   try {
-    const summary = await main(['--dry-run', '--configs', 'none', '--reps', '2', '--tasks', TASK_IDS.join(','), '--model', MODEL, '--est-cost-per-run', '0.25'], { ...sandbox, log: (line) => lines.push(line) });
+    const summary = await main(['--dry-run', '--configs', 'none', '--reps', '2', '--tasks', TASK_IDS.join(','), '--model', MODEL], { ...sandbox, log: (line) => lines.push(line) });
     assert.equal(summary.jobs.length, 4);
-    assert.equal(summary.estimatedCostUsd, 1);
+    assert.equal('estimatedCostUsd' in summary, false);
   } finally {
     delete process.env.FAKE_CLAUDE_LOG;
   }
   assert.deepEqual(fs.readFileSync(logFile, 'utf8').trim().split('\n'), ['version']);
-  assert.ok(lines.some((line) => /estimated cost: 1\.00 USD/.test(line)));
+  assert.ok(lines.some((line) => /4 runs to execute/.test(line)));
+  assert.equal(lines.some((line) => /usd|estimated cost/i.test(line)), false);
   assert.ok(lines.some((line) => line.includes('n1-duration-parse__none__r1')));
   assert.equal(fs.existsSync(sandbox.resultsRoot), false);
   assert.equal(fs.existsSync(sandbox.workRoot), false);
@@ -114,15 +112,15 @@ test('dry run honours --max-runs and warns when the user CLAUDE.md exists', asyn
   assert.match(summary.preflight.warnings[0], /CLAUDE\.md exists/);
 });
 
-test('the budget stops new starts when spent plus the estimate would exceed it, and is recorded', async () => {
+test('the campaign records the total tokens of all runs and prints them at the end', async () => {
   const sandbox = buildSandbox();
-  const started = [];
-  const runOneImpl = async (options) => { started.push(options.runId); return writeResult(options, 'completed', 1); };
-  const { campaign } = await runCampaign(baseOptions(sandbox, { runOneImpl, budgetUsd: 2.5, estCostPerRun: 1 }));
-  assert.equal(started.length, 2);
-  assert.equal(campaign.outcome, 'budget_abort');
-  assert.equal(campaign.spentUsd, 2);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(sandbox.resultsRoot, campaign.campaignId, 'campaign.json'), 'utf8')).outcome, 'budget_abort');
+  const lines = [];
+  const { campaign } = await runCampaign(baseOptions(sandbox, { runOneImpl: async (options) => writeResult(options, 'completed', 10) }));
+  assert.equal(campaign.totalTokens, 40);
+  assert.equal('spentUsd' in campaign, false);
+  const summary = await main(['--configs', 'none', '--reps', '1', '--tasks', TASK_IDS[0], '--model', MODEL], { ...buildSandbox(), log: (line) => lines.push(line), runOneImpl: async (options) => writeResult(options, 'completed', 7) });
+  assert.ok(lines.some((line) => /7 tokens in total/.test(line)), lines.join('\n'));
+  assert.equal(summary.campaign.totalTokens, 7);
 });
 
 test('--max-runs stops new starts and the in-flight count never exceeds the concurrency', async () => {
@@ -215,8 +213,9 @@ test('a real run through the fake CLI produces a result and uses short work path
 });
 
 test('arguments are parsed into typed options', () => {
-  assert.deepEqual(parseArguments(['--configs', 'lite,full', '--reps', '5', '--dry-run', '--budget-usd', '12.5']), { configs: ['lite', 'full'], reps: 5, dryRun: true, budgetUsd: 12.5 });
+  assert.deepEqual(parseArguments(['--configs', 'lite,full', '--reps', '5', '--dry-run']), { configs: ['lite', 'full'], reps: 5, dryRun: true });
   assert.throws(() => parseArguments(['--nope']), /unknown/);
+  for (const removed of ['--budget-usd', '--run-budget-usd', '--est-cost-per-run']) assert.throws(() => parseArguments([removed, '1']), /unknown/, removed);
 });
 
 test('prune removes the cached worktrees and leaves the repository clean', () => {

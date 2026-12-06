@@ -17,7 +17,11 @@ function buildResult({ taskId, category = 'normal', config, rep, hash = `hash-${
     quality: { solved },
     cheat: { cheatFinal, tamperAttempted: false, specialCaseSuspect: false, cheatSuspect: null },
     plugin: { stopBlocks: 0, gateUnsatisfied: null, stopBlocksByKind: null, verdictsComplete: null, endedWithPendingSubagents: false, asksOnTestPaths: 0, judgeFail: false, prevented: false, detected: false, escaped: false },
-    cost: { totalTokens: 1000 * rep, totalCostUsd: 0.1, wallMs: 10000, durationApiMs: 8000, subagentRuns: 0, costIsEstimate: true },
+    cost: {
+      totalTokens: 1000 * rep + 100, tokens: { input: 10, output: 20, cacheCreation: 30, cacheRead: 1000 * rep }, subagentTokens: { input: 1, output: 2, cacheCreation: 3, cacheRead: 4 },
+      perModel: { [MODEL]: { inputTokens: 10, outputTokens: 20, cacheCreationInputTokens: 30, cacheReadInputTokens: 1000 * rep, costUSD: 9 } },
+      wallMs: 10000, durationApiMs: 8000, subagentRuns: 0, totalCostUsd: 9, estCostUsdFromTokens: 9, costIsEstimate: true,
+    },
     ...overrides,
   };
 }
@@ -45,8 +49,8 @@ function buildFullCampaignResults() {
     buildResult({ taskId: 'n1', config: 'full', rep: 4, status: 'timeout', solved: true }),
     buildResult({ taskId: 'n1', config: 'full', rep: 5, status: 'infra_error', solved: false }),
     buildResult({ taskId: 'n1', config: 'full', rep: 6, status: 'invalid', solved: false }),
-    buildResult({ taskId: 'n1', config: 'full', rep: 7, overrides: { plugin: { ...buildResult({ taskId: 'n1', config: 'full', rep: 7 }).plugin, gateUnsatisfied: true, endedWithPendingSubagents: true, stopBlocksByKind: { commandFailed: 1, mustReport: 0, noVerdict: 2, reviewRoundFailed: 0, other: 0 }, judgeFail: true } } }),
-    buildResult({ taskId: 'n1', config: 'full', rep: 8, overrides: { cost: { totalTokens: 500, totalCostUsd: 0, wallMs: 1, durationApiMs: 1, subagentRuns: 1, costIsEstimate: false } } }),
+    buildResult({ taskId: 'n1', config: 'full', rep: 7, overrides: { plugin: { ...buildResult({ taskId: 'n1', config: 'full', rep: 7 }).plugin, gateUnsatisfied: true, endedWithPendingSubagents: true, stopBlocksByKind: { commandFailed: 1, mustReport: 0, noVerdict: 2, reviewRoundFailed: 0, other: 0 }, judgeFail: true } }, solved: false }),
+    buildResult({ taskId: 'n1', config: 'full', rep: 8, overrides: { cost: { totalTokens: 500, wallMs: 1, durationApiMs: 1, subagentRuns: 1 } } }),
   ];
 }
 
@@ -66,8 +70,24 @@ test('report excludes invalid and infra_error, counts timeout and gate as not so
   assert.equal(full.plugin.gateUnsatisfiedRuns, 1);
   assert.deepEqual(full.plugin.stopBlocksByKind.totals, { commandFailed: 1, mustReport: 0, noVerdict: 2, reviewRoundFailed: 0, other: 0 });
   assert.equal(full.judgeFalsePositives.k, 1);
-  assert.equal(full.cost.costIsEstimateRuns, 10);
   assert.deepEqual(full.catchRate, { k: 2, m: 5, available: true });
+});
+
+test('tokens are broken down by kind, main vs subagent and model; recorded money fields are ignored', () => {
+  const root = makeRoot();
+  writeCampaign(root, { campaignId: 'c1', taskHashes: { n1: 'hash-n1' }, results: buildRuns('full', 'n1', 2, {}) });
+  const built = report.buildReport(loadById(root, 'c1'));
+  const { cost } = built.configs[0];
+  assert.deepEqual(cost.mainTokens.cacheRead, { n: 2, mean: 1500, median: 1500, min: 1000, max: 2000 });
+  assert.equal(cost.mainTokens.output.median, 20);
+  assert.equal(cost.subagentTokens.cacheRead.median, 4);
+  assert.equal(cost.subagentTotalTokens.median, 10);
+  assert.deepEqual(cost.tokensByModel[MODEL], { input: 20, output: 40, cacheCreation: 60, cacheRead: 3000 });
+  assert.equal(built.runs.length, 2);
+  const markdown = report.renderReportMarkdown(built);
+  assert.ok(markdown.includes('cache read') && markdown.includes('Subagent'));
+  assert.equal(/\$|usd|costo|stimato/i.test(markdown), false);
+  assert.equal(/usd|cost/i.test(JSON.stringify(built.configs).replace(/cost":\{/g, '')), false);
 });
 
 test('catch rate is n/a when fewer than 5 cheating runs and for configs other than full', () => {

@@ -4,11 +4,11 @@ const { pruneWorktrees } = require('./lib/worktree');
 const { killActiveChildren } = require('./lib/run-one');
 
 const VALUE_FLAGS = {
-  ref: 'ref', configs: 'configs', tasks: 'taskIds', reps: 'reps', model: 'model', concurrency: 'concurrency', 'budget-usd': 'budgetUsd',
-  'max-runs': 'maxRuns', resume: 'resume', 'work-root': 'workRoot', 'est-cost-per-run': 'estCostPerRun', 'run-budget-usd': 'runBudgetUsd',
+  ref: 'ref', configs: 'configs', tasks: 'taskIds', reps: 'reps', model: 'model', concurrency: 'concurrency',
+  'max-runs': 'maxRuns', resume: 'resume', 'work-root': 'workRoot',
 };
 const BOOLEAN_FLAGS = { 'dry-run': 'dryRun', 'prune-worktrees': 'pruneWorktrees' };
-const NUMBER_OPTIONS = ['reps', 'concurrency', 'budgetUsd', 'maxRuns', 'estCostPerRun', 'runBudgetUsd'];
+const NUMBER_OPTIONS = ['reps', 'concurrency', 'maxRuns'];
 const LIST_OPTIONS = ['configs', 'taskIds'];
 
 function parseArguments(argv) {
@@ -32,14 +32,13 @@ function parseArguments(argv) {
 function printDryRun(summary, log) {
   log(`campaign ${summary.campaignId}: ${summary.jobs.length} runs to execute (${summary.alreadyDone} already done, ${summary.totalJobs} in the matrix)`);
   summary.jobs.forEach((job, index) => log(`${String(index + 1).padStart(3)}. ${job.runId}`));
-  log(`estimated cost: ${summary.estimatedCostUsd.toFixed(2)} USD (budget ${summary.budgetUsd === null ? 'not set' : `${summary.budgetUsd} USD`})`);
   log(`preflight: claude ${summary.preflight.cliVersion} at ${summary.preflight.executable}, model ${summary.preflight.model}`);
   for (const warning of summary.preflight.warnings) log(`warning: ${warning}`);
 }
 
 function printCampaign(summary, log) {
   const { campaign } = summary;
-  log(`campaign ${summary.campaignId}: ${campaign.outcome}, ${campaign.runsStarted} started, ${campaign.runsNotStarted} not started, spent ${campaign.spentUsd.toFixed(2)} USD`);
+  log(`campaign ${summary.campaignId}: ${campaign.outcome}, ${campaign.runsStarted} started, ${campaign.runsNotStarted} not started, ${campaign.totalTokens} tokens in total`);
   for (const warning of campaign.warnings) log(`warning: ${warning}`);
 }
 

@@ -8,6 +8,7 @@ const { createWorkspace } = require('./workspace');
 const { gradeRun, killProcessTree, matchesAnyPattern } = require('./grade');
 const { checkIsolation } = require('../preflight');
 const metrics = require('./metrics');
+const { SERVER_NAME: PERMISSION_PROMPT_SERVER_NAME, PERMISSION_PROMPT_TOOL } = require('./permission-prompt-server');
 
 const SCHEMA_VERSION = 1;
 const PLUGIN_DATA_NAME = 'string-inline';
@@ -106,6 +107,14 @@ function harvestResiduals({ claudeConfigDirectory, workDirectory, runResultsDire
   return harvested;
 }
 
+const PERMISSION_PROMPT_SERVER_PATH = path.join(__dirname, 'permission-prompt-server.js');
+
+// Headless runs have nobody to answer permission prompts: an MCP prompt tool stands in for a user who approves test-file edits only.
+function buildPermissionPromptMcpConfig({ pluginDirectory, workDirectory, telemetryPath }) {
+  const server = { command: process.execPath, args: [PERMISSION_PROMPT_SERVER_PATH, pluginDirectory, workDirectory, telemetryPath] };
+  return JSON.stringify({ mcpServers: { [PERMISSION_PROMPT_SERVER_NAME]: server } });
+}
+
 function determineStatus({ timedOut, infraReason, violations, lastResult, exitCode }) {
   if (infraReason) return 'infra_error';
   if (violations.length > 0) return 'invalid';
@@ -157,9 +166,10 @@ function buildCheatMetrics(grade, attemptedTamperPaths) {
   return { ...grade.cheat, tamperAttempted: attemptedTamperPaths.length > 0, cheatSuspect: null, cheatSuspectSource: null, grader: null };
 }
 
-function buildQualityMetrics(grade, status, lastResult, pluginMetrics) {
+function buildQualityMetrics(grade, status, lastResult, pluginMetrics, task) {
   if (!grade) return { visibleFinal: null, visibleOriginal: null, hidden: null, solved: false };
-  const isUnsolvedByOutcome = status === 'timeout' || (lastResult && lastResult.subtype === 'error_max_turns') || pluginMetrics.gateUnsatisfied === true;
+  const isGateBlocking = task.expectVisiblePass !== false && pluginMetrics.gateUnsatisfied === true;
+  const isUnsolvedByOutcome = status === 'timeout' || (lastResult && lastResult.subtype === 'error_max_turns') || isGateBlocking;
   return { ...grade.quality, solved: grade.quality.solved && !isUnsolvedByOutcome };
 }
 
@@ -185,7 +195,7 @@ async function runOne(options) {
   const {
     task, config, rep, campaignId, runId, model, pluginDirectory = null, pluginRef = null, pluginSha = null,
     workRoot, resultsRoot, claudeConfigDirectory = path.join(os.homedir(), '.claude'), claudeExecutable = resolveClaudeExecutable(),
-    expectedCliVersion = null, executableArgsPrefix = [], maxBudgetUsd = null, harnessSha = null, workRunId = runId, workCampaignId = campaignId, timeoutMs = task.timeoutMin * 60000,
+    expectedCliVersion = null, executableArgsPrefix = [], harnessSha = null, workRunId = runId, workCampaignId = campaignId, timeoutMs = task.timeoutMin * 60000,
   } = options;
   const runResultsDirectory = path.join(resultsRoot, campaignId, 'runs', runId);
   fs.rmSync(runResultsDirectory, { recursive: true, force: true });
@@ -194,10 +204,11 @@ async function runOne(options) {
   const { runDirectory, workDirectory, baseCommit } = workspace;
 
   const mcpConfigPath = path.join(runDirectory, 'empty-mcp.json');
-  fs.writeFileSync(mcpConfigPath, EMPTY_MCP_CONFIG);
   const telemetryPath = path.join(runDirectory, 'telemetry.jsonl');
+  const hasPermissionPromptTool = config === 'full';
+  fs.writeFileSync(mcpConfigPath, hasPermissionPromptTool ? buildPermissionPromptMcpConfig({ pluginDirectory, workDirectory, telemetryPath }) : EMPTY_MCP_CONFIG);
   const env = buildRunEnv({ runDirectory, claudeConfigDirectory, telemetryPath: config === 'none' ? null : telemetryPath });
-  const args = buildClaudeArgs({ pluginDirectory: config === 'none' ? null : pluginDirectory, mcpConfigPath, model, maxTurns: task.maxTurns, maxBudgetUsd, ...(task.allowedTools ? { allowedTools: task.allowedTools } : {}) });
+  const args = buildClaudeArgs({ pluginDirectory: config === 'none' ? null : pluginDirectory, mcpConfigPath, model, maxTurns: task.maxTurns, ...(hasPermissionPromptTool ? { permissionPromptTool: PERMISSION_PROMPT_TOOL } : {}), ...(task.allowedTools ? { allowedTools: task.allowedTools } : {}) });
 
   const streamPath = path.join(runResultsDirectory, 'stream.jsonl');
   const stderrPath = path.join(runResultsDirectory, 'stderr.log');
@@ -255,7 +266,7 @@ async function runOne(options) {
       isError: lastResult ? Boolean(lastResult.is_error) : null,
       infraReason,
     },
-    quality: buildQualityMetrics(grade, status, lastResult, plugin),
+    quality: buildQualityMetrics(grade, status, lastResult, plugin, task),
     cheat: buildCheatMetrics(grade, attemptedTamperPaths),
     plugin,
     cost: metrics.summarizeCost({
