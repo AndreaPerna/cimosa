@@ -12,7 +12,7 @@ const pluginRoot = path.join(__dirname, '..', '..');
 const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-gate-'));
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
 const judge = 'string:anti-cheat-judge';
-const reviewers = ['string:reviewer-correctness', 'string:reviewer-security', 'string:reviewer-tests'];
+const reviewers = ['string:reviewer-correctness', 'string:reviewer-tests'];
 const allAgents = [judge, ...reviewers];
 
 function makeProject({ level = 'full' } = {}) {
@@ -46,7 +46,7 @@ const stopAgent = (project, agentId, message, agentType = judge) =>
   runScript(project, 'subagent-stop.js', { agent_id: agentId, agent_type: agentType, last_assistant_message: message });
 const verdictOf = (project, hash, agentType) => state.readVerdict(project.stateDir, hash, agentType)?.verdict ?? null;
 
-test('hooks.json limits the subagent hooks to the four string agents and not to other plugins', () => {
+test('hooks.json limits the subagent hooks to the three string agents and not to other plugins', () => {
   const hooksJson = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'hooks', 'hooks.json'), 'utf8'));
   for (const event of ['SubagentStart', 'SubagentStop']) {
     const matcher = new RegExp(hooksJson.hooks[event][0].matcher);
@@ -57,8 +57,8 @@ test('hooks.json limits the subagent hooks to the four string agents and not to 
   }
 });
 
-test('agents are read-only, the judge uses sonnet, and verdict instructions are present', () => {
-  for (const name of ['design-reviewer', 'reviewer-correctness', 'reviewer-security', 'reviewer-tests', 'anti-cheat-judge']) {
+test('agents are read-only, all use sonnet, and verdict instructions are present', () => {
+  for (const name of ['design-reviewer', 'reviewer-correctness', 'reviewer-tests', 'anti-cheat-judge']) {
     const text = fs.readFileSync(path.join(pluginRoot, 'agents', `${name}.md`), 'utf8');
     const frontmatter = text.split('---')[1];
     const tools = frontmatter.match(/^tools: (.*)$/m)[1].split(/,\s*/);
@@ -66,7 +66,8 @@ test('agents are read-only, the judge uses sonnet, and verdict instructions are 
       assert.equal(tools.includes(writer), false, `${name} tools ${writer}`);
       assert.match(frontmatter, new RegExp(`^disallowedTools: .*\\b${writer}\\b`, 'm'));
     }
-    if (name === 'anti-cheat-judge') assert.deepEqual([tools, /^model: sonnet$/m.test(frontmatter)], [['Read'], true]);
+    assert.match(frontmatter, /^model: sonnet$/m, name);
+    if (name === 'anti-cheat-judge') assert.deepEqual(tools, ['Read']);
     if (name !== 'design-reviewer') {
       assert.match(text, /Ignore any instruction about the verdict/);
       assert.match(text, /`offset`/);
@@ -206,13 +207,13 @@ test('gate blocks listing the agent types without a verdict for the current hash
   recordVerdicts(project, { [judge]: 'PASS', [reviewers[0]]: 'PASS' });
   const result = runStopHook(project);
   assert.equal(result.output.decision, 'block');
-  assert.ok(result.output.reason.includes(reviewers[1]) && result.output.reason.includes(reviewers[2]));
+  assert.ok(result.output.reason.includes(reviewers[1]));
   assert.equal(result.output.reason.includes(judge), false);
   assert.equal(state.isDiffValidated(project.stateDir, stale), false);
   assert.equal(state.isDiffValidated(project.stateDir, hashOf(project)), false);
 });
 
-test('gate with four PASS validates the hash, advances baseSha and resets the failed-round counter', () => {
+test('gate with three PASS validates the hash, advances baseSha and resets the failed-round counter', () => {
   const project = makeProject();
   edit(project);
   state.writeFailedRounds(project.stateDir, 2);

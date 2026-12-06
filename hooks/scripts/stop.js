@@ -87,10 +87,10 @@ function findFailedRoundReason(stateDir, hash, failedAgentTypes) {
     }
     state.writeFailedRounds(stateDir, failedRounds);
   }
-  return `The review round failed for the current diff: ${failedAgentTypes.join(', ')} returned STRING-VERDICT: FAIL. Fix the findings, re-run the checks, then run all four review agents again.`;
+  return `The review round failed for the current diff: ${failedAgentTypes.join(', ')} returned STRING-VERDICT: FAIL. Fix the findings, re-run the checks, then run all three review agents again.`;
 }
 
-// Returns a block reason, or null when the four verdicts for the current hash are PASS (or the gate cannot apply).
+// Returns a block reason, or null when the three verdicts for the current hash are PASS (or the gate cannot apply).
 function findGateBlockReason(tracking) {
   if (!tracking) return null;
   const { stateDir, snapshot } = tracking;

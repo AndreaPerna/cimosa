@@ -56,13 +56,13 @@ const withEvidence = (project) => `Ran ${project.commands.test}\nTEST-OUTPUT-MAR
 const modify = (project, text = 'edit\n') => fs.appendFileSync(path.join(project.root, 'a.txt'), text);
 const currentHash = (project) => state.getDiffSnapshot(project.root, state.readBaseSha(project.stateDir)).hash;
 
-const reviewAgentTypes = ['string:anti-cheat-judge', 'string:reviewer-correctness', 'string:reviewer-security', 'string:reviewer-tests'];
+const reviewAgentTypes = ['string:anti-cheat-judge', 'string:reviewer-correctness', 'string:reviewer-tests'];
 const seedVerdicts = (project, verdict = 'PASS') => {
   const { hash } = state.takeDiffSnapshot(project.root, project.stateDir).snapshot;
   for (const agentType of reviewAgentTypes) state.writeVerdict(project.stateDir, hash, agentType, { verdict });
 };
 
-// Stop tests that are not about the gate start with four PASS verdicts for the current diff.
+// Stop tests that are not about the gate start with three PASS verdicts for the current diff.
 function runStop(project, { message = withEvidence(project), env = {}, cwd = project.root, keepData = true, seed = true } = {}) {
   if (seed) seedVerdicts(project);
   const fullEnv = { ...process.env, ...env };

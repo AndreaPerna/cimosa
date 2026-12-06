@@ -20,7 +20,7 @@ Or interactively in Claude Code: `/plugin`.
 ## Levels and `/string:level`
 
 - `lite` (default when the config is missing or invalid): guidance plus the security blocks, which are always on.
-- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, dependency and test-file confirmations, MCP allowlist confirmation, and mandatory review (anti-cheat judge plus three reviewers).
+- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, dependency and test-file confirmations, MCP allowlist confirmation, and mandatory review (anti-cheat judge plus two reviewers).
 
 Change the level with `/string:level lite` or `/string:level full`. In `full` the edit of `.string/config.json` asks for your confirmation. Only you can run the command.
 
@@ -48,7 +48,7 @@ Change the level with `/string:level lite` or `/string:level full`. In `full` th
 
 ## Stop checks
 
-At the end of the work, in `full`, the Stop hook runs lint, typecheck, architecture and test, requires the final message to show the test command and its output, then requires a PASS from the judge and the three reviewers on the current diff.
+At the end of the work, in `full`, the Stop hook runs lint, typecheck, architecture and test, requires the final message to show the test command and its output, then requires a PASS from the judge and the two reviewers on the current diff.
 
 - Native cap: Claude Code lets a Stop hook block at most 8 consecutive times (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`). After that the work can close with failing checks.
 - Time budget: lint, typecheck, architecture and test share one deadline of about 540 s (the hook timeout is 600 s). Suites slower than that can never pass: the hook kills the process tree and blocks with "timeout".
@@ -82,7 +82,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Suites slower than the Stop deadline can never pass.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
-- `full` is heavy: four review subagents at every closing with changes (skipped when the diff is empty or already validated).
+- `full` is heavy: three review subagents at every closing with changes (skipped when the diff is empty or already validated).
 - An agent lowering the level: the skill cannot be invoked by the model and editing the config asks for confirmation in `full`.
 - Without Node no rule is active.
 - GitHub tool names may change: the header exclusion and the regex are both kept.

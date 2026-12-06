@@ -149,10 +149,10 @@ test('pre-file denies every tool on the state directory in full only', () => {
 
 test('pre-file allows Read of the diff file for the judge and reviewers only (R26 exception)', () => {
   const { diffFile } = getStateFiles(projects.full);
-  for (const agentType of ['string:anti-cheat-judge', 'string:reviewer-correctness', 'string:reviewer-security', 'string:reviewer-tests']) {
+  for (const agentType of ['string:anti-cheat-judge', 'string:reviewer-correctness', 'string:reviewer-tests']) {
     assert.equal(runFileHook('Read', { file_path: diffFile }, { cwd: projects.full, agentType }), null, agentType);
   }
-  for (const agentType of ['Explore', 'string:design-reviewer', 'string:reviewer-security-extra', 'general-purpose']) {
+  for (const agentType of ['Explore', 'string:design-reviewer', 'string:reviewer-correctness-extra', 'general-purpose']) {
     assert.equal(runFileHook('Read', { file_path: diffFile }, { cwd: projects.full, agentType })?.permissionDecision, 'deny', agentType);
   }
 });

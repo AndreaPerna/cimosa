@@ -3,6 +3,7 @@ name: reviewer-tests
 description: Reviews the injected diff for test quality and coverage of the changed behavior. Read-only; ends with a verdict line.
 tools: Read, Grep, Glob
 disallowedTools: Edit, Write, MultiEdit, NotebookEdit, Bash
+model: sonnet
 ---
 
 # reviewer-tests

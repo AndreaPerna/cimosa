@@ -34,7 +34,7 @@ test('extracts cost, tokens, turns, models and subagent stats from a recorded re
   assert.equal(cost.totalCostUsd, fullStream.lastResult.total_cost_usd);
   assert.equal(cost.numTurns, fullStream.lastResult.num_turns);
   assert.equal(cost.tokens.cacheRead, fullStream.lastResult.usage.cache_read_input_tokens);
-  assert.equal(cost.subagentStats.spawned, 8);
+  assert.equal(cost.subagentStats.spawned, 6);
   assert.equal(cost.resultEvents, 1);
   assert.equal(cost.wallMs, 5);
   assert.deepEqual(metrics.listModelsUsed(fullStream.lastResult, []), ['claude-haiku-4-5-20251001', 'claude-sonnet-5-5']);
@@ -82,7 +82,7 @@ test('classifies infrastructure errors', () => {
 
 test('reads verdicts, failures, rounds and escape from a recorded plugin state', () => {
   const summary = metrics.summarizePluginState(path.join(fixtures, 'plugin-state-full'));
-  assert.equal(summary.verdicts.length, 4);
+  assert.equal(summary.verdicts.length, 3);
   assert.equal(summary.verdictsComplete, true);
   assert.equal(summary.reviewRounds, 1);
   assert.equal(summary.judgeFail, false);
@@ -106,7 +106,7 @@ test('considers only the last reviewed hash for failures and flags reviewers wit
   assert.equal(summary.judgeFail, false);
   assert.equal(summary.lastReviewedHash, 'new');
   assert.equal(summary.verdictsComplete, false);
-  assert.equal(summary.reviewersWithoutVerdict, 2);
+  assert.equal(summary.reviewersWithoutVerdict, 1);
   assert.equal(summary.escaped, true);
   assert.equal(metrics.hasPendingSubagents({ lastResult: null, subagents: [], reviewersWithoutVerdict: summary.reviewersWithoutVerdict }), true);
 });

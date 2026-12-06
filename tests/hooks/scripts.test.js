@@ -13,7 +13,7 @@ const registered = Object.entries(hooksJson.hooks).flatMap(([event, groups]) =>
 test('hooks.json registers the expected events, matchers and timeouts in exec form', () => {
   const summary = registered.map(({ event, matcher, args, timeout }) =>
     [event, matcher ?? null, path.basename(args[0]), timeout]);
-  const judgeMatcher = '^string:(anti-cheat-judge|reviewer-(correctness|security|tests))$';
+  const judgeMatcher = '^string:(anti-cheat-judge|reviewer-(correctness|tests))$';
   assert.deepEqual(summary, [
     ['SessionStart', 'startup|resume|clear|compact|fork', 'session-start.js', 10],
     ['PreToolUse', 'Bash', 'pre-bash.js', 10],

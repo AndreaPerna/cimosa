@@ -6,7 +6,7 @@ const { getProjectRoot, resolveStateDir, getDiffsDir } = require('./lib/state');
 const { normalizePath, isSensitivePath, matchesAnyGlob, toProjectRelativePath } = require('./lib/match');
 
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-const DIFF_READER_AGENT_TYPE = /^string:(anti-cheat-judge|reviewer-(correctness|security|tests))$/;
+const DIFF_READER_AGENT_TYPE = /^string:(anti-cheat-judge|reviewer-(correctness|tests))$/;
 const DEPENDENCY_MANIFEST_NAMES = new Set([
   'package.json', 'pyproject.toml', 'cargo.toml', 'go.mod', 'gemfile', 'composer.json', 'pipfile', 'pom.xml', 'build.gradle', 'build.gradle.kts',
 ]);

@@ -32,13 +32,13 @@
     ],
     "SubagentStart": [
       {
-        "matcher": "^string:(anti-cheat-judge|reviewer-(correctness|security|tests))$",
+        "matcher": "^string:(anti-cheat-judge|reviewer-(correctness|tests))$",
         "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/subagent-start.js"], "timeout": 30 }]
       }
     ],
     "SubagentStop": [
       {
-        "matcher": "^string:(anti-cheat-judge|reviewer-(correctness|security|tests))$",
+        "matcher": "^string:(anti-cheat-judge|reviewer-(correctness|tests))$",
         "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/subagent-stop.js"], "timeout": 30 }]
       }
     ],
