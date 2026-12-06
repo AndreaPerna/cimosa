@@ -29,11 +29,12 @@ function handleSubagentStart(input) {
   if (typeof input.agent_id !== 'string' || !input.agent_id || !isReviewAgentType(input.agent_type)) return null;
   const workingDirectory = input.cwd || process.cwd();
   const gitState = state.getGitState(workingDirectory);
-  if (loadConfig(gitState.root || workingDirectory).level !== 'full' || !gitState.isRepository) return null;
+  const { level, testPaths } = loadConfig(gitState.root || workingDirectory);
+  if (level !== 'full' || !gitState.isRepository) return null;
   const { dir: stateDir } = state.resolveStateDir(gitState.root);
   if (!stateDir) return null;
   const { snapshot } = state.takeDiffSnapshot(gitState.root, stateDir);
-  state.writeAgentHash(stateDir, input.agent_id, snapshot.hash);
+  state.writeAgentHash(stateDir, input.agent_id, state.getReviewSnapshot(gitState.root, stateDir, testPaths).hash);
   return buildAdditionalContext('SubagentStart', buildContext(snapshot.hash, snapshot.text, stateDir));
 }
 

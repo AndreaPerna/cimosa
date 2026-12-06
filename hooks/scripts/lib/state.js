@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { normalizePath, isSensitivePath } = require('./match');
+const { isReviewExempt } = require('./review-exemption');
 
 const MISSING_DATA_DIR_WARNING =
   'CLAUDE_PLUGIN_DATA is not set: state-dependent rules (review gate, stop skip) are disabled';
@@ -81,18 +82,43 @@ function isReachableObject(root, sha) {
   return sha === EMPTY_TREE_SHA || runGit(root, ['cat-file', '-e', sha]) !== null;
 }
 
-const readTrackedNames = (root, baseSha) => runGit(root, ['diff', '--name-only', '-z', '--no-renames', baseSha]);
 const readUntrackedNames = (root) => runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']);
 const resolveDiffBase = (root, baseSha) => baseSha || getHeadSha(root) || EMPTY_TREE_SHA;
 
-// Every path in the scope of the diff snapshot, sensitive ones included; null when git cannot list them.
-function listChangedPaths(root, baseSha) {
-  const lists = [readTrackedNames(root, resolveDiffBase(root, baseSha)), readUntrackedNames(root)];
-  return lists.includes(null) ? null : lists.flatMap(splitNulList);
+const NO_FILE_MODE = '000000';
+
+function readUntrackedMode(root, file) {
+  const stats = fs.lstatSync(path.join(root, file));
+  if (stats.isSymbolicLink()) return '120000';
+  if (stats.isDirectory()) return '160000';
+  return process.platform !== 'win32' && stats.mode & 0o100 ? '100755' : '100644';
+}
+
+// Every change in the scope of the diff snapshot, sensitive files included; null when git cannot list them.
+function listChanges(root, base) {
+  const tracked = runGit(root, ['diff', '--raw', '-z', '--no-abbrev', '--no-renames', base]);
+  const untracked = readUntrackedNames(root);
+  if (tracked === null || untracked === null) return null;
+  const changes = splitNulList(untracked).map((file) => ({ file, oldMode: NO_FILE_MODE, newMode: readUntrackedMode(root, file), oldSha: null }));
+  const fields = splitNulList(tracked);
+  for (let index = 0; index < fields.length; index += 2) {
+    const [oldMode, newMode, oldSha] = fields[index].slice(1).split(' ');
+    changes.push({ file: fields[index + 1], oldMode, newMode, oldSha: oldMode === NO_FILE_MODE ? null : oldSha });
+  }
+  return changes;
+}
+
+function readContentId(root, { file, newMode }) {
+  if (newMode === NO_FILE_MODE) return null;
+  const absolute = path.join(root, file);
+  const stats = fs.lstatSync(absolute);
+  if (stats.isSymbolicLink()) return fs.readlinkSync(absolute);
+  if (stats.isDirectory()) return [getHeadSha(absolute), runGit(absolute, ['status', '--porcelain']), runGit(absolute, ['diff', 'HEAD'])];
+  return diffHash(fs.readFileSync(absolute));
 }
 
 function getTrackedDiff(root, baseSha) {
-  const changedFiles = splitNulList(readTrackedNames(root, baseSha));
+  const changedFiles = splitNulList(runGit(root, ['diff', '--name-only', '-z', '--no-renames', baseSha]));
   const excludes = changedFiles.filter(isSensitivePath).map((file) => `:(exclude,literal)${file}`);
   return runGit(root, ['diff', '--no-color', '--no-ext-diff', '--no-renames', baseSha, '--', '.', ...excludes]) || '';
 }
@@ -130,6 +156,25 @@ function takeDiffSnapshot(root, stateDir) {
   const snapshot = getDiffSnapshot(root, baseSha);
   if (!snapshot.warning) return { snapshot, isBaseUnreachable: false, isBaseMissing: !baseSha, warning: null };
   return { snapshot: { ...getDiffSnapshot(root, null), isEmpty: false }, isBaseUnreachable: true, isBaseMissing: false, warning: snapshot.warning };
+}
+
+function listReviewableIds(root, base, testPaths) {
+  if (!isReachableObject(root, base)) return null;
+  try {
+    const changes = listChanges(root, base);
+    return changes && changes.filter((change) => !isReviewExempt(change, testPaths)).map((change) => JSON.stringify([change, readContentId(root, change)])).sort();
+  } catch {
+    return null;
+  }
+}
+
+// The key of a review: the non-exempt changes against baseSha, the same whether or not they are committed.
+// When they cannot be listed nothing is exempt and the key falls back to the whole diff.
+function getReviewSnapshot(root, stateDir, testPaths) {
+  const baseSha = readBaseSha(stateDir);
+  const ids = listReviewableIds(root, resolveDiffBase(root, baseSha), testPaths);
+  if (ids) return { hash: diffHash(`review:${ids.join('\n')}`), isEmpty: ids.length === 0 };
+  return { hash: diffHash(`unlisted:${baseSha}:${takeDiffSnapshot(root, stateDir).snapshot.hash}`), isEmpty: false };
 }
 
 function readJsonOrNull(file) {
@@ -188,6 +233,8 @@ const writeMarker = (stateDir, kind, diffHashValue) => writeFileAtomic(getMarker
 
 const markDiffValidated = (stateDir, diffHashValue) => writeMarker(stateDir, 'validated', diffHashValue);
 const isDiffValidated = (stateDir, diffHashValue) => hasMarker(stateDir, 'validated', diffHashValue);
+const markReviewed = (stateDir, reviewHash) => writeMarker(stateDir, 'reviewed', reviewHash);
+const isReviewed = (stateDir, reviewHash) => hasMarker(stateDir, 'reviewed', reviewHash);
 const markChecksGreen = (stateDir, diffHashValue) => writeMarker(stateDir, 'green', diffHashValue);
 const areChecksGreen = (stateDir, diffHashValue) => hasMarker(stateDir, 'green', diffHashValue);
 
@@ -289,6 +336,8 @@ module.exports = {
   clearLastStopBlock,
   markDiffValidated,
   isDiffValidated,
+  markReviewed,
+  isReviewed,
   markChecksGreen,
   areChecksGreen,
   readEscapedHash,
@@ -305,7 +354,7 @@ module.exports = {
   getHeadSha,
   diffHash,
   getDiffSnapshot,
-  listChangedPaths,
+  getReviewSnapshot,
   writeFileAtomic,
   readBaseSha,
   writeBaseSha,

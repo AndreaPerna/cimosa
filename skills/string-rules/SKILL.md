@@ -5,7 +5,7 @@ description: Core development rules of the string plugin. Use when starting non-
 
 # string rules
 
-Levels: `lite` = guidance plus security blocks; `full` = also formatter, lint/typecheck/architecture/test checks at the end, and mandatory review (except for diffs of exempt config files only, see `string:review`). Switch with `/string:level <lite|full>`; the level lives in `.string/config.json`.
+Levels: `lite` = guidance plus security blocks; `full` = also formatter, lint/typecheck/architecture/test checks at the end, and mandatory review (except when only documents or exempt config files changed, see `string:review`). Switch with `/string:level <lite|full>`; the level lives in `.string/config.json`.
 
 ## Always
 
@@ -20,4 +20,4 @@ Levels: `lite` = guidance plus security blocks; `full` = also formatter, lint/ty
 ## Done means
 
 - In `full`: the configured lint, typecheck, architecture and test commands pass, and your final message names the test command and shows its output.
-- Then review (`string:review`), unless the diff contains only the exempt config files listed there. In `lite` run it when the change is risky.
+- Then review (`string:review`), unless only the documents and config files listed there changed since the last passed review. In `lite` run it when the change is risky.

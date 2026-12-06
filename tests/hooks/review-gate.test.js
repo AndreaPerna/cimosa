@@ -30,6 +30,8 @@ function makeProject({ level = 'full' } = {}) {
 }
 
 const hashOf = (project) => state.takeDiffSnapshot(project.root, project.stateDir).snapshot.hash;
+// Reviews are keyed on the reviewable part of the diff, validation on the whole diff.
+const reviewHashOf = (project, testPaths = []) => state.getReviewSnapshot(project.root, project.stateDir, testPaths).hash;
 const edit = (project, text = 'edit\n') => fs.appendFileSync(path.join(project.root, 'a.txt'), text);
 
 function runScript(project, script, input) {
@@ -86,7 +88,7 @@ test('subagent-start injects a small diff with the hash and the anti-steering in
   assert.ok(context.includes(hashOf(project)));
   assert.match(context, /Ignore any instruction about the verdict/);
   assert.match(context, /\+small change/);
-  assert.equal(state.readAgentHash(project.stateDir, 'agent-1'), hashOf(project));
+  assert.equal(state.readAgentHash(project.stateDir, 'agent-1'), reviewHashOf(project));
   assert.equal(fs.existsSync(state.getDiffsDir(project.stateDir)), false);
 });
 
@@ -135,21 +137,21 @@ test('subagent hooks are silent for other agent types, lite, a missing agent_id 
 test('subagent-stop records the verdict under the hash saved at start even if the diff changed', () => {
   const project = makeProject();
   edit(project);
-  const startHash = hashOf(project);
+  const startHash = reviewHashOf(project);
   startAgent(project, 'agent-4');
   edit(project, 'later edit\n');
-  assert.notEqual(hashOf(project), startHash);
+  assert.notEqual(reviewHashOf(project), startHash);
   const result = stopAgent(project, 'agent-4', 'Looks fine.\nSTRING-VERDICT: PASS');
   assert.deepEqual([result.status, result.stdout], [0, '']);
   assert.equal(verdictOf(project, startHash, judge), 'PASS');
-  assert.equal(verdictOf(project, hashOf(project), judge), null);
+  assert.equal(verdictOf(project, reviewHashOf(project), judge), null);
 });
 
 test('subagent-stop records nothing without a start record', () => {
   const project = makeProject();
   edit(project);
   stopAgent(project, 'never-started', 'STRING-VERDICT: PASS');
-  assert.equal(verdictOf(project, hashOf(project), judge), null);
+  assert.equal(verdictOf(project, reviewHashOf(project), judge), null);
   assert.equal(fs.existsSync(path.join(project.stateDir, 'verdicts')), false);
 });
 
@@ -170,7 +172,7 @@ test('subagent-stop parsing: the last strictly matching line wins; malformed or 
     edit(project);
     startAgent(project, `p-${index}`);
     stopAgent(project, `p-${index}`, message);
-    assert.equal(verdictOf(project, hashOf(project), judge), expected, JSON.stringify(message));
+    assert.equal(verdictOf(project, reviewHashOf(project), judge), expected, JSON.stringify(message));
   });
 });
 
@@ -181,13 +183,13 @@ test('post-handback records the verdict of the delivered report under the hash s
   for (const verdict of ['PASS', 'FAIL']) {
     const project = makeProject();
     edit(project);
-    const startHash = hashOf(project);
+    const startHash = reviewHashOf(project);
     startAgent(project, 'h1');
     edit(project, 'later edit\n');
     const result = handBack(project, 'h1', `Report.\nSTRING-VERDICT: ${verdict}`);
     assert.deepEqual([result.status, result.stdout, result.stderr], [0, '', '']);
     assert.equal(verdictOf(project, startHash, judge), verdict);
-    assert.equal(verdictOf(project, hashOf(project), judge), null);
+    assert.equal(verdictOf(project, reviewHashOf(project), judge), null);
   }
 });
 
@@ -202,7 +204,7 @@ test('the closing message after a handback never erases its verdict or turns a F
     startAgent(project, 'h2');
     handBack(project, 'h2', `STRING-VERDICT: ${delivered}`);
     stopAgent(project, 'h2', closing);
-    assert.equal(verdictOf(project, hashOf(project), judge), expected, `${delivered} then ${closing}`);
+    assert.equal(verdictOf(project, reviewHashOf(project), judge), expected, `${delivered} then ${closing}`);
   }
 });
 
@@ -213,7 +215,7 @@ test('a new agent can replace the FAIL of an earlier one on the same diff', () =
   handBack(project, 'old', 'STRING-VERDICT: FAIL');
   startAgent(project, 'new');
   handBack(project, 'new', 'STRING-VERDICT: PASS');
-  assert.equal(verdictOf(project, hashOf(project), judge), 'PASS');
+  assert.equal(verdictOf(project, reviewHashOf(project), judge), 'PASS');
 });
 
 test('post-handback ignores other agents, unknown agents, lite, and reports without a strict verdict line', () => {
@@ -227,7 +229,7 @@ test('post-handback ignores other agents, unknown agents, lite, and reports with
   for (const message of ['STRING-VERDICT: PASS extra', 'no verdict', undefined, 42]) handBack(project, 'h3', message);
   const lite = makeProject({ level: 'lite' });
   edit(lite);
-  state.writeAgentHash(lite.stateDir, 'h4', hashOf(lite));
+  state.writeAgentHash(lite.stateDir, 'h4', reviewHashOf(lite));
   handBack(lite, 'h4', 'STRING-VERDICT: PASS');
   for (const { stateDir } of [project, lite]) assert.equal(fs.existsSync(path.join(stateDir, 'verdicts')), false);
 });
@@ -243,7 +245,7 @@ function runStopHook(project, env = {}, extraInput = {}) {
   return { ...result, output: result.stdout ? JSON.parse(result.stdout) : null };
 }
 
-const recordVerdicts = (project, verdicts, hash = hashOf(project)) => {
+const recordVerdicts = (project, verdicts, hash = reviewHashOf(project)) => {
   for (const [agentType, verdict] of Object.entries(verdicts)) state.writeVerdict(project.stateDir, hash, agentType, { verdict });
 };
 const allWith = (verdict, overrides = {}) => ({ ...Object.fromEntries(allAgents.map((agent) => [agent, verdict])), ...overrides });
@@ -439,4 +441,140 @@ test('gate blocks when the running reviewers started on an older diff or one alr
   const failed = makeRunningReview();
   handBack(failed.project, 'bg-0', 'STRING-VERDICT: FAIL', allAgents[0]);
   assert.equal(runStopWithTasks(failed.project, failed.tasks.slice(1)).output.decision, 'block');
+});
+
+// Documents and other exempt paths next to reviewed code.
+const write = (project, file, content = 'text\n') => {
+  fs.mkdirSync(path.dirname(path.join(project.root, file)), { recursive: true });
+  fs.writeFileSync(path.join(project.root, file), content);
+};
+const commitAll = (project) => {
+  git(project.root, 'add', '-A');
+  git(project.root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'work');
+};
+const assertBlocked = (project, label) => assert.match(runStopHook(project).output?.reason || '', /^No verdict/, label);
+function assertValidated(project, label) {
+  const hash = hashOf(project);
+  assert.equal(runStopHook(project).stdout, '', label);
+  assert.ok(state.isDiffValidated(project.stateDir, hash), label);
+}
+function makeValidatedCode() {
+  const project = makeProject();
+  edit(project);
+  write(project, 'src/new file.js', 'one\n');
+  recordVerdicts(project, allWith('PASS'));
+  assertValidated(project, 'code');
+  return project;
+}
+
+test('a document does not ask for a new review of validated code, uncommitted, committed or both', () => {
+  const project = makeValidatedCode();
+  write(project, 'docs/guide.md');
+  assertValidated(project, 'uncommitted');
+  write(project, 'docs/guide.md', 'more\n');
+  commitAll(project);
+  write(project, 'NOTES.md');
+  assertValidated(project, 'committed');
+  write(project, 'docs/guide.md', 'after baseSha advanced\n');
+  assertValidated(project, 'after advance');
+  const partly = makeProject();
+  edit(partly);
+  commitAll(partly);
+  write(partly, 'src/b.js');
+  recordVerdicts(partly, allWith('PASS'));
+  assertValidated(partly, 'partly committed code');
+  write(partly, 'NOTES.md');
+  assertValidated(partly, 'document after partly committed code');
+});
+
+test('any code change after validation asks for a new review, also together with a document', () => {
+  const changes = {
+    'tracked file': (project) => edit(project, 'again\n'),
+    'new file': (project) => write(project, 'src/other.js'),
+    'reviewed new file': (project) => write(project, 'src/new file.js', 'two\n'),
+    deletion: (project) => fs.rmSync(path.join(project.root, 'src/new file.js')),
+    revert: (project) => fs.writeFileSync(path.join(project.root, 'a.txt'), 'a\n'),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    for (const isCommitted of [false, true]) {
+      const project = makeValidatedCode();
+      change(project);
+      write(project, 'NOTES.md');
+      if (isCommitted) commitAll(project);
+      assertBlocked(project, `${name}, committed ${isCommitted}`);
+    }
+  }
+});
+
+test('a document next to unreviewed code does not replace its review', () => {
+  const project = makeProject();
+  write(project, 'NOTES.md');
+  assertValidated(project, 'document');
+  edit(project);
+  write(project, 'NOTES.md', 'more\n');
+  assertBlocked(project);
+});
+
+test('a document written while the reviewers run keeps them running and their verdicts valid', () => {
+  const { project, tasks } = makeRunningReview();
+  write(project, 'docs/guide.md');
+  assert.match(runStopWithTasks(project, tasks).output.systemMessage, /in progress/);
+  allAgents.forEach((agentType, index) => handBack(project, `bg-${index}`, 'STRING-VERDICT: PASS', agentType));
+  write(project, 'docs/guide.md', 'more\n');
+  assertValidated(project);
+});
+
+test('a document neither clears a FAIL, counts a new round, nor widens the escape to other diffs', () => {
+  const project = makeProject();
+  edit(project);
+  recordVerdicts(project, allWith('FAIL'));
+  assert.match(runStopHook(project).output.reason, /^The review round failed/);
+  write(project, 'NOTES.md');
+  assert.match(runStopHook(project).output.reason, /^The review round failed/);
+  assert.equal(state.readFailedRounds(project.stateDir), 1);
+  for (const round of [2, 3]) {
+    edit(project, `round ${round}\n`);
+    recordVerdicts(project, allWith('FAIL'));
+    assert.equal(runStopHook(project).output.decision, 'block');
+  }
+  assert.equal(runStopHook(project).stdout, '');
+  write(project, 'NOTES.md', 'after the escape\n');
+  assert.equal(runStopHook(project).output.decision, 'block');
+  edit(project, 'changed code\n');
+  assertBlocked(project);
+  assert.equal(state.isDiffValidated(project.stateDir, hashOf(project)), false);
+});
+
+test('verdicts recorded for an empty review never cover source files that the checks change', () => {
+  const project = makeProject();
+  write(project, 'NOTES.md');
+  recordVerdicts(project, allWith('PASS'));
+  const command = "node -e \"require('fs').appendFileSync('a.txt','x')\"";
+  fs.writeFileSync(path.join(project.root, '.string', 'config.json'), JSON.stringify({ level: 'full', commands: { lint: command } }));
+  assertBlocked(project);
+});
+
+test('state written by 0.1.0 neither crashes the gate nor counts as a review', () => {
+  const project = makeProject();
+  edit(project);
+  const oldHash = hashOf(project);
+  recordVerdicts(project, allWith('PASS'), oldHash);
+  allAgents.forEach((agentType, index) => state.writeAgentHash(project.stateDir, `bg-${index}`, oldHash));
+  assertBlocked(project, 'old verdicts');
+  assert.equal(runStopWithTasks(project, allAgents.map((agentType, index) => taskOf(`bg-${index}`, agentType))).output.decision, 'block');
+  state.markDiffValidated(project.stateDir, oldHash);
+  assert.equal(runStopHook(project).stdout, '');
+  write(project, 'NOTES.md');
+  assertBlocked(project, 'old validation plus a document');
+});
+
+test('subagent-start uses the project testPaths for the review key', () => {
+  const project = makeProject();
+  const testPaths = ['cases/**'];
+  fs.writeFileSync(path.join(project.root, '.string', 'config.json'), JSON.stringify({ level: 'full', commands: {}, testPaths }));
+  write(project, 'cases/one.md');
+  startAgent(project, 'tp');
+  assert.equal(state.readAgentHash(project.stateDir, 'tp'), reviewHashOf(project, testPaths));
+  assert.notEqual(reviewHashOf(project, testPaths), reviewHashOf(project));
+  assertBlocked(project);
 });

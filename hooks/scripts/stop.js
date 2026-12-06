@@ -3,7 +3,6 @@ const path = require('node:path');
 const { runHookAsync, buildStopBlock } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
 const { runCommand, tailLines } = require('./lib/command-runner');
-const { matchesAnyGlob } = require('./lib/match');
 const { REVIEW_AGENT_TYPES } = require('./lib/review-agents');
 const state = require('./lib/state');
 
@@ -13,8 +12,6 @@ const COMMAND_FAILED = 'commandFailed';
 const REVIEW_ROUND_FAILED = 'reviewRoundFailed';
 const REVIEW_RUNNING = 'reviewRunning';
 const RELEASABLE_KINDS = [COMMAND_FAILED, REVIEW_ROUND_FAILED];
-// Only files that cannot load code into a tool or hide changes from the diff, plus the plugin's own config.
-const REVIEW_EXEMPT_PATHS = ['.string/config.json', '.vscode/extensions.json', '**/.editorconfig', '**/.prettierignore'];
 
 function openDiffTracking(gitState, warnings) {
   if (!gitState.isRepository) {
@@ -77,12 +74,12 @@ function buildRethinkReason(failedAgentTypes) {
   ].join('\n');
 }
 
-// One counted round per hash; the third consecutive failed round blocks once and writes escapedHash.
-function findFailedRoundReason(stateDir, hash, failedAgentTypes) {
-  if (state.claimFailedRound(stateDir, hash)) {
+// One counted round per review hash; the third consecutive failed round blocks once and lets only this exact diff escape.
+function findFailedRoundReason(stateDir, reviewHash, escapableHash, failedAgentTypes) {
+  if (state.claimFailedRound(stateDir, reviewHash)) {
     const failedRounds = state.readFailedRounds(stateDir) + 1;
     if (failedRounds >= MAX_FAILED_ROUNDS) {
-      state.writeEscapedHash(stateDir, hash);
+      state.writeEscapedHash(stateDir, escapableHash);
       state.writeFailedRounds(stateDir, 0);
       return buildRethinkReason(failedAgentTypes);
     }
@@ -91,40 +88,41 @@ function findFailedRoundReason(stateDir, hash, failedAgentTypes) {
   return `The review round failed for the current diff: ${failedAgentTypes.join(', ')} returned STRING-VERDICT: FAIL. Fix the findings, re-run the checks, then run all three review agents again.`;
 }
 
-// Listed after the checks ran, so a file they changed counts too.
-function isReviewExempt({ root, stateDir, isBaseUnreachable }) {
-  if (isBaseUnreachable) return false;
-  const changedPaths = state.listChangedPaths(root, state.readBaseSha(stateDir));
-  return Boolean(changedPaths?.length) && changedPaths.every((file) => matchesAnyGlob(file, REVIEW_EXEMPT_PATHS));
+// True when nothing reviewable changed, or exactly this was validated before. Taken after the checks ran, so a file they changed counts too.
+function isReviewSettled({ root, stateDir }, testPaths, hasFailedVerdict) {
+  const review = state.getReviewSnapshot(root, stateDir, testPaths);
+  return review.isEmpty || (!hasFailedVerdict && state.isReviewed(stateDir, review.hash));
 }
 
-// Running means listed by Claude Code as a running subagent and recorded at its start on this same diff hash.
-function isReviewerRunning(agentType, { stateDir, snapshot }, backgroundTasks) {
+// Running means listed by Claude Code as a running subagent and recorded at its start on this same review hash.
+function isReviewerRunning(agentType, { stateDir, review }, backgroundTasks) {
   return Array.isArray(backgroundTasks) && backgroundTasks.some((task) =>
     task?.type === 'subagent' && task.status === 'running' && task.agent_type === agentType
-    && typeof task.id === 'string' && state.readAgentHash(stateDir, task.id) === snapshot.hash);
+    && typeof task.id === 'string' && state.readAgentHash(stateDir, task.id) === review.hash);
 }
 
-// Returns { reason, kind?, cause? }, or null when the three verdicts for the current hash are PASS (or the gate cannot apply).
-function findGateBlockReason(tracking, backgroundTasks) {
-  if (!tracking || isReviewExempt(tracking)) return null;
-  const { stateDir, snapshot } = tracking;
-  const verdicts = REVIEW_AGENT_TYPES.map((agentType) => ({ agentType, record: state.readVerdict(stateDir, snapshot.hash, agentType) }));
+// Returns { reason, kind?, cause? }, or null when the three verdicts for the review hash are PASS, no review is needed or the gate cannot apply.
+// Every empty review has the same hash, so verdicts recorded for it say nothing about files the checks changed.
+function findGateBlockReason(tracking, testPaths, backgroundTasks) {
+  if (!tracking) return null;
+  const { stateDir, review } = tracking;
+  const verdicts = REVIEW_AGENT_TYPES.map((agentType) => ({ agentType, record: review.isEmpty ? null : state.readVerdict(stateDir, review.hash, agentType) }));
   const missing = verdicts.filter(({ record }) => !record).map(({ agentType }) => agentType);
   const failed = verdicts.filter(({ record }) => record && record.verdict !== 'PASS').map(({ agentType }) => agentType);
+  if (missing.length === 0 && failed.length === 0) return null;
+  if (isReviewSettled(tracking, testPaths, failed.length > 0)) return null;
   if (missing.length > 0) {
     if (failed.length === 0 && missing.every((agentType) => isReviewerRunning(agentType, tracking, backgroundTasks))) {
       return { reason: `The review is in progress (${missing.join(', ')}): this work is NOT validated yet. The gate applies again when the reviewers finish.`, kind: REVIEW_RUNNING };
     }
     return { reason: `No verdict for the current diff from: ${missing.join(', ')}. Run them now (each receives the diff from a hook) and end with the verdict line; a verdict for an earlier diff does not count.` };
   }
-  if (failed.length === 0) return null;
-  const reason = findFailedRoundReason(stateDir, snapshot.hash, failed);
+  const reason = findFailedRoundReason(stateDir, review.hash, tracking.snapshot.hash, failed);
   const isPlainRoundFailure = reason.startsWith('The review round failed');
   return { reason, kind: isPlainRoundFailure ? REVIEW_ROUND_FAILED : null, cause: `reviewers:${[...failed].sort().join(',')}` };
 }
 
-function recordValidation(tracking, validatedHash, warnings) {
+function recordValidation(tracking, validatedHash, testPaths, warnings) {
   const { root, stateDir } = tracking;
   state.markDiffValidated(stateDir, validatedHash);
   state.writeFailedRounds(stateDir, 0);
@@ -135,6 +133,7 @@ function recordValidation(tracking, validatedHash, warnings) {
   }
   const newBaseSha = state.advanceBaseSha(root, stateDir);
   state.markDiffValidated(stateDir, state.getDiffSnapshot(root, newBaseSha).hash);
+  state.markReviewed(stateDir, state.getReviewSnapshot(root, stateDir, testPaths).hash);
   state.deleteDiffFiles(stateDir);
 }
 
@@ -182,9 +181,9 @@ async function runStopChecks(input, config, tracking, warnings) {
     }
     if (tracking) state.markChecksGreen(tracking.stateDir, hash);
   }
-  const gateBlock = findGateBlockReason(tracking, input.background_tasks);
+  const gateBlock = findGateBlockReason(tracking, config.testPaths, input.background_tasks);
   if (gateBlock) return gateBlock;
-  if (tracking) recordValidation(tracking, hash, warnings);
+  if (tracking) recordValidation(tracking, hash, config.testPaths, warnings);
   return null;
 }
 
@@ -198,6 +197,7 @@ async function handleStop(input) {
   const warnings = [];
   const tracking = openDiffTracking(gitState, warnings);
   if (tracking && isAlreadyHandled(tracking)) return finish(null, warnings);
+  if (tracking) tracking.review = state.getReviewSnapshot(tracking.root, tracking.stateDir, config.testPaths);
   const output = await runStopChecks(input, config, tracking, warnings);
   return finish(output, warnings, isNoProgressRepeat(input, tracking, output));
 }

@@ -1,13 +1,20 @@
 ---
 name: review
-description: Review gate with an anti-cheat judge and two fresh-context reviewers (correctness and security; tests). Mandatory in full before work can finish, except for diffs that contain only exempt config files; use it before closing any non-trivial change.
+description: Review gate with an anti-cheat judge and two fresh-context reviewers (correctness and security; tests). Mandatory in full before work can finish, except when only documents or exempt config files changed; use it before closing any non-trivial change.
 ---
 
 # review
 
 ## When to skip it
 
-In `full` the gate asks for no verdict when every changed path, committed or not, is one of: `.string/config.json`, `.vscode/extensions.json` (both at the project root), `.editorconfig` and `.prettierignore` (in any directory). Do not launch the reviewers for such a diff. The checks and the test evidence still apply. Any other path in the diff requires the full review.
+In `full` the gate asks for verdicts only on the reviewable part of the diff. Do not launch the reviewers when every changed path, committed or not, is exempt:
+
+- Config: `.string/config.json` and `.vscode/extensions.json` at the project root, `.editorconfig` and `.prettierignore` in any directory.
+- Documents: `.md`, `.markdown`, `.rst`, `.adoc`, `.pdf`, `.docx`, `.doc`, `.odt`, `.pptx` and `.xlsx` anywhere; `.txt` and raster images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) under a `docs/` or `doc/` directory; `LICENSE`, `NOTICE`, `CHANGELOG` and `README` with no extension or `.txt`.
+
+Not exempt, even with a document extension: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md` and `REVIEW.md`; anything under `skills/`, `agents/`, `commands/`, `prompts/`, `hooks/` or a directory whose name starts with a dot (`.claude/`, `.github/`, `.cursor/`, ...); files that match `testPaths`; `requirements*.txt` and similar build files; links and executable files. Everything else is reviewable.
+
+Do not launch them again either when only exempt files changed since the three PASS verdicts: those still hold. The checks and the test evidence apply to every diff.
 
 ## Order
 
@@ -19,13 +26,13 @@ In `full` the gate asks for no verdict when every changed path, committed or not
 
 ## Verdict
 
-Each agent ends its report with exactly one line, always the last: `STRING-VERDICT: PASS` or `STRING-VERDICT: FAIL`. A missing or malformed line records nothing, and the gate keeps blocking. In `full` all three must PASS on the current diff; any later edit changes the diff and requires a new round.
+Each agent ends its report with exactly one line, always the last: `STRING-VERDICT: PASS` or `STRING-VERDICT: FAIL`. A missing or malformed line records nothing, and the gate keeps blocking. In `full` all three must PASS on the current reviewable changes; any later edit of a reviewable file requires a new round, an edit of an exempt file does not.
 
-While the reviewers run in the background, end your turn: the gate lets it end, marked as not validated, and applies again when they finish. Do not edit files meanwhile; that changes the diff.
+While the reviewers run in the background, end your turn: the gate lets it end, marked as not validated, and applies again when they finish. Do not edit reviewable files meanwhile; that requires a new round.
 
 ## Findings
 
-Reviewers follow `REVIEW.md` (template shipped in `templates/REVIEW.md`): at most about five nits, the listed exclusions, and `file:line` on every finding. Fix FAIL findings, re-run the checks, and start a new round.
+Reviewers follow `REVIEW.md` (template shipped in `templates/REVIEW.md`): at most about five nits, the listed exclusions, and `file:line` on every finding. Fix FAIL findings, re-run the checks, and start a new round. If the fix touched only exempt files, the FAIL stays until you run the failing reviewers again.
 
 ## Round limit
 

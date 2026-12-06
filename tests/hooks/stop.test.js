@@ -58,7 +58,7 @@ const currentHash = (project) => state.getDiffSnapshot(project.root, state.readB
 
 const reviewAgentTypes = ['string:anti-cheat-judge', 'string:reviewer-correctness', 'string:reviewer-tests'];
 const seedVerdicts = (project, verdict = 'PASS') => {
-  const { hash } = state.takeDiffSnapshot(project.root, project.stateDir).snapshot;
+  const { hash } = state.getReviewSnapshot(project.root, project.stateDir, []);
   for (const agentType of reviewAgentTypes) state.writeVerdict(project.stateDir, hash, agentType, { verdict });
 };
 
@@ -296,7 +296,7 @@ test('runCommand without a deadline waits for the command and does not report a 
 const retry = { stopHookActive: true };
 const writeConfig = (project, commands) => fs.writeFileSync(path.join(project.root, '.string', 'config.json'), JSON.stringify({ level: 'full', commands }));
 const seedMixedVerdicts = (project, failingAgentTypes) => {
-  const { hash } = state.takeDiffSnapshot(project.root, project.stateDir).snapshot;
+  const { hash } = state.getReviewSnapshot(project.root, project.stateDir, []);
   for (const agentType of reviewAgentTypes) state.writeVerdict(project.stateDir, hash, agentType, { verdict: failingAgentTypes.includes(agentType) ? 'FAIL' : 'PASS' });
 };
 
@@ -479,8 +479,11 @@ test('stop requires verdicts for an exempt-only diff when baseSha is unreachable
   assert.match((await runStop(project, unreviewed)).output?.reason || '', /^No verdict/);
 });
 
-test('listChangedPaths returns null when git cannot list the changes', () => {
+test('the review snapshot is never empty when git cannot list the changes', () => {
   const project = makeProject();
-  assert.equal(state.listChangedPaths(project.root, 'f'.repeat(40)), null);
-  assert.equal(state.listChangedPaths(makeTempDirectory(), null), null);
+  touchConfig(project);
+  assert.equal(state.getReviewSnapshot(project.root, project.stateDir, []).isEmpty, true);
+  state.writeBaseSha(project.stateDir, 'f'.repeat(40));
+  assert.equal(state.getReviewSnapshot(project.root, project.stateDir, []).isEmpty, false);
+  assert.equal(state.getReviewSnapshot(makeTempDirectory(), project.stateDir, []).isEmpty, false);
 });
