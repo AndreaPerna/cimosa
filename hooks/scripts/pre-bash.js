@@ -1,5 +1,5 @@
 'use strict';
-const { runHook, buildPreToolUseDeny } = require('./lib/io');
+const { runSecurityHook, buildPreToolUseDeny } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
 const { getProjectRoot } = require('./lib/state');
 const { normalizePath } = require('./lib/match');
@@ -28,4 +28,4 @@ function decideBashCommand(input) {
   return referencesPluginData(command) && isFullLevel(workingDirectory) ? buildPreToolUseDeny(PLUGIN_DATA_DENY_REASON) : null;
 }
 
-runHook(decideBashCommand);
+runSecurityHook(decideBashCommand);

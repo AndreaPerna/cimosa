@@ -1,6 +1,7 @@
 'use strict';
+const fs = require('node:fs');
 const path = require('node:path');
-const { runHook, buildPreToolUseDeny, buildPreToolUseAsk } = require('./lib/io');
+const { runSecurityHook, buildPreToolUseDeny, buildPreToolUseAsk } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
 const { getProjectRoot, resolveStateDir, getDiffsDir } = require('./lib/state');
 const { normalizePath, isSensitivePath } = require('./lib/match');
@@ -17,9 +18,33 @@ function collectPathInputs(toolName, toolInput) {
   return [input.file_path, input.notebook_path, input.path, input.glob, globPattern].filter((value) => typeof value === 'string' && value !== '');
 }
 
-function toComparablePath(workingDirectory, filePath) {
-  const normalized = normalizePath(path.resolve(workingDirectory, filePath));
+function readLinkTarget(filePath) {
+  try {
+    return path.resolve(path.dirname(filePath), fs.readlinkSync(filePath));
+  } catch {
+    return null;
+  }
+}
+
+// Also resolves paths that do not exist yet (new files, glob patterns, dangling links) through their existing parents.
+function resolveLinks(filePath) {
+  try {
+    return fs.realpathSync.native(filePath);
+  } catch (error) {
+    const linkTarget = error.code === 'ENOENT' ? readLinkTarget(filePath) : null;
+    if (linkTarget) return resolveLinks(linkTarget);
+    const parent = path.dirname(filePath);
+    return parent === filePath ? filePath : path.join(resolveLinks(parent), path.basename(filePath));
+  }
+}
+
+function toComparable(absolutePath) {
+  const normalized = normalizePath(absolutePath);
   return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+function toComparablePath(workingDirectory, filePath) {
+  return toComparable(resolveLinks(path.resolve(workingDirectory, filePath)));
 }
 
 function isInside(directory, target) {
@@ -70,16 +95,17 @@ function decideStateAccess(input, targets, workingDirectory) {
 function decideFileAccess(input) {
   const pathInputs = collectPathInputs(input.tool_name, input.tool_input);
   if (pathInputs.length === 0) return null;
-  if (pathInputs.some(isSensitivePath)) return buildPreToolUseDeny('Sensitive files (.env, keys, credentials, .git) cannot be accessed.');
-
   const workingDirectory = input.cwd || process.cwd();
   const targets = pathInputs.map((value) => toComparablePath(workingDirectory, value));
+  if ([...pathInputs, ...targets].some(isSensitivePath)) return buildPreToolUseDeny('Sensitive files (.env, keys, credentials, .git) cannot be accessed.');
+
   const stateRoot = getStateRoot(workingDirectory);
   if (stateRoot && targets.some((target) => isInside(stateRoot, target))) return decideStateAccess(input, targets, workingDirectory);
 
   if (!WRITE_TOOLS.has(input.tool_name) || !isFullLevel(workingDirectory)) return null;
-  const askReason = findFullLevelAskReason(targets);
+  const writtenPaths = pathInputs.map((value) => toComparable(path.resolve(workingDirectory, value)));
+  const askReason = findFullLevelAskReason([...writtenPaths, ...targets]);
   return askReason ? buildPreToolUseAsk(askReason) : null;
 }
 
-runHook(decideFileAccess);
+runSecurityHook(decideFileAccess);

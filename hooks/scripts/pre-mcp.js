@@ -1,5 +1,5 @@
 'use strict';
-const { runHook, buildPreToolUseDeny } = require('./lib/io');
+const { runSecurityHook, buildPreToolUseDeny } = require('./lib/io');
 const { hasAiAttribution } = require('./lib/command-rules');
 
 const GITHUB_SERVER_PREFIX = 'mcp__plugin_string_github__';
@@ -37,4 +37,4 @@ function decideMcpCall(input) {
   return denyReason ? buildPreToolUseDeny(denyReason) : null;
 }
 
-runHook(decideMcpCall);
+runSecurityHook(decideMcpCall);

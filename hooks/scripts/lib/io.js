@@ -62,7 +62,7 @@ function emit(output) {
   process.stdout.write(JSON.stringify(output));
 }
 
-// A hook must never break the user's session: any failure degrades to "no decision".
+// A hook that is not a security check must never break the user's session: any failure degrades to "no decision".
 function runHook(handler) {
   process.exitCode = 0;
   try {
@@ -70,6 +70,19 @@ function runHook(handler) {
     if (output) emit(output);
   } catch {
     // intentionally silent: exit 0 with no output means no decision
+  }
+}
+
+// For the PreToolUse security hooks: a check that could not run must block (exit 2), not let the call through.
+function runSecurityHook(handler) {
+  try {
+    const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+    if (!input || typeof input !== 'object') throw new Error('the hook input is not a JSON object');
+    const output = handler(input);
+    if (output) emit(output);
+  } catch (error) {
+    process.stderr.write(`string security hook failed, the call is blocked: ${error.message}\n`);
+    process.exitCode = 2;
   }
 }
 
@@ -94,4 +107,5 @@ module.exports = {
   readHookInput,
   emit,
   runHook,
+  runSecurityHook,
 };

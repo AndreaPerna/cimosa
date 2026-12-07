@@ -9,15 +9,15 @@
     "PreToolUse": [
       {
         "matcher": "Bash|PowerShell",
-        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-bash.js"], "timeout": 10 }]
+        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-bash.js"], "timeout": 10, "onFailure": "block" }]
       },
       {
         "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob",
-        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-file.js"], "timeout": 10 }]
+        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-file.js"], "timeout": 10, "onFailure": "block" }]
       },
       {
         "matcher": "^mcp__plugin_string_github__",
-        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-mcp.js"], "timeout": 10 }]
+        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-mcp.js"], "timeout": 10, "onFailure": "block" }]
       }
     ],
     "PostToolUse": [

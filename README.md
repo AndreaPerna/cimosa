@@ -4,7 +4,7 @@ Claude Code plugin with development rules, review gates and security hooks.
 
 ## Prerequisites
 
-- Node.js: the enforcement hooks run on Node. Without it no security rule is active. Tested with v26.13.1; no minimum version has been established.
+- Node.js: the enforcement hooks run on Node. Without it the plugin checks nothing, and shell, file and GitHub MCP calls are blocked (see Levels). Tested with v26.13.1; no minimum version has been established.
 - git: needed for diff tracking and the review gate. Outside a git repository the Stop checks always run in `full` and the review gate is off.
 - Recommended: the `ponytail` plugin for minimal-change discipline. It is not a hard dependency; a warning appears at session start when it is not enabled.
 - Recommended: the official LSP plugins from `claude-plugins-official` for code navigation (`typescript-lsp`, `pyright-lsp`, `rust-analyzer-lsp`, `gopls-lsp`, ...).
@@ -25,10 +25,10 @@ Or interactively in Claude Code: `/plugin`.
 
 Change the level with `/string:level lite` or `/string:level full`. In `full` the edit of `.string/config.json` asks for your confirmation. Only you can run the command. Hooks read the level on every call, so a change applies immediately; only the session start message is updated at the next session.
 
-Security blocks, active at both levels:
+Security blocks, active at both levels. When one of these hooks cannot run (Node missing, unreadable input, script error, timeout) the call is blocked (`onFailure: "block"`, needs Claude Code 2.1.295 or later; older versions let the call through when the hook cannot start or times out):
 
 - Shell commands (`Bash` and `PowerShell` tools): recursive deletion of a root, home or working directory; `git push` with force or deleting a remote branch, `git reset --hard`, forced `git clean`, forced branch deletion; publish, deploy and production migration commands; reading sensitive files with common commands. For PowerShell this includes cmdlet aliases and abbreviated parameters, `Get-ChildItem ... | Remove-Item`, `Select-String`, `Copy-Item`, `[IO.File]` reads, the call operator, here-strings and `-Command` of a nested shell.
-- Sensitive files through the file tools: `.env` and `.env.*` (except names ending in `.example` or `.sample`), `*.pem`, `*.key`, `id_rsa*`, `credentials*` and anything under `.git`.
+- Sensitive files through the file tools: `.env` and `.env.*` (except names ending in `.example` or `.sample`), `*.pem`, `*.key`, `id_rsa*`, `credentials*` and anything under `.git`, also when reached through a symbolic link or a junction.
 - Commits whose message contains `Co-Authored-By` or AI attribution.
 - Destructive calls to the plugin's GitHub MCP server (see MCP servers).
 
@@ -149,7 +149,8 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Security audit results vary between runs; `quick` and scoped runs are partial coverage.
 - Without an OS-enforced sandbox (always the case on native Windows) the audit is analysis-only: target code is never executed and leads stay `needs_validation`.
 - The vendored validators (`validate-*.cjs`) are third-party code that runs when the audit calls them; they were read at vendoring time, re-read them on every sync.
-- Without Node no rule is active.
+- Without Node the security hooks block every call they cover; the other rules (Stop checks, review gate) are not active. On Claude Code older than 2.1.295 no rule is active.
+- Hard links to sensitive files are not detected, and shell commands that read a sensitive file through a link are not either.
 - GitHub tool names may change: the header exclusion and the regex are both kept.
 - Without `CLAUDE_PLUGIN_DATA` the review gate and the skip logic are disabled with a warning, and the Stop checks always run.
 

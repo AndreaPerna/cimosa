@@ -177,8 +177,78 @@ test('pre-file falls back to allowing Read of the diff file when the caller is n
   assert.equal(runFileHook('Read', { file_path: files.verdictFile }, { cwd: projects.full })?.permissionDecision, 'deny');
 });
 
-test('pre-file is silent on malformed input', () => {
-  for (const input of ['', 'not json', '{}', '{"tool_name":"Read"}', '{"tool_name":"Read","tool_input":{"file_path":42}}']) {
+test('pre-file blocks the call when its input cannot be read', () => {
+  for (const input of ['', 'not json', 'null', '42']) {
+    const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
+    assert.equal(result.status, 2, input);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /string security hook failed/);
+  }
+});
+
+test('pre-file blocks the call when the check itself throws', () => {
+  const input = JSON.stringify({ cwd: 42, tool_name: 'Read', tool_input: { file_path: 'a.js' } });
+  const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /string security hook failed/);
+});
+
+// Junctions need no privilege on Windows; the type is ignored elsewhere.
+const linkDirectory = (target, link) => fs.symlinkSync(target, link, 'junction');
+
+test('pre-file denies sensitive files reached through a linked directory', () => {
+  const root = makeProject();
+  fs.mkdirSync(path.join(root, 'real', '.git'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'real', '.git', 'config'), 'x');
+  linkDirectory(path.join(root, 'real', '.git'), path.join(root, 'linked'));
+  for (const toolName of ['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Grep', 'Glob']) {
+    for (const file of ['linked/config', 'linked/new/file']) {
+      assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(root, file)), { cwd: root })?.permissionDecision, 'deny', `${toolName} ${file}`);
+    }
+  }
+  assert.equal(runFileHook('Glob', { pattern: 'linked/*' }, { cwd: root })?.permissionDecision, 'deny');
+  assert.equal(runFileHook('Read', { file_path: 'linked/config' }, { cwd: root })?.permissionDecision, 'deny');
+});
+
+test('pre-file follows file links, even to a missing target, and allows links to ordinary files', (context) => {
+  const root = makeProject();
+  fs.writeFileSync(path.join(root, '.env'), 'x');
+  fs.writeFileSync(path.join(root, 'plain.txt'), 'x');
+  try {
+    fs.symlinkSync('.env', path.join(root, 'notes.txt'));
+  } catch (error) {
+    if (error.code !== 'EPERM') throw error;
+    context.skip('file symlinks need a privilege on this machine');
+    return;
+  }
+  fs.symlinkSync('.env.local', path.join(root, 'dangling.txt'));
+  fs.symlinkSync('plain.txt', path.join(root, 'ordinary.txt'));
+  fs.symlinkSync('loop-b', path.join(root, 'loop-a'));
+  fs.symlinkSync('loop-a', path.join(root, 'loop-b'));
+  assert.equal(runFileHook('Read', { file_path: path.join(root, 'notes.txt') }, { cwd: root })?.permissionDecision, 'deny');
+  assert.equal(runFileHook('Write', { file_path: path.join(root, 'dangling.txt') }, { cwd: root })?.permissionDecision, 'deny');
+  assert.equal(runFileHook('Read', { file_path: path.join(root, 'ordinary.txt') }, { cwd: root }), null);
+  assert.equal(runFileHook('Read', { file_path: path.join(root, 'loop-a') }, { cwd: root }), null);
+});
+
+test('pre-file applies the full level protections through links, in both directions', () => {
+  const root = makeProject({ level: 'full' });
+  linkDirectory(path.join(root, '.string'), path.join(root, 'linked-config'));
+  assert.equal(runFileHook('Edit', { file_path: path.join(root, 'linked-config', 'config.json') }, { cwd: root })?.permissionDecision, 'ask');
+
+  const dotfiles = makeTempDirectory();
+  fs.writeFileSync(path.join(dotfiles, 'settings.json'), '{}');
+  linkDirectory(dotfiles, path.join(root, '.claude'));
+  assert.equal(runFileHook('Edit', { file_path: path.join(root, '.claude', 'settings.json') }, { cwd: root })?.permissionDecision, 'ask');
+
+  const { baseShaFile } = getStateFiles(root);
+  fs.mkdirSync(path.dirname(baseShaFile), { recursive: true });
+  linkDirectory(path.dirname(baseShaFile), path.join(root, 'linked-state'));
+  assert.equal(runFileHook('Write', { file_path: path.join(root, 'linked-state', 'base-sha') }, { cwd: root })?.permissionDecision, 'deny');
+});
+
+test('pre-file is silent on input without a usable path', () => {
+  for (const input of ['{}', '{"tool_name":"Read"}', '{"tool_name":"Read","tool_input":{"file_path":42}}']) {
     const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
     assert.equal(result.status, 0);
     assert.equal(result.stdout, '');

@@ -81,8 +81,17 @@ test('the hook is registered only for the GitHub server of the plugin', () => {
   }
 });
 
-test('malformed input produces no output', () => {
-  const result = spawnSync('node', [scriptPath], { input: 'not json', encoding: 'utf8' });
+test('pre-mcp blocks the call when its input cannot be read', () => {
+  for (const input of ['', 'not json', 'null', '42']) {
+    const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
+    assert.equal(result.status, 2, input);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /string security hook failed/);
+  }
+});
+
+test('input without a tool name produces no output', () => {
+  const result = spawnSync('node', [scriptPath], { input: '{}', encoding: 'utf8' });
   assert.equal(result.status, 0);
   assert.equal(result.stdout, '');
 });

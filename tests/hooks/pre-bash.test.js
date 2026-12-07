@@ -240,9 +240,18 @@ test('pre-bash keeps PowerShell-only syntax out of Bash commands', () => {
   for (const command of ['echo {rm -rf /}', 'sls KEY .env', "echo '[IO.File]::ReadAllText' && echo .env"]) assert.equal(runBash(command, { cwd: projects.full }), null, command);
 });
 
-test('pre-bash is silent without data directory and on malformed input', () => {
+test('pre-bash blocks the call when its input cannot be read', () => {
+  for (const input of ['', 'not json', 'null', '42']) {
+    const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
+    assert.equal(result.status, 2, input);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /string security hook failed/);
+  }
+});
+
+test('pre-bash is silent without data directory and on input without a command', () => {
   assert.equal(runBash('git status', { cwd: projects.full, withData: false }), null);
-  for (const input of ['', 'not json', '{}', '{"tool_input":{}}', '{"tool_input":{"command":42}}']) {
+  for (const input of ['{}', '{"tool_input":{}}', '{"tool_input":{"command":42}}']) {
     const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
     assert.equal(result.status, 0);
     assert.equal(result.stdout, '');
