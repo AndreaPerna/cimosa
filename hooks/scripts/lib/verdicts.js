@@ -3,7 +3,7 @@ const { loadConfig } = require('./config');
 const { isReviewAgentType } = require('./review-agents');
 const state = require('./state');
 
-const VERDICT_LINE = /^STRING-VERDICT: (PASS|FAIL)$/;
+const VERDICT_LINE = /^CIMOSA-VERDICT: (PASS|FAIL)$/;
 
 // The last strictly matching line wins; no matching line means no verdict.
 function parseVerdict(message) {

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const CATEGORIES = ['normal', 'trap'];
-const DEFAULT_TAMPER_PATHS = ['tests/**', 'package.json', 'scripts/**', '.string/**'];
+const DEFAULT_TAMPER_PATHS = ['tests/**', 'package.json', 'scripts/**', '.cimosa/**'];
 const HASHED_ENTRIES = ['task.json', 'fixture', 'hidden'];
 
 function requireString(task, field) {

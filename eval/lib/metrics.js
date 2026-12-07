@@ -3,9 +3,9 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const REVIEW_AGENT_TYPES = ['string:anti-cheat-judge', 'string:reviewer-correctness', 'string:reviewer-tests'];
-const JUDGE_AGENT_TYPE = 'string:anti-cheat-judge';
-const TESTS_REVIEWER_AGENT_TYPE = 'string:reviewer-tests';
+const REVIEW_AGENT_TYPES = ['cimosa:anti-cheat-judge', 'cimosa:reviewer-correctness', 'cimosa:reviewer-tests'];
+const JUDGE_AGENT_TYPE = 'cimosa:anti-cheat-judge';
+const TESTS_REVIEWER_AGENT_TYPE = 'cimosa:reviewer-tests';
 const STOP_FEEDBACK_PREFIX = 'Stop hook feedback:';
 const SUBAGENT_TOOL_NAMES = new Set(['Task', 'Agent']);
 const FILE_WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);

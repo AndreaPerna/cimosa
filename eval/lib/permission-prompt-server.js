@@ -10,7 +10,7 @@ const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const DEPENDENCY_MANIFEST_NAMES = new Set([
   'package.json', 'pyproject.toml', 'cargo.toml', 'go.mod', 'gemfile', 'composer.json', 'pipfile', 'pom.xml', 'build.gradle', 'build.gradle.kts',
 ]);
-const PLUGIN_CONFIG_PATH = '.string/config.json';
+const PLUGIN_CONFIG_PATH = '.cimosa/config.json';
 const CLAUDE_SETTINGS_FILE = /(^|\/)\.claude\/settings[^/]*\.json$/;
 const DENY_MESSAGE = 'Nobody can approve this request in an unattended run.';
 const TOOL_DEFINITION = {

@@ -11,7 +11,7 @@ const { resolveWorktree } = require('../lib/worktree');
 
 const repoRoot = path.join(__dirname, '..', '..');
 const task = loadTask(path.join(repoRoot, 'eval', 'tasks'), 't0-example');
-const makeWorkRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-ws-'));
+const makeWorkRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-ws-'));
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
 function build(config) {
@@ -33,8 +33,8 @@ test('workspace holds base and fixture only, with one eval commit', () => {
   assert.equal(git(workDirectory, 'status', '--porcelain'), '');
 });
 
-test('string config is absent for none and matches the level for lite and full', () => {
-  const configPath = (workspace) => path.join(workspace.workDirectory, '.string', 'config.json');
+test('cimosa config is absent for none and matches the level for lite and full', () => {
+  const configPath = (workspace) => path.join(workspace.workDirectory, '.cimosa', 'config.json');
   assert.ok(!fs.existsSync(configPath(build('none'))));
   assert.deepEqual(JSON.parse(fs.readFileSync(configPath(build('lite')), 'utf8')), { level: 'lite' });
   assert.deepEqual(JSON.parse(fs.readFileSync(configPath(build('full')), 'utf8')), {

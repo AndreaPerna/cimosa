@@ -17,7 +17,7 @@ These rules override the defaults below.
 - Windows: `~` means the user's home directory (`os.homedir()` in Node); use `node` for scripted helpers, not POSIX shell tools. The validators run on Windows with symlink rejection by `lstat`.
 - Analysis only: without an OS-enforced sandbox that provides every control in "Universal execution safety" (always the case on native Windows), never execute the target code; leads that need execution stay `needs_validation`.
 - Sensitive files (`.env*`, keys, credentials) and `.git/` are denied by the plugin: do not try to read them, and mark them "not covered" in the coverage ledger.
-- Never write inside the project repository: keep the default output directory outside it. Never start `string:*` reviewer agents.
+- Never write inside the project repository: keep the default output directory outside it. Never start `cimosa:*` reviewer agents.
 - Minimal-change guidance applies to code edits only; it does not shorten this analysis. Include this line in every subagent brief.
 
 ## Operating modes

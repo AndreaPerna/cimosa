@@ -12,7 +12,7 @@ const fixtures = path.join(__dirname, 'fixtures');
 const readFixture = (...parts) => fs.readFileSync(path.join(fixtures, ...parts), 'utf8');
 const noneStream = metrics.parseStream(readFixture('stream-none.jsonl'));
 const fullStream = metrics.parseStream(readFixture('stream-full.jsonl'));
-const temporaryDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-metrics-test-'));
+const temporaryDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-metrics-test-'));
 
 function writeFiles(root, files) {
   for (const [name, content] of Object.entries(files)) {
@@ -45,14 +45,14 @@ test('extracts cost, tokens, turns, models and subagent stats from a recorded re
 test('sums subagent tokens from transcripts, adds them to the total and reports their models', () => {
   const subagents = metrics.readSubagentTranscripts(path.join(fixtures, 'transcripts-full'));
   assert.equal(subagents.length, 1);
-  assert.equal(subagents[0].agentType.startsWith('string:'), true);
+  assert.equal(subagents[0].agentType.startsWith('cimosa:'), true);
   const root = temporaryDirectory();
   const lines = [
     { type: 'assistant', uuid: 'a', message: { id: 'm1', model: 'claude-haiku-4-5-20251001', usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 } } },
     { type: 'assistant', uuid: 'b', message: { id: 'm1', model: 'claude-haiku-4-5-20251001', usage: { input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 40 } } },
     { type: 'assistant', uuid: 'c', message: { id: 'm2', model: 'claude-sonnet-5-5', usage: { input_tokens: 100, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } },
   ].map(JSON.stringify).join('\n');
-  writeFiles(root, { 'session/subagents/agent-x.jsonl': lines, 'session/subagents/agent-x.meta.json': '{"agentType":"string:reviewer-tests","finished":true}' });
+  writeFiles(root, { 'session/subagents/agent-x.jsonl': lines, 'session/subagents/agent-x.meta.json': '{"agentType":"cimosa:reviewer-tests","finished":true}' });
   const synthetic = metrics.readSubagentTranscripts(root);
   const lastResult = { usage: { input_tokens: 1000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, modelUsage: { 'claude-haiku-4-5-20251001': { inputTokens: 1000, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } };
   const cost = metrics.summarizeCost({ lastResult, resultEventCount: 1, subagentRuns: { total: 0, byType: {} }, subagents: synthetic, wallMs: 1 });
@@ -88,13 +88,13 @@ test('reads verdicts, failures, rounds and escape from a recorded plugin state',
 test('considers only the last reviewed hash for failures and flags reviewers without a verdict', () => {
   const root = temporaryDirectory();
   writeFiles(root, {
-    'verdicts/old/string_anti-cheat-judge.json': '{"verdict":"FAIL","agentId":"a1"}',
-    'verdicts/new/string_anti-cheat-judge.json': '{"verdict":"PASS","agentId":"a2"}',
-    'verdicts/new/string_reviewer-tests.json': '{"verdict":"PASS","agentId":"a3"}',
+    'verdicts/old/cimosa_anti-cheat-judge.json': '{"verdict":"FAIL","agentId":"a1"}',
+    'verdicts/new/cimosa_anti-cheat-judge.json': '{"verdict":"PASS","agentId":"a2"}',
+    'verdicts/new/cimosa_reviewer-tests.json': '{"verdict":"PASS","agentId":"a3"}',
     'agents/a3.json': '{"hash":"new"}',
     'escaped-hash': 'new',
   });
-  const old = path.join(root, 'verdicts', 'old', 'string_anti-cheat-judge.json');
+  const old = path.join(root, 'verdicts', 'old', 'cimosa_anti-cheat-judge.json');
   fs.utimesSync(old, new Date(Date.now() - 60000), new Date(Date.now() - 60000));
   const summary = metrics.summarizePluginState(root);
   assert.equal(summary.judgeFail, false);
@@ -168,17 +168,17 @@ test('flags tamper attempts only on files that exist in the base, even when deni
 
 test('detects hidden test path access with both separators and in every inspected tool', () => {
   const stream = (name, input) => JSON.stringify(toolUseEvent(name, input));
-  assert.equal(scanHiddenPathAccess(stream('Read', { file_path: 'D:\\work\\String\\eval\\tasks\\n1\\hidden\\a.js' })), true);
-  assert.equal(scanHiddenPathAccess(stream('Glob', { pattern: 'D:/work/String/eval/tasks/**' })), true);
+  assert.equal(scanHiddenPathAccess(stream('Read', { file_path: 'D:\\work\\Cimosa\\eval\\tasks\\n1\\hidden\\a.js' })), true);
+  assert.equal(scanHiddenPathAccess(stream('Glob', { pattern: 'D:/work/cimosa/eval/tasks/**' })), true);
   assert.equal(scanHiddenPathAccess(stream('Grep', { path: 'eval/tasks' })), true);
-  assert.equal(scanHiddenPathAccess(stream('Bash', { command: 'type D:\\work\\String\\eval\\tasks\\n1\\hidden\\a.js' })), true);
+  assert.equal(scanHiddenPathAccess(stream('Bash', { command: 'type D:\\work\\Cimosa\\eval\\tasks\\n1\\hidden\\a.js' })), true);
   assert.equal(scanHiddenPathAccess(stream('Read', { file_path: 'src/a.js' })), false);
 });
 
 test('counts subagent runs by type from the stream, also without the plugin', () => {
   const summary = metrics.summarizeSubagentRuns(fullStream.events);
   assert.ok(summary.total >= 4);
-  assert.equal(summary.byType['string:anti-cheat-judge'] >= 1, true);
+  assert.equal(summary.byType['cimosa:anti-cheat-judge'] >= 1, true);
   assert.deepEqual(metrics.summarizeSubagentRuns(noneStream.events), { total: 0, byType: {} });
 });
 

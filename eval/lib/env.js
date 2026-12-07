@@ -52,7 +52,7 @@ function buildRunEnv({ runDirectory, claudeConfigDirectory, telemetryPath = null
     TMP: temporary,
     DISABLE_AUTOUPDATER: '1',
   });
-  if (telemetryPath) env.STRING_EVAL_TELEMETRY = telemetryPath;
+  if (telemetryPath) env.CIMOSA_EVAL_TELEMETRY = telemetryPath;
   return env;
 }
 

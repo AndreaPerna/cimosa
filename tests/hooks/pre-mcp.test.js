@@ -9,10 +9,10 @@ const { spawnSync } = require('node:child_process');
 const scriptPath = path.join(__dirname, '..', '..', 'hooks', 'scripts', 'pre-mcp.js');
 
 function makeProject(config) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'string-mcp-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-mcp-'));
   if (config !== undefined) {
-    fs.mkdirSync(path.join(root, '.string'));
-    fs.writeFileSync(path.join(root, '.string', 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
+    fs.mkdirSync(path.join(root, '.cimosa'));
+    fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
   }
   return root;
 }
@@ -31,7 +31,7 @@ const projects = {
   lite: makeProject({ level: 'lite' }),
   full: makeProject({ level: 'full' }),
 };
-const github = (name) => `mcp__plugin_string_github__${name}`;
+const github = (name) => `mcp__plugin_cimosa_github__${name}`;
 const attribution = 'fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>';
 
 const denied = [
@@ -52,8 +52,8 @@ const silent = [
   [github('merge_pull_request'), { pullNumber: 1 }],
   [github('push_files'), { message: 'fix parser', force: false }],
   [github('create_or_update_file'), { message: 'add file' }],
-  ['mcp__plugin_string_context7__resolve-library-id', {}],
-  ['mcp__plugin_string_playwright__browser_navigate', { url: 'http://localhost:3000' }],
+  ['mcp__plugin_cimosa_context7__resolve-library-id', {}],
+  ['mcp__plugin_cimosa_playwright__browser_navigate', { url: 'http://localhost:3000' }],
   ['mcp__ccd_turn__update_plan', {}],
   ['mcp__claude_ai_Gmail__send_message', {}],
   ['mcp__other__delete_thing', { force: true }],
@@ -76,7 +76,7 @@ test('the hook is registered only for the GitHub server of the plugin', () => {
   const { hooks } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'hooks', 'hooks.json'), 'utf8'));
   const { matcher } = hooks.PreToolUse.find((group) => group.hooks[0].args[0].endsWith('pre-mcp.js'));
   for (const [toolName] of denied) assert.match(toolName, new RegExp(matcher));
-  for (const toolName of ['mcp__ccd_turn__update_plan', 'mcp__github__delete_file', 'mcp__plugin_string_context7__query-docs', 'mcp__x__mcp__plugin_string_github__y']) {
+  for (const toolName of ['mcp__ccd_turn__update_plan', 'mcp__github__delete_file', 'mcp__plugin_cimosa_context7__query-docs', 'mcp__x__mcp__plugin_cimosa_github__y']) {
     assert.doesNotMatch(toolName, new RegExp(matcher));
   }
 });
@@ -86,7 +86,7 @@ test('pre-mcp blocks the call when its input cannot be read', () => {
     const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
     assert.equal(result.status, 2, input);
     assert.equal(result.stdout, '');
-    assert.match(result.stderr, /string security hook failed/);
+    assert.match(result.stderr, /cimosa security hook failed/);
   }
 });
 

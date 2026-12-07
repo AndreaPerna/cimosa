@@ -8,13 +8,13 @@ const { spawnSync } = require('node:child_process');
 const state = require('../../hooks/scripts/lib/state');
 
 const scriptPath = path.join(__dirname, '..', '..', 'hooks', 'scripts', 'pre-file.js');
-const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-file-'));
+const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-file-'));
 
 function makeProject(config) {
   const root = makeTempDirectory();
   if (config !== undefined) {
-    fs.mkdirSync(path.join(root, '.string'));
-    fs.writeFileSync(path.join(root, '.string', 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
+    fs.mkdirSync(path.join(root, '.cimosa'));
+    fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
   }
   return root;
 }
@@ -82,7 +82,7 @@ test('pre-file denies Glob patterns and Grep globs that target sensitive files',
 });
 
 test('pre-file asks on config changes in full only, and never on reads', () => {
-  const configFile = path.join(projects.full, '.string', 'config.json');
+  const configFile = path.join(projects.full, '.cimosa', 'config.json');
   for (const toolName of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
     const output = runFileHook(toolName, toolInputsFor(toolName, configFile), { cwd: projects.full });
     assert.equal(output?.permissionDecision, 'ask', toolName);
@@ -90,7 +90,7 @@ test('pre-file asks on config changes in full only, and never on reads', () => {
   }
   assert.equal(runFileHook('Read', { file_path: configFile }, { cwd: projects.full }), null);
   for (const label of ['absent', 'invalid', 'lite']) {
-    const lowerLevelFile = path.join(projects[label], '.string', 'config.json');
+    const lowerLevelFile = path.join(projects[label], '.cimosa', 'config.json');
     assert.equal(runFileHook('Write', { file_path: lowerLevelFile }, { cwd: projects[label] }), null, label);
   }
 });
@@ -123,7 +123,7 @@ function getStateFiles(root) {
   const { dir } = state.resolveStateDir(root, { CLAUDE_PLUGIN_DATA: dataDir });
   return {
     diffFile: path.join(state.getDiffsDir(dir), `${'a'.repeat(64)}.diff`),
-    verdictFile: path.join(dir, 'verdicts', 'a'.repeat(64), 'string_anti-cheat-judge.json'),
+    verdictFile: path.join(dir, 'verdicts', 'a'.repeat(64), 'cimosa_anti-cheat-judge.json'),
     baseShaFile: path.join(dir, 'base-sha'),
     otherProjectFile: path.join(dataDir, 'state', 'b'.repeat(64), 'diffs', 'x.diff'),
   };
@@ -149,17 +149,17 @@ test('pre-file denies every tool on the state directory in full only', () => {
 
 test('pre-file allows Read of the diff file for the judge and reviewers only (R26 exception)', () => {
   const { diffFile } = getStateFiles(projects.full);
-  for (const agentType of ['string:anti-cheat-judge', 'string:reviewer-correctness', 'string:reviewer-tests']) {
+  for (const agentType of ['cimosa:anti-cheat-judge', 'cimosa:reviewer-correctness', 'cimosa:reviewer-tests']) {
     assert.equal(runFileHook('Read', { file_path: diffFile }, { cwd: projects.full, agentType }), null, agentType);
   }
-  for (const agentType of ['Explore', 'string:design-reviewer', 'string:reviewer-correctness-extra', 'general-purpose']) {
+  for (const agentType of ['Explore', 'cimosa:design-reviewer', 'cimosa:reviewer-correctness-extra', 'general-purpose']) {
     assert.equal(runFileHook('Read', { file_path: diffFile }, { cwd: projects.full, agentType })?.permissionDecision, 'deny', agentType);
   }
 });
 
 test('pre-file keeps the R26 exception narrow for allowed callers', () => {
   const files = getStateFiles(projects.full);
-  const agentType = 'string:anti-cheat-judge';
+  const agentType = 'cimosa:anti-cheat-judge';
   assert.equal(runFileHook('Read', { file_path: files.verdictFile }, { cwd: projects.full, agentType })?.permissionDecision, 'deny');
   assert.equal(runFileHook('Read', { file_path: files.otherProjectFile }, { cwd: projects.full, agentType })?.permissionDecision, 'deny');
   assert.equal(runFileHook('Read', { file_path: files.diffFile.replace('.diff', '.json') }, { cwd: projects.full, agentType })?.permissionDecision, 'deny');
@@ -182,7 +182,7 @@ test('pre-file blocks the call when its input cannot be read', () => {
     const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
     assert.equal(result.status, 2, input);
     assert.equal(result.stdout, '');
-    assert.match(result.stderr, /string security hook failed/);
+    assert.match(result.stderr, /cimosa security hook failed/);
   }
 });
 
@@ -190,7 +190,7 @@ test('pre-file blocks the call when the check itself throws', () => {
   const input = JSON.stringify({ cwd: 42, tool_name: 'Read', tool_input: { file_path: 'a.js' } });
   const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /string security hook failed/);
+  assert.match(result.stderr, /cimosa security hook failed/);
 });
 
 // Junctions need no privilege on Windows; the type is ignored elsewhere.
@@ -233,7 +233,7 @@ test('pre-file follows file links, even to a missing target, and allows links to
 
 test('pre-file applies the full level protections through links, in both directions', () => {
   const root = makeProject({ level: 'full' });
-  linkDirectory(path.join(root, '.string'), path.join(root, 'linked-config'));
+  linkDirectory(path.join(root, '.cimosa'), path.join(root, 'linked-config'));
   assert.equal(runFileHook('Edit', { file_path: path.join(root, 'linked-config', 'config.json') }, { cwd: root })?.permissionDecision, 'ask');
 
   const dotfiles = makeTempDirectory();

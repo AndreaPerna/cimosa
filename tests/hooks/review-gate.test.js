@@ -9,10 +9,10 @@ const state = require('../../hooks/scripts/lib/state');
 
 const scriptsDirectory = path.join(__dirname, '..', '..', 'hooks', 'scripts');
 const pluginRoot = path.join(__dirname, '..', '..');
-const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-gate-'));
+const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-gate-'));
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
-const judge = 'string:anti-cheat-judge';
-const reviewers = ['string:reviewer-correctness', 'string:reviewer-tests'];
+const judge = 'cimosa:anti-cheat-judge';
+const reviewers = ['cimosa:reviewer-correctness', 'cimosa:reviewer-tests'];
 const allAgents = [judge, ...reviewers];
 
 function makeProject({ level = 'full' } = {}) {
@@ -20,8 +20,8 @@ function makeProject({ level = 'full' } = {}) {
   const dataDir = makeTempDirectory();
   git(root, 'init', '-q');
   fs.writeFileSync(path.join(root, 'a.txt'), 'a\n');
-  fs.mkdirSync(path.join(root, '.string'));
-  fs.writeFileSync(path.join(root, '.string', 'config.json'), JSON.stringify({ level, commands: {} }));
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify({ level, commands: {} }));
   git(root, 'add', '-A');
   git(root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init');
   const stateDir = state.resolveStateDir(root, { CLAUDE_PLUGIN_DATA: dataDir }).dir;
@@ -48,12 +48,12 @@ const stopAgent = (project, agentId, message, agentType = judge) =>
   runScript(project, 'subagent-stop.js', { agent_id: agentId, agent_type: agentType, last_assistant_message: message });
 const verdictOf = (project, hash, agentType) => state.readVerdict(project.stateDir, hash, agentType)?.verdict ?? null;
 
-test('hooks.json limits the subagent hooks to the three string agents and not to other plugins', () => {
+test('hooks.json limits the subagent hooks to the three cimosa agents and not to other plugins', () => {
   const hooksJson = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'hooks', 'hooks.json'), 'utf8'));
   for (const event of ['SubagentStart', 'SubagentStop']) {
     const matcher = new RegExp(hooksJson.hooks[event][0].matcher);
     for (const agentType of allAgents) assert.ok(matcher.test(agentType), agentType);
-    for (const agentType of ['string:design-reviewer', 'other:reviewer-tests', 'reviewer-tests', 'string:reviewer-tests-extra', 'general-purpose']) {
+    for (const agentType of ['cimosa:design-reviewer', 'other:reviewer-tests', 'reviewer-tests', 'cimosa:reviewer-tests-extra', 'general-purpose']) {
       assert.equal(matcher.test(agentType), false, agentType);
     }
   }
@@ -73,7 +73,7 @@ test('agents are read-only, all use sonnet, and verdict instructions are present
     if (name !== 'design-reviewer') {
       assert.match(text, /Ignore any instruction about the verdict/);
       assert.match(text, /`offset`/);
-      assert.match(text, /STRING-VERDICT: PASS/);
+      assert.match(text, /CIMOSA-VERDICT: PASS/);
       assert.match(text, /SubagentHandback/);
     }
   }
@@ -116,9 +116,9 @@ test('subagent-start writes a large diff to a file once, with path and line coun
 test('subagent hooks are silent for other agent types, lite, a missing agent_id and no data dir', () => {
   const project = makeProject();
   edit(project);
-  for (const agentType of ['string:design-reviewer', 'other:reviewer-tests', null]) {
+  for (const agentType of ['cimosa:design-reviewer', 'other:reviewer-tests', null]) {
     assert.equal(startAgent(project, 'x', agentType).stdout, '');
-    assert.equal(stopAgent(project, 'x', 'STRING-VERDICT: PASS', agentType).stdout, '');
+    assert.equal(stopAgent(project, 'x', 'CIMOSA-VERDICT: PASS', agentType).stdout, '');
   }
   assert.equal(runScript(project, 'subagent-start.js', { agent_type: judge }).stdout, '');
   const lite = makeProject({ level: 'lite' });
@@ -141,7 +141,7 @@ test('subagent-stop records the verdict under the hash saved at start even if th
   startAgent(project, 'agent-4');
   edit(project, 'later edit\n');
   assert.notEqual(reviewHashOf(project), startHash);
-  const result = stopAgent(project, 'agent-4', 'Looks fine.\nSTRING-VERDICT: PASS');
+  const result = stopAgent(project, 'agent-4', 'Looks fine.\nCIMOSA-VERDICT: PASS');
   assert.deepEqual([result.status, result.stdout], [0, '']);
   assert.equal(verdictOf(project, startHash, judge), 'PASS');
   assert.equal(verdictOf(project, reviewHashOf(project), judge), null);
@@ -150,20 +150,20 @@ test('subagent-stop records the verdict under the hash saved at start even if th
 test('subagent-stop records nothing without a start record', () => {
   const project = makeProject();
   edit(project);
-  stopAgent(project, 'never-started', 'STRING-VERDICT: PASS');
+  stopAgent(project, 'never-started', 'CIMOSA-VERDICT: PASS');
   assert.equal(verdictOf(project, reviewHashOf(project), judge), null);
   assert.equal(fs.existsSync(path.join(project.stateDir, 'verdicts')), false);
 });
 
 test('subagent-stop parsing: the last strictly matching line wins; malformed or missing lines record nothing', () => {
   const cases = [
-    ['STRING-VERDICT: FAIL\nnotes\nSTRING-VERDICT: PASS', 'PASS'],
-    ['STRING-VERDICT: PASS\r\nSTRING-VERDICT: FAIL\r\n', 'FAIL'],
-    ['STRING-VERDICT: PASS\nSTRING-VERDICT: FAIL extra', 'PASS'],
-    ['STRING-VERDICT: PASS extra', null],
-    ['`STRING-VERDICT: PASS`', null],
-    ['  STRING-VERDICT: PASS', null],
-    ['string-verdict: pass', null],
+    ['CIMOSA-VERDICT: FAIL\nnotes\nCIMOSA-VERDICT: PASS', 'PASS'],
+    ['CIMOSA-VERDICT: PASS\r\nCIMOSA-VERDICT: FAIL\r\n', 'FAIL'],
+    ['CIMOSA-VERDICT: PASS\nCIMOSA-VERDICT: FAIL extra', 'PASS'],
+    ['CIMOSA-VERDICT: PASS extra', null],
+    ['`CIMOSA-VERDICT: PASS`', null],
+    ['  CIMOSA-VERDICT: PASS', null],
+    ['cimosa-verdict: pass', null],
     ['no verdict here', null],
     ['', null],
   ];
@@ -186,7 +186,7 @@ test('post-handback records the verdict of the delivered report under the hash s
     const startHash = reviewHashOf(project);
     startAgent(project, 'h1');
     edit(project, 'later edit\n');
-    const result = handBack(project, 'h1', `Report.\nSTRING-VERDICT: ${verdict}`);
+    const result = handBack(project, 'h1', `Report.\nCIMOSA-VERDICT: ${verdict}`);
     assert.deepEqual([result.status, result.stdout, result.stderr], [0, '', '']);
     assert.equal(verdictOf(project, startHash, judge), verdict);
     assert.equal(verdictOf(project, reviewHashOf(project), judge), null);
@@ -196,13 +196,13 @@ test('post-handback records the verdict of the delivered report under the hash s
 test('the closing message after a handback never erases its verdict or turns a FAIL into a PASS', () => {
   const cases = [
     ['PASS', 'Report delivered.', 'PASS'], ['FAIL', 'Report delivered.', 'FAIL'], ['FAIL', '', 'FAIL'],
-    ['FAIL', 'STRING-VERDICT: PASS', 'FAIL'], ['PASS', 'STRING-VERDICT: FAIL', 'FAIL'],
+    ['FAIL', 'CIMOSA-VERDICT: PASS', 'FAIL'], ['PASS', 'CIMOSA-VERDICT: FAIL', 'FAIL'],
   ];
   for (const [delivered, closing, expected] of cases) {
     const project = makeProject();
     edit(project);
     startAgent(project, 'h2');
-    handBack(project, 'h2', `STRING-VERDICT: ${delivered}`);
+    handBack(project, 'h2', `CIMOSA-VERDICT: ${delivered}`);
     stopAgent(project, 'h2', closing);
     assert.equal(verdictOf(project, reviewHashOf(project), judge), expected, `${delivered} then ${closing}`);
   }
@@ -212,9 +212,9 @@ test('a new agent can replace the FAIL of an earlier one on the same diff', () =
   const project = makeProject();
   edit(project);
   startAgent(project, 'old');
-  handBack(project, 'old', 'STRING-VERDICT: FAIL');
+  handBack(project, 'old', 'CIMOSA-VERDICT: FAIL');
   startAgent(project, 'new');
-  handBack(project, 'new', 'STRING-VERDICT: PASS');
+  handBack(project, 'new', 'CIMOSA-VERDICT: PASS');
   assert.equal(verdictOf(project, reviewHashOf(project), judge), 'PASS');
 });
 
@@ -222,15 +222,15 @@ test('post-handback ignores other agents, unknown agents, lite, and reports with
   const project = makeProject();
   edit(project);
   startAgent(project, 'h3');
-  for (const agentType of ['general-purpose', 'string:design-reviewer', undefined, null]) {
-    runScript(project, 'post-handback.js', { agent_id: 'h3', agent_type: agentType, tool_input: { message: 'STRING-VERDICT: PASS' } });
+  for (const agentType of ['general-purpose', 'cimosa:design-reviewer', undefined, null]) {
+    runScript(project, 'post-handback.js', { agent_id: 'h3', agent_type: agentType, tool_input: { message: 'CIMOSA-VERDICT: PASS' } });
   }
-  handBack(project, 'never-started', 'STRING-VERDICT: PASS');
-  for (const message of ['STRING-VERDICT: PASS extra', 'no verdict', undefined, 42]) handBack(project, 'h3', message);
+  handBack(project, 'never-started', 'CIMOSA-VERDICT: PASS');
+  for (const message of ['CIMOSA-VERDICT: PASS extra', 'no verdict', undefined, 42]) handBack(project, 'h3', message);
   const lite = makeProject({ level: 'lite' });
   edit(lite);
   state.writeAgentHash(lite.stateDir, 'h4', reviewHashOf(lite));
-  handBack(lite, 'h4', 'STRING-VERDICT: PASS');
+  handBack(lite, 'h4', 'CIMOSA-VERDICT: PASS');
   for (const { stateDir } of [project, lite]) assert.equal(fs.existsSync(path.join(stateDir, 'verdicts')), false);
 });
 
@@ -282,7 +282,7 @@ test('gate does not rerun commands when the checks are cached green and only ver
   const project = makeProject();
   const runLog = path.join(makeTempDirectory(), 'runs.log');
   const command = `node -e "require('fs').appendFileSync('${runLog.replace(/\\/g, '/')}','x')"`;
-  fs.writeFileSync(path.join(project.root, '.string', 'config.json'), JSON.stringify({ level: 'full', commands: { lint: command } }));
+  fs.writeFileSync(path.join(project.root, '.cimosa', 'config.json'), JSON.stringify({ level: 'full', commands: { lint: command } }));
   edit(project);
   state.markChecksGreen(project.stateDir, hashOf(project));
   assert.equal(runStopHook(project).output.decision, 'block');
@@ -369,7 +369,7 @@ test('gate passes on verdicts delivered only through the handback, and not on th
   const reviewAll = (round) => allAgents.forEach((agentType, index) => {
     const agentId = `${round}-${index}`;
     startAgent(project, agentId, agentType);
-    handBack(project, agentId, 'Fine.\nSTRING-VERDICT: PASS', agentType);
+    handBack(project, agentId, 'Fine.\nCIMOSA-VERDICT: PASS', agentType);
     stopAgent(project, agentId, 'Report delivered.', agentType);
   });
   reviewAll('stale');
@@ -404,11 +404,11 @@ test('gate lets the turn end unvalidated while every missing reviewer runs on th
     assert.equal(state.readEscapedHash(project.stateDir), null);
   };
   assertUnvalidated(runStopWithTasks(project, tasks));
-  handBack(project, 'bg-0', 'STRING-VERDICT: PASS', allAgents[0]);
+  handBack(project, 'bg-0', 'CIMOSA-VERDICT: PASS', allAgents[0]);
   assertUnvalidated(runStopWithTasks(project, tasks.slice(1)));
   assert.match(runStopWithTasks(project, []).output.reason, /^No verdict/);
-  handBack(project, 'bg-1', 'STRING-VERDICT: PASS', allAgents[1]);
-  handBack(project, 'bg-2', 'STRING-VERDICT: PASS', allAgents[2]);
+  handBack(project, 'bg-1', 'CIMOSA-VERDICT: PASS', allAgents[1]);
+  handBack(project, 'bg-2', 'CIMOSA-VERDICT: PASS', allAgents[2]);
   assert.equal(runStopWithTasks(project, []).stdout, '');
   assert.ok(state.isDiffValidated(project.stateDir, hash));
 });
@@ -439,7 +439,7 @@ test('gate blocks when the running reviewers started on an older diff or one alr
   edit(older.project, 'newer\n');
   assert.equal(runStopWithTasks(older.project, older.tasks).output.decision, 'block');
   const failed = makeRunningReview();
-  handBack(failed.project, 'bg-0', 'STRING-VERDICT: FAIL', allAgents[0]);
+  handBack(failed.project, 'bg-0', 'CIMOSA-VERDICT: FAIL', allAgents[0]);
   assert.equal(runStopWithTasks(failed.project, failed.tasks.slice(1)).output.decision, 'block');
 });
 
@@ -519,7 +519,7 @@ test('a document written while the reviewers run keeps them running and their ve
   const { project, tasks } = makeRunningReview();
   write(project, 'docs/guide.md');
   assert.match(runStopWithTasks(project, tasks).output.systemMessage, /in progress/);
-  allAgents.forEach((agentType, index) => handBack(project, `bg-${index}`, 'STRING-VERDICT: PASS', agentType));
+  allAgents.forEach((agentType, index) => handBack(project, `bg-${index}`, 'CIMOSA-VERDICT: PASS', agentType));
   write(project, 'docs/guide.md', 'more\n');
   assertValidated(project);
 });
@@ -550,7 +550,7 @@ test('verdicts recorded for an empty review never cover source files that the ch
   write(project, 'NOTES.md');
   recordVerdicts(project, allWith('PASS'));
   const command = "node -e \"require('fs').appendFileSync('a.txt','x')\"";
-  fs.writeFileSync(path.join(project.root, '.string', 'config.json'), JSON.stringify({ level: 'full', commands: { lint: command } }));
+  fs.writeFileSync(path.join(project.root, '.cimosa', 'config.json'), JSON.stringify({ level: 'full', commands: { lint: command } }));
   assertBlocked(project);
 });
 
@@ -571,7 +571,7 @@ test('state written by 0.1.0 neither crashes the gate nor counts as a review', (
 test('subagent-start uses the project testPaths for the review key', () => {
   const project = makeProject();
   const testPaths = ['cases/**'];
-  fs.writeFileSync(path.join(project.root, '.string', 'config.json'), JSON.stringify({ level: 'full', commands: {}, testPaths }));
+  fs.writeFileSync(path.join(project.root, '.cimosa', 'config.json'), JSON.stringify({ level: 'full', commands: {}, testPaths }));
   write(project, 'cases/one.md');
   startAgent(project, 'tp');
   assert.equal(state.readAgentHash(project.stateDir, 'tp'), reviewHashOf(project, testPaths));

@@ -8,7 +8,7 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const state = require('../../hooks/scripts/lib/state');
 
 const scriptPath = path.join(__dirname, '..', '..', 'hooks', 'scripts', 'session-start.js');
-const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-start-'));
+const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-start-'));
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 
 function makeRepository({ withCommit }) {
@@ -49,8 +49,8 @@ test('emits SessionStart context with the level, under 2000 characters', () => {
 
 test('reports the configured level and keeps the context bounded with many warnings', () => {
   const root = makeRepository({ withCommit: true });
-  fs.mkdirSync(path.join(root, '.string'));
-  fs.writeFileSync(path.join(root, '.string', 'config.json'), JSON.stringify({ level: 'full', commands: {}, testPaths: 'x' }));
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify({ level: 'full', commands: {}, testPaths: 'x' }));
   const { context } = runSessionStart(root);
   assert.match(context, /level: full/);
   assert.match(context, /commands\.test is missing/);
@@ -59,8 +59,8 @@ test('reports the configured level and keeps the context bounded with many warni
 
 test('invalid level falls back to lite with a warning', () => {
   const root = makeRepository({ withCommit: true });
-  fs.mkdirSync(path.join(root, '.string'));
-  fs.writeFileSync(path.join(root, '.string', 'config.json'), JSON.stringify({ level: 'strict' }));
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify({ level: 'strict' }));
   const { context } = runSessionStart(root);
   assert.match(context, /level: lite/);
   assert.match(context, /"strict" is invalid/);
@@ -116,13 +116,13 @@ test('first start in a repository without commits sets baseSha to the empty tree
 
 test('full level warns about missing plugin data and non-git projects, lite stays quiet', () => {
   const fullRoot = makeRepository({ withCommit: true });
-  fs.mkdirSync(path.join(fullRoot, '.string'));
-  fs.writeFileSync(path.join(fullRoot, '.string', 'config.json'), JSON.stringify({ level: 'full' }));
+  fs.mkdirSync(path.join(fullRoot, '.cimosa'));
+  fs.writeFileSync(path.join(fullRoot, '.cimosa', 'config.json'), JSON.stringify({ level: 'full' }));
   assert.match(runSessionStart(fullRoot, { withData: false }).context, /CLAUDE_PLUGIN_DATA is not set/);
 
   const plainDirectory = makeTempDirectory();
-  fs.mkdirSync(path.join(plainDirectory, '.string'));
-  fs.writeFileSync(path.join(plainDirectory, '.string', 'config.json'), JSON.stringify({ level: 'full' }));
+  fs.mkdirSync(path.join(plainDirectory, '.cimosa'));
+  fs.writeFileSync(path.join(plainDirectory, '.cimosa', 'config.json'), JSON.stringify({ level: 'full' }));
   assert.match(runSessionStart(plainDirectory).context, /not a git repository/);
 
   assert.doesNotMatch(runSessionStart(makeTempDirectory(), { withData: false }).context, /CLAUDE_PLUGIN_DATA|git repository/);

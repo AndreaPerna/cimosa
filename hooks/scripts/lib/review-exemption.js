@@ -2,7 +2,7 @@
 const { matchesAnyGlob } = require('./match');
 
 // Only files that cannot load code into a tool or hide changes from the diff, plus the plugin's own config.
-const EXEMPT_CONFIG_PATHS = ['.string/config.json', '.vscode/extensions.json', '**/.editorconfig', '**/.prettierignore'];
+const EXEMPT_CONFIG_PATHS = ['.cimosa/config.json', '.vscode/extensions.json', '**/.editorconfig', '**/.prettierignore'];
 const DOCUMENT_NAME = /\.(md|markdown|rst|adoc|pdf|docx?|odt|pptx|xlsx)$|^(license|notice|changelog|readme)(\.txt)?$/;
 const DOCS_DIRECTORY_FILE = /(^|\/)docs?\/(.*\/)?[^/]+\.(txt|png|jpe?g|gif|webp)$/;
 // Documents that steer agents or reviewers, or feed a build, are reviewed like code. Dot directories hold tool and agent settings.

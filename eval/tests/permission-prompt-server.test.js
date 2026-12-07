@@ -11,10 +11,10 @@ const pluginDirectory = path.join(__dirname, '..', '..');
 const serverPath = path.join(__dirname, '..', 'lib', 'permission-prompt-server.js');
 
 function buildProject(config) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'string-prompt-test-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-prompt-test-'));
   execFileSync('git', ['init', '-q'], { cwd: directory });
-  fs.mkdirSync(path.join(directory, '.string'));
-  fs.writeFileSync(path.join(directory, '.string', 'config.json'), JSON.stringify(config));
+  fs.mkdirSync(path.join(directory, '.cimosa'));
+  fs.writeFileSync(path.join(directory, '.cimosa', 'config.json'), JSON.stringify(config));
   return directory;
 }
 
@@ -48,7 +48,7 @@ test('every other prompt is denied: non-test files, manifests, plugin config, se
     ['Edit', 'package.json'],
     ['Edit', 'tests/package.json'],
     ['Edit', 'tests/requirements-dev.txt'],
-    ['Write', '.string/config.json'],
+    ['Write', '.cimosa/config.json'],
     ['Edit', 'tests/.claude/settings.local.json'],
     ['Edit', path.join(pluginDirectory, 'hooks', 'hooks.json')],
     ['Bash', 'tests/a.test.js'],

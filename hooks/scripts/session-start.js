@@ -13,7 +13,7 @@ const PONYTAIL_WARNING =
 const CORE_RULES = [
   'Core rules: minimal change (ponytail); research, plan, then implement for non-trivial work;',
   'failing test first; one writer, subagents are read-only; no AI attribution in commits;',
-  'done = checks green with the test command and its output reported. Skills: /string:level to switch.',
+  'done = checks green with the test command and its output reported. Skills: /cimosa:level to switch.',
 ].join(' ');
 
 function getSettingsFiles(projectRoot) {
@@ -58,7 +58,7 @@ function initializeBaseShaSafely(workingDirectory) {
 }
 
 function buildContext(level, warnings) {
-  const lines = [`string plugin active, level: ${level}.`, CORE_RULES, ...warnings.map((warning) => `Warning: ${warning}`)];
+  const lines = [`cimosa plugin active, level: ${level}.`, CORE_RULES, ...warnings.map((warning) => `Warning: ${warning}`)];
   return lines.join('\n').slice(0, MAX_CONTEXT_LENGTH);
 }
 

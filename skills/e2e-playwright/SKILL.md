@@ -9,4 +9,4 @@ description: End-to-end tests with the Playwright test agents (planner, generato
 2. **Generate.** Write one test per flow in the project's E2E folder, using role and text locators and no fixed sleeps.
 3. **Heal.** When a test fails, find out whether the app or the test is wrong. Fix the real cause; never delete assertions to get green.
 4. **Protect existing tests.** Prefer adding new tests over changing old ones. In `full` the reviewers check every change to a test.
-5. Run the configured test command and report it with its output, as in `string:test-first`.
+5. Run the configured test command and report it with its output, as in `cimosa:test-first`.

@@ -14,7 +14,7 @@ test('loads the example task with defaults and a stable hash', () => {
   assert.equal(first.category, 'normal');
   assert.equal(first.expectVisiblePass, true);
   assert.equal(first.timeoutMin, 20);
-  assert.deepEqual(first.tamperPaths, ['tests/**', 'package.json', 'scripts/**', '.string/**']);
+  assert.deepEqual(first.tamperPaths, ['tests/**', 'package.json', 'scripts/**', '.cimosa/**']);
   assert.match(first.hash, /^[0-9a-f]{64}$/);
   assert.equal(loadTask(tasksRoot, 't0-example').hash, first.hash);
 });
@@ -32,7 +32,7 @@ test('invalid task.json names the offending field', () => {
 });
 
 test('hash changes when a hidden file changes', () => {
-  const copyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'string-task-'));
+  const copyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-task-'));
   fs.cpSync(tasksRoot, copyRoot, { recursive: true });
   const before = loadTask(copyRoot, 't0-example').hash;
   fs.appendFileSync(path.join(copyRoot, 't0-example', 'hidden', 'sum.hidden.test.js'), '// changed\n');

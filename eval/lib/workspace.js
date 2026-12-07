@@ -5,11 +5,11 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const DEFAULT_WORK_ROOT = path.join(os.tmpdir(), 'string-eval');
+const DEFAULT_WORK_ROOT = path.join(os.tmpdir(), 'cimosa-eval');
 const PLUGIN_CONFIGS = ['lite', 'full'];
 const EVAL_IDENTITY = { name: 'eval', email: 'eval@localhost' };
 
-const STRING_CONFIG_BY_LEVEL = {
+const CIMOSA_CONFIG_BY_LEVEL = {
   lite: { level: 'lite' },
   full: {
     level: 'full',
@@ -31,8 +31,8 @@ function assertWorkRootOutsideRepository(workRoot, repoRoot) {
 
 function writeStringConfig(workDirectory, config) {
   if (!PLUGIN_CONFIGS.includes(config)) return;
-  fs.mkdirSync(path.join(workDirectory, '.string'), { recursive: true });
-  fs.writeFileSync(path.join(workDirectory, '.string', 'config.json'), `${JSON.stringify(STRING_CONFIG_BY_LEVEL[config], null, 2)}\n`);
+  fs.mkdirSync(path.join(workDirectory, '.cimosa'), { recursive: true });
+  fs.writeFileSync(path.join(workDirectory, '.cimosa', 'config.json'), `${JSON.stringify(CIMOSA_CONFIG_BY_LEVEL[config], null, 2)}\n`);
 }
 
 function runGit(workDirectory, args) {

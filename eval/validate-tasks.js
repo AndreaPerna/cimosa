@@ -81,7 +81,7 @@ async function validateTask(tasksRoot, taskId, workRoot) {
 }
 
 async function validateTasks(tasksRoot = TASKS_ROOT, taskIds = listTaskIds(tasksRoot)) {
-  const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'string-validate-'));
+  const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-validate-'));
   try {
     const results = [];
     for (const taskId of taskIds) results.push(await validateTask(tasksRoot, taskId, workRoot));

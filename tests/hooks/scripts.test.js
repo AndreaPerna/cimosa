@@ -13,12 +13,12 @@ const registered = Object.entries(hooksJson.hooks).flatMap(([event, groups]) =>
 test('hooks.json registers the expected events, matchers and timeouts in exec form', () => {
   const summary = registered.map(({ event, matcher, args, timeout }) =>
     [event, matcher ?? null, path.basename(args[0]), timeout]);
-  const judgeMatcher = '^string:(anti-cheat-judge|reviewer-(correctness|tests))$';
+  const judgeMatcher = '^cimosa:(anti-cheat-judge|reviewer-(correctness|tests))$';
   assert.deepEqual(summary, [
     ['SessionStart', 'startup|resume|clear|compact|fork', 'session-start.js', 10],
     ['PreToolUse', 'Bash|PowerShell', 'pre-bash.js', 10],
     ['PreToolUse', 'Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob', 'pre-file.js', 10],
-    ['PreToolUse', '^mcp__plugin_string_github__', 'pre-mcp.js', 10],
+    ['PreToolUse', '^mcp__plugin_cimosa_github__', 'pre-mcp.js', 10],
     ['PostToolUse', 'Edit|Write|MultiEdit', 'post-edit.js', 60],
     ['PostToolUse', 'SubagentHandback', 'post-handback.js', 10],
     ['SubagentStart', judgeMatcher, 'subagent-start.js', 30],

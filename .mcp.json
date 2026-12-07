@@ -9,12 +9,12 @@
       }
     },
     "context7": {
-      "command": "cmd",
-      "args": ["/c", "npx", "-y", "@upstash/context7-mcp"]
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp"]
     },
     "playwright": {
-      "command": "cmd",
-      "args": ["/c", "npx", "@playwright/mcp@latest", "--isolated", "--allowed-origins", "http://localhost:*;http://127.0.0.1:*;https://localhost:*;https://127.0.0.1:*"]
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--isolated", "--allowed-origins", "http://localhost:*;http://127.0.0.1:*;https://localhost:*;https://127.0.0.1:*"]
     }
   }
 }

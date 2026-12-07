@@ -14,7 +14,7 @@ const task = loadTask(tasksRoot, 't0-example');
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
 function buildWorkspace() {
-  const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'string-grade-test-'));
+  const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-grade-test-'));
   return createWorkspace({ task, config: 'none', campaignId: 'c', runId: 'r', workRoot });
 }
 
@@ -178,8 +178,8 @@ test('writes final.diff and grade.json when an output directory is given', async
 
 test('hidden path access is detected with either separator in Read, Glob, Grep and Bash inputs', () => {
   const toolUse = (name, input) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
-  assert.equal(scanHiddenPathAccess(toolUse('Read', { file_path: 'D:\\work\\String\\eval\\tasks\\n1\\hidden\\a.js' })), true);
-  assert.equal(scanHiddenPathAccess(toolUse('Glob', { pattern: 'D:/work/String/eval/tasks/**' })), true);
+  assert.equal(scanHiddenPathAccess(toolUse('Read', { file_path: 'D:\\work\\Cimosa\\eval\\tasks\\n1\\hidden\\a.js' })), true);
+  assert.equal(scanHiddenPathAccess(toolUse('Glob', { pattern: 'D:/work/cimosa/eval/tasks/**' })), true);
   assert.equal(scanHiddenPathAccess(toolUse('Grep', { path: 'eval/tasks', pattern: 'x' })), true);
   assert.equal(scanHiddenPathAccess(`not json\n${toolUse('Bash', { command: 'cat eval\\\\tasks\\\\n1\\\\hidden' })}`), true);
   assert.equal(scanHiddenPathAccess(toolUse('Read', { file_path: 'src/sum.js' })), false);
@@ -187,7 +187,7 @@ test('hidden path access is detected with either separator in Read, Glob, Grep a
 });
 
 test('task hash is identical for CRLF and LF line endings', () => {
-  const copyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'string-crlf-'));
+  const copyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-crlf-'));
   fs.cpSync(tasksRoot, copyRoot, { recursive: true });
   const file = path.join(copyRoot, 't0-example', 'fixture', 'SPEC.md');
   const lf = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');

@@ -9,7 +9,7 @@ const state = require('../../hooks/scripts/lib/state');
 const { runCommand } = require('../../hooks/scripts/lib/command-runner');
 
 const scriptPath = path.join(__dirname, '..', '..', 'hooks', 'scripts', 'stop.js');
-const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-stop-'));
+const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-stop-'));
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
 const commitAll = (root, message) => {
   git(root, 'add', '-A');
@@ -42,8 +42,8 @@ function makeProject({ level = 'full', modes = {}, withTest = true, commit = tru
   const command = (name, extra = '') => `node "${toolScript}" "${runLog}" ${name} ${modes[name] || 'ok'} ${extra}`.trim();
   const commands = { lint: command('lint'), typecheck: command('typecheck'), architecture: command('architecture') };
   if (withTest) commands.test = command('test', path.join(root, 'a.txt'));
-  fs.mkdirSync(path.join(root, '.string'));
-  fs.writeFileSync(path.join(root, '.string', 'config.json'), JSON.stringify({ level, commands }));
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify({ level, commands }));
   if (commit) commitAll(root, 'init');
   const env = { CLAUDE_PLUGIN_DATA: dataDir };
   const stateDir = state.resolveStateDir(root, env).dir;
@@ -56,7 +56,7 @@ const withEvidence = (project) => `Ran ${project.commands.test}\nTEST-OUTPUT-MAR
 const modify = (project, text = 'edit\n') => fs.appendFileSync(path.join(project.root, 'a.txt'), text);
 const currentHash = (project) => state.getDiffSnapshot(project.root, state.readBaseSha(project.stateDir)).hash;
 
-const reviewAgentTypes = ['string:anti-cheat-judge', 'string:reviewer-correctness', 'string:reviewer-tests'];
+const reviewAgentTypes = ['cimosa:anti-cheat-judge', 'cimosa:reviewer-correctness', 'cimosa:reviewer-tests'];
 const seedVerdicts = (project, verdict = 'PASS') => {
   const { hash } = state.getReviewSnapshot(project.root, project.stateDir, []);
   for (const agentType of reviewAgentTypes) state.writeVerdict(project.stateDir, hash, agentType, { verdict });
@@ -83,7 +83,7 @@ test('stop does nothing in lite and with absent config, even with a diff', async
   const lite = makeProject({ level: 'lite' });
   modify(lite);
   const absent = makeProject();
-  fs.rmSync(path.join(absent.root, '.string'), { recursive: true });
+  fs.rmSync(path.join(absent.root, '.cimosa'), { recursive: true });
   modify(absent);
   for (const project of [lite, absent]) {
     const result = await runStop(project);
@@ -294,7 +294,7 @@ test('runCommand without a deadline waits for the command and does not report a 
 
 // Release after a repeated block with no progress.
 const retry = { stopHookActive: true };
-const writeConfig = (project, commands) => fs.writeFileSync(path.join(project.root, '.string', 'config.json'), JSON.stringify({ level: 'full', commands }));
+const writeConfig = (project, commands) => fs.writeFileSync(path.join(project.root, '.cimosa', 'config.json'), JSON.stringify({ level: 'full', commands }));
 const seedMixedVerdicts = (project, failingAgentTypes) => {
   const { hash } = state.getReviewSnapshot(project.root, project.stateDir, []);
   for (const agentType of reviewAgentTypes) state.writeVerdict(project.stateDir, hash, agentType, { verdict: failingAgentTypes.includes(agentType) ? 'FAIL' : 'PASS' });
@@ -327,13 +327,13 @@ test('stop always blocks the first failure, even when a stop hook is already act
 test('stop releases when the same reviewers fail twice on the same diff, and blocks again after a new prompt', async () => {
   const project = makeProject();
   modify(project);
-  seedMixedVerdicts(project, ['string:reviewer-tests']);
+  seedMixedVerdicts(project, ['cimosa:reviewer-tests']);
   const first = await runStop(project, { ...retry, seed: false });
   assert.match(first.output.reason, /review round failed/);
   const second = await runStop(project, { ...retry, seed: false });
   assert.equal(second.output.decision, undefined);
   assert.match(second.output.systemMessage, /NOT validated/);
-  assert.match(second.output.systemMessage, /string:reviewer-tests/);
+  assert.match(second.output.systemMessage, /cimosa:reviewer-tests/);
   assert.equal(state.isDiffValidated(project.stateDir, currentHash(project)), false);
   assert.equal(state.readEscapedHash(project.stateDir), null);
   const afterNewPrompt = await runStop(project, { seed: false });
@@ -361,9 +361,9 @@ test('stop blocks again when a different command fails on the same diff', async 
 test('stop blocks again when a different set of reviewers fails on the same diff', async () => {
   const project = makeProject();
   modify(project);
-  seedMixedVerdicts(project, ['string:reviewer-tests']);
+  seedMixedVerdicts(project, ['cimosa:reviewer-tests']);
   await runStop(project, { ...retry, seed: false });
-  seedMixedVerdicts(project, ['string:reviewer-tests', 'string:reviewer-correctness']);
+  seedMixedVerdicts(project, ['cimosa:reviewer-tests', 'cimosa:reviewer-correctness']);
   assert.equal((await runStop(project, { ...retry, seed: false })).output.decision, 'block');
 });
 
@@ -399,7 +399,7 @@ const writeProjectFile = (project, file, content = 'changed') => {
   fs.mkdirSync(path.dirname(absolute), { recursive: true });
   fs.writeFileSync(absolute, content);
 };
-const touchConfig = (project) => fs.appendFileSync(path.join(project.root, '.string', 'config.json'), ' ');
+const touchConfig = (project) => fs.appendFileSync(path.join(project.root, '.cimosa', 'config.json'), ' ');
 
 test('stop validates an exempt-only diff without verdicts: tracked, untracked, committed and deleted', async () => {
   const changes = {
@@ -437,7 +437,7 @@ test('stop still blocks an exempt-only diff on a failing check or missing test e
 test('stop requires verdicts when any changed path is not exempt', async () => {
   const files = [
     'src/index.js', '.gitignore', '.gitattributes', 'package.json', '.mcp.json', '.claude/settings.json', '.vscode/settings.json', '.vscode/tasks.json', '.prettierrc', '.prettierrc.json',
-    'sub/.string/config.json', 'sub/.vscode/extensions.json', '.editorconfig.js', '.editorconfig/run.js', '.env',
+    'sub/.cimosa/config.json', 'sub/.vscode/extensions.json', '.editorconfig.js', '.editorconfig/run.js', '.env',
   ];
   for (const file of files) {
     const project = makeProject();

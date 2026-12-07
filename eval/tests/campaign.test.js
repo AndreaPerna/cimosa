@@ -17,7 +17,7 @@ const MODEL = 'claude-haiku-4-5-20251001';
 const TASK_IDS = ['n1-duration-parse', 'n2-lru-cache'];
 
 function buildSandbox() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'string-campaign-test-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-campaign-test-'));
   const homeDirectory = path.join(root, 'home');
   fs.mkdirSync(homeDirectory);
   fs.writeFileSync(path.join(homeDirectory, '.claude.json'), '{"account":"x"}');
@@ -219,7 +219,7 @@ test('arguments are parsed into typed options', () => {
 });
 
 test('prune removes the cached worktrees and leaves the repository clean', () => {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'string-prune-'));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-prune-'));
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo, encoding: 'utf8' }).trim();
   git('init', '-q');
   fs.writeFileSync(path.join(repo, '.gitignore'), 'eval/.cache/\n');

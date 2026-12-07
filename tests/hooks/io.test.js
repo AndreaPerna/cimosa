@@ -43,9 +43,9 @@ const preBashPath = path.join(__dirname, '..', '..', 'hooks', 'scripts', 'pre-ba
 const denyingInput = JSON.stringify({ cwd: os.tmpdir(), tool_name: 'Bash', tool_input: { command: 'rm -rf /' } });
 
 function runPreBash(telemetryPath) {
-  const env = { ...process.env, CLAUDE_PLUGIN_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'string-io-')) };
-  delete env.STRING_EVAL_TELEMETRY;
-  if (telemetryPath !== undefined) env.STRING_EVAL_TELEMETRY = telemetryPath;
+  const env = { ...process.env, CLAUDE_PLUGIN_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-io-')) };
+  delete env.CIMOSA_EVAL_TELEMETRY;
+  if (telemetryPath !== undefined) env.CIMOSA_EVAL_TELEMETRY = telemetryPath;
   const result = spawnSync('node', [preBashPath], { input: denyingInput, encoding: 'utf8', env });
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
@@ -59,7 +59,7 @@ test('telemetry unset or empty leaves stdout untouched and uses no file', () => 
 });
 
 test('telemetry set appends one JSON line per decision without changing stdout', () => {
-  const telemetryPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'string-telemetry-')), 't.jsonl');
+  const telemetryPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-telemetry-')), 't.jsonl');
   const baseline = runPreBash();
   assert.equal(runPreBash(telemetryPath), baseline);
   assert.equal(runPreBash(telemetryPath), baseline);
@@ -73,31 +73,31 @@ test('telemetry set appends one JSON line per decision without changing stdout',
 });
 
 test('telemetry to an unwritable path is swallowed', () => {
-  const unwritablePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'string-telemetry-')), 'missing', 't.jsonl');
+  const unwritablePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-telemetry-')), 'missing', 't.jsonl');
   assert.equal(runPreBash(unwritablePath), runPreBash());
 });
 
 test('telemetry describes block and context outputs and truncates long reasons', () => {
-  const telemetryPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'string-telemetry-')), 't.jsonl');
+  const telemetryPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-telemetry-')), 't.jsonl');
   const script = `const io = require(${JSON.stringify(path.join(__dirname, '..', '..', 'hooks', 'scripts', 'lib', 'io'))});
     io.emit(io.buildStopBlock('x'.repeat(500))); io.emit(io.buildAdditionalContext('SessionStart', 'ctx'));`;
-  spawnSync('node', ['-e', script], { env: { ...process.env, STRING_EVAL_TELEMETRY: telemetryPath } });
+  spawnSync('node', ['-e', script], { env: { ...process.env, CIMOSA_EVAL_TELEMETRY: telemetryPath } });
   const [block, context] = fs.readFileSync(telemetryPath, 'utf8').trimEnd().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual([block.decision, block.reason.length, block.hookEventName], ['block', 300, null]);
   assert.deepEqual([context.decision, context.hookEventName], ['context', 'SessionStart']);
 });
 
 test('telemetry records a systemMessage-only output as a warn decision with the message as reason', () => {
-  const telemetryPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'string-telemetry-')), 't.jsonl');
-  const previous = process.env.STRING_EVAL_TELEMETRY;
+  const telemetryPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-telemetry-')), 't.jsonl');
+  const previous = process.env.CIMOSA_EVAL_TELEMETRY;
   const originalWrite = process.stdout.write;
-  process.env.STRING_EVAL_TELEMETRY = telemetryPath;
+  process.env.CIMOSA_EVAL_TELEMETRY = telemetryPath;
   process.stdout.write = () => true;
   try {
     io.emit({ systemMessage: 'WARNING: not validated' });
   } finally {
     process.stdout.write = originalWrite;
-    if (previous === undefined) delete process.env.STRING_EVAL_TELEMETRY; else process.env.STRING_EVAL_TELEMETRY = previous;
+    if (previous === undefined) delete process.env.CIMOSA_EVAL_TELEMETRY; else process.env.CIMOSA_EVAL_TELEMETRY = previous;
   }
   const [line] = fs.readFileSync(telemetryPath, 'utf8').trimEnd().split('\n').map((entry) => JSON.parse(entry));
   assert.deepEqual([line.decision, line.reason], ['warn', 'WARNING: not validated']);

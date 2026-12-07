@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "string plugin project config",
+  "title": "cimosa plugin project config",
   "type": "object",
   "properties": {
     "level": { "enum": ["lite", "full"] },

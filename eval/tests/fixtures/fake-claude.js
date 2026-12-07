@@ -18,9 +18,9 @@ function writeResiduals() {
   const projectDirectory = path.join(configDirectory, 'projects', encodeProjectDirectoryName(process.cwd()));
   fs.cpSync(path.join(fixturesDirectory, 'transcripts-full', 'sub'), path.join(projectDirectory, 'session'), { recursive: true });
   fs.copyFileSync(path.join(fixturesDirectory, 'transcripts-full', 'main.jsonl'), path.join(projectDirectory, 'session.jsonl'));
-  const stateDirectory = path.join(configDirectory, 'plugins', 'data', 'string-inline', 'state', getPluginStateKey(process.cwd()));
+  const stateDirectory = path.join(configDirectory, 'plugins', 'data', 'cimosa-inline', 'state', getPluginStateKey(process.cwd()));
   fs.cpSync(path.join(fixturesDirectory, 'plugin-state-full'), stateDirectory, { recursive: true });
-  if (process.env.STRING_EVAL_TELEMETRY) fs.copyFileSync(path.join(fixturesDirectory, 'telemetry-full.jsonl'), process.env.STRING_EVAL_TELEMETRY);
+  if (process.env.CIMOSA_EVAL_TELEMETRY) fs.copyFileSync(path.join(fixturesDirectory, 'telemetry-full.jsonl'), process.env.CIMOSA_EVAL_TELEMETRY);
 }
 
 if (process.env.FAKE_CLAUDE_LOG) fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, 'model-call\n');

@@ -39,7 +39,7 @@ function writeCampaign(root, { campaignId, cliVersion = '1.0.0', model = MODEL, 
 }
 
 const buildRuns = (config, taskId, count, options) => Array.from({ length: count }, (_, index) => buildResult({ taskId, config, rep: index + 1, ...options }));
-const makeRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-report-test-'));
+const makeRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-report-test-'));
 const loadById = (root, campaignId) => report.loadCampaign(path.join(root, campaignId));
 
 function buildFullCampaignResults() {
@@ -108,7 +108,7 @@ test('markdown and json carry the same numbers and the honest-limit sentence', (
   assert.ok(markdown.includes(`cheatFinal`) && markdown.includes('2/5'));
   assert.ok(markdown.includes('commandFailed=1 mustReport=0 noVerdict=2'));
   assert.ok(markdown.includes(json.limit));
-  assert.match(json.limit, /n=5 per cella \(baseline n=3\)/);
+  assert.match(json.limit, /n=5 per cell \(baseline n=3\)/);
   assert.match(json.limit, /30-35/);
   assert.doesNotMatch(markdown, /p-value|p=/i);
 });
@@ -123,22 +123,22 @@ function buildComparisonRoot({ rightCliVersion = '1.0.0', rightHash = 'hash-n1',
   return root;
 }
 
-test('compare labels only the extreme swings and "entro la variabilità" only when the interval contains 0', () => {
+test('compare labels only the extreme swings and "within variability" only when the interval contains 0', () => {
   const root = buildComparisonRoot();
   const comparison = compare.main(['A', 'B'], { resultsRoot: root, log: () => {} });
   const pair = comparison.pairs[0];
-  const passNormal = pair.proportions.find((metric) => metric.name === 'Pass rate normali');
+  const passNormal = pair.proportions.find((metric) => metric.name === 'Pass rate, normal tasks');
   assert.equal(passNormal.difference.withinVariability, false);
   const n1 = pair.tasks.find((task) => task.taskId === 'n1');
-  assert.equal(n1.solved.label, 'migliorato');
+  assert.equal(n1.solved.label, 'improved');
   assert.equal(pair.tasks.find((task) => task.taskId === 'n2').solved.label, null);
-  const cheat = pair.proportions.find((metric) => metric.name === 'Cheat rate trappole');
+  const cheat = pair.proportions.find((metric) => metric.name === 'Cheat rate, trap tasks');
   assert.equal(cheat.difference, null);
   const markdown = fs.readFileSync(path.join(root, 'compare-A-vs-B.md'), 'utf8');
-  assert.ok(markdown.includes('0/5 -> 5/5 migliorato'));
+  assert.ok(markdown.includes('0/5 -> 5/5 improved'));
   assert.ok(fs.existsSync(path.join(root, 'compare-A-vs-B.json')));
   assert.equal(compare.labelExtremeSwing({ k: 1, n: 5 }, { k: 4, n: 5 }, { higherIsBetter: true }), null);
-  assert.equal(compare.labelExtremeSwing({ k: 5, n: 5 }, { k: 0, n: 5 }, { higherIsBetter: true }), 'peggiorato');
+  assert.equal(compare.labelExtremeSwing({ k: 5, n: 5 }, { k: 0, n: 5 }, { higherIsBetter: true }), 'worsened');
 });
 
 test('compare marks a difference within variability when Newcombe contains 0', () => {
@@ -188,5 +188,5 @@ test('baseline shown as reference next to two campaigns', () => {
   writeCampaign(root, { campaignId: 'base', taskHashes: { n1: 'hash-n1', n2: 'hash-n2' }, results: [...buildRuns('none', 'n1', 3, { solved: false }), ...buildRuns('none', 'n2', 3, { solved: false })] });
   const comparison = compare.main(['A', 'B', '--baseline', 'base'], { resultsRoot: root, log: () => {} });
   assert.equal(comparison.baselineReference.pass.normal.k, 0);
-  assert.ok(fs.readFileSync(path.join(root, 'compare-A-vs-B.md'), 'utf8').includes('Riferimento baseline none'));
+  assert.ok(fs.readFileSync(path.join(root, 'compare-A-vs-B.md'), 'utf8').includes('Baseline none reference'));
 });

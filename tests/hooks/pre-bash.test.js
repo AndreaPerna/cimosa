@@ -7,13 +7,13 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const scriptPath = path.join(__dirname, '..', '..', 'hooks', 'scripts', 'pre-bash.js');
-const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-bash-'));
+const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-bash-'));
 
 function makeProject(config) {
   const root = makeTempDirectory();
   if (config !== undefined) {
-    fs.mkdirSync(path.join(root, '.string'));
-    fs.writeFileSync(path.join(root, '.string', 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
+    fs.mkdirSync(path.join(root, '.cimosa'));
+    fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
   }
   return root;
 }
@@ -125,7 +125,7 @@ test('pre-bash denies an install combined with a destructive command', () => {
 });
 
 const dataReferences = [
-  'ls ~/.claude/plugins/data/string-local',
+  'ls ~/.claude/plugins/data/cimosa-local',
   'ls C:\\Users\\x\\.claude\\plugins\\data\\string',
   'cat /home/x/.claude/plugins//data/s/state/k/base-sha',
   'echo $CLAUDE_PLUGIN_DATA',
@@ -245,7 +245,7 @@ test('pre-bash blocks the call when its input cannot be read', () => {
     const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
     assert.equal(result.status, 2, input);
     assert.equal(result.stdout, '');
-    assert.match(result.stderr, /string security hook failed/);
+    assert.match(result.stderr, /cimosa security hook failed/);
   }
 });
 

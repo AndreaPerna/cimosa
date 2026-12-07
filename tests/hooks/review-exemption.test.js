@@ -7,7 +7,7 @@ const isExempt = (file, { oldMode = '100644', newMode = '100644', testPaths = ['
 
 test('config files and documents are exempt, whatever their case', () => {
   const files = [
-    '.string/config.json', '.vscode/extensions.json', '.editorconfig', 'a/.prettierignore',
+    '.cimosa/config.json', '.vscode/extensions.json', '.editorconfig', 'a/.prettierignore',
     'README.md', 'a b/città.MD', 'x.markdown', 'x.rst', 'x.adoc', 'x.pdf', 'x.docx', 'x.doc', 'x.odt', 'x.pptx', 'x.xlsx', 'src/notes.md',
     'docs/a.txt', 'packages/x/Doc/b/c.TXT', 'docs/a.png', 'docs/a.jpg', 'docs/a.jpeg', 'docs/a.gif', 'docs/a.webp',
     'LICENSE', 'license.txt', 'NOTICE', 'CHANGELOG', 'pkg/README', 'README.txt',

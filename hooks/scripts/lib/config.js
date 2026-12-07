@@ -7,7 +7,7 @@ const DEFAULT_LEVEL = 'lite';
 const COMMAND_NAMES = ['format', 'lint', 'typecheck', 'test', 'architecture'];
 
 function getConfigPath(projectRoot) {
-  return path.join(projectRoot, '.string', 'config.json');
+  return path.join(projectRoot, '.cimosa', 'config.json');
 }
 
 function readConfigFile(configPath) {

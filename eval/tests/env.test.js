@@ -16,7 +16,7 @@ test('run env keeps only allowlisted variables and isolates the home', () => {
   assert.equal(env.CLAUDE_CODE_FOO, undefined);
   assert.equal(env.USERPROFILE, path.join('C:\\run', 'home'));
   assert.equal(env.CLAUDE_CONFIG_DIR, 'C:\\real\\.claude');
-  assert.equal(env.STRING_EVAL_TELEMETRY, undefined);
+  assert.equal(env.CIMOSA_EVAL_TELEMETRY, undefined);
 });
 
 test('args exclude user settings and add the plugin only when requested', () => {
@@ -44,13 +44,13 @@ test('isolation check flags foreign plugins, agents and MCP servers', () => {
 });
 
 test('isolation check tolerates only the permission prompt server', () => {
-  const init = { plugins: [{ name: 'string', path: 'D:/wt' }], agents: [], skills: [], mcp_servers: [{ name: 'evalpermissions' }] };
+  const init = { plugins: [{ name: 'cimosa', path: 'D:/wt' }], agents: [], skills: [], mcp_servers: [{ name: 'evalpermissions' }] };
   assert.deepEqual(checkIsolation(init, { config: 'full', pluginDirectory: 'D:/wt' }), []);
   assert.deepEqual(checkIsolation({ ...init, mcp_servers: [{ name: 'evalpermissions' }, { name: 'github' }] }, { config: 'full', pluginDirectory: 'D:/wt' }), ['MCP servers loaded']);
 });
 
-test('isolation check requires the string plugin from the given directory for lite and full', () => {
-  const init = { plugins: [{ name: 'string', path: 'D:\\wt' }], agents: ['string:reviewer-tests'], skills: [], mcp_servers: [] };
+test('isolation check requires the cimosa plugin from the given directory for lite and full', () => {
+  const init = { plugins: [{ name: 'cimosa', path: 'D:\\wt' }], agents: ['cimosa:reviewer-tests'], skills: [], mcp_servers: [] };
   assert.deepEqual(checkIsolation(init, { config: 'lite', pluginDirectory: 'd:\\wt' }), []);
   assert.equal(checkIsolation(init, { config: 'lite', pluginDirectory: 'D:\\other' }).length, 1);
 });

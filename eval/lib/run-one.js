@@ -11,7 +11,7 @@ const metrics = require('./metrics');
 const { SERVER_NAME: PERMISSION_PROMPT_SERVER_NAME, PERMISSION_PROMPT_TOOL } = require('./permission-prompt-server');
 
 const SCHEMA_VERSION = 1;
-const PLUGIN_DATA_NAME = 'string-inline';
+const PLUGIN_DATA_NAME = 'cimosa-inline';
 const EMPTY_MCP_CONFIG = '{"mcpServers":{}}';
 const activeChildren = new Set();
 

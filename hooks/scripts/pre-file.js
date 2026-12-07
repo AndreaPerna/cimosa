@@ -7,8 +7,8 @@ const { getProjectRoot, resolveStateDir, getDiffsDir } = require('./lib/state');
 const { normalizePath, isSensitivePath } = require('./lib/match');
 
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-const DIFF_READER_AGENT_TYPE = /^string:(anti-cheat-judge|reviewer-(correctness|tests))$/;
-const CONFIG_FILE_SUFFIX = '/.string/config.json';
+const DIFF_READER_AGENT_TYPE = /^cimosa:(anti-cheat-judge|reviewer-(correctness|tests))$/;
+const CONFIG_FILE_SUFFIX = '/.cimosa/config.json';
 const CLAUDE_SETTINGS_FILE = /\/\.claude\/settings[^/]*\.json$/;
 
 // Grep's pattern is a content regex, not a path: only Glob's pattern is a path-like input.
@@ -79,8 +79,8 @@ function isAllowedDiffRead(input, targets, workingDirectory) {
 function findFullLevelAskReason(targets) {
   const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT;
   for (const target of targets) {
-    if (target.endsWith(CONFIG_FILE_SUFFIX)) return 'This changes the string plugin configuration (.string/config.json), including the rule level.';
-    if (pluginRoot && isInside(toComparablePath(process.cwd(), pluginRoot), target)) return 'This writes inside the string plugin directory.';
+    if (target.endsWith(CONFIG_FILE_SUFFIX)) return 'This changes the cimosa plugin configuration (.cimosa/config.json), including the rule level.';
+    if (pluginRoot && isInside(toComparablePath(process.cwd(), pluginRoot), target)) return 'This writes inside the cimosa plugin directory.';
     if (CLAUDE_SETTINGS_FILE.test(target)) return 'This changes a Claude Code settings file.';
   }
   return null;
@@ -89,7 +89,7 @@ function findFullLevelAskReason(targets) {
 function decideStateAccess(input, targets, workingDirectory) {
   if (!isFullLevel(workingDirectory)) return null;
   if (isAllowedDiffRead(input, targets, workingDirectory)) return null;
-  return buildPreToolUseDeny('The string plugin state directory is protected and cannot be accessed with file tools.');
+  return buildPreToolUseDeny('The cimosa plugin state directory is protected and cannot be accessed with file tools.');
 }
 
 function decideFileAccess(input) {

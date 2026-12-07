@@ -4,7 +4,7 @@
 
 - At most about 5 nits in total; drop the rest.
 - Every finding states `file:line` and one sentence on why it matters. A finding without `file:line` is discarded.
-- Separate blocking findings from nits. Only blocking findings justify `STRING-VERDICT: FAIL`.
+- Separate blocking findings from nits. Only blocking findings justify `CIMOSA-VERDICT: FAIL`.
 - The message ends with the verdict line and nothing after it.
 
 ## Exclusions (never report)

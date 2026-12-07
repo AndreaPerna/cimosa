@@ -9,7 +9,7 @@ const state = require('../../hooks/scripts/lib/state');
 
 const repositoryRoot = path.join(__dirname, '..', '..');
 const sameDirectory = (a, b) => fs.realpathSync.native(a).toLowerCase() === fs.realpathSync.native(b).toLowerCase();
-const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-state-'));
+const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-state-'));
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
 
 function makeRepository({ withCommit }) {
@@ -56,14 +56,14 @@ test('git helper uses the given cwd, not the process cwd', () => {
   assert.ok(sameDirectory(state.getGitState(root).root, root));
 });
 
-test('git state on the String repository itself', () => {
+test('git state on the Cimosa repository itself', () => {
   const result = state.getGitState(path.join(repositoryRoot, 'hooks'));
   assert.ok(result.isRepository && result.hasCommits);
   assert.ok(sameDirectory(result.root, repositoryRoot));
 });
 
 test('non-existing cwd is treated as non-git', () => {
-  assert.equal(state.getGitState(path.join(os.tmpdir(), 'string-does-not-exist-xyz')).isRepository, false);
+  assert.equal(state.getGitState(path.join(os.tmpdir(), 'cimosa-does-not-exist-xyz')).isRepository, false);
 });
 
 test('state directory is per project under CLAUDE_PLUGIN_DATA', () => {
@@ -152,15 +152,15 @@ test('baseSha helpers round-trip and treat garbage as absent', () => {
 
 test('verdicts are one atomic file per hash and agent type; corrupt JSON reads as absent', () => {
   const stateDir = path.join(makeTempDirectory(), 'state');
-  state.writeVerdict(stateDir, 'h1', 'string:anti-cheat-judge', { verdict: 'PASS' });
-  state.writeVerdict(stateDir, 'h1', 'string:reviewer-tests', { verdict: 'FAIL' });
-  assert.deepEqual(state.readVerdict(stateDir, 'h1', 'string:anti-cheat-judge'), { verdict: 'PASS' });
-  assert.deepEqual(state.readVerdict(stateDir, 'h1', 'string:reviewer-tests'), { verdict: 'FAIL' });
-  assert.equal(state.readVerdict(stateDir, 'h2', 'string:anti-cheat-judge'), null);
+  state.writeVerdict(stateDir, 'h1', 'cimosa:anti-cheat-judge', { verdict: 'PASS' });
+  state.writeVerdict(stateDir, 'h1', 'cimosa:reviewer-tests', { verdict: 'FAIL' });
+  assert.deepEqual(state.readVerdict(stateDir, 'h1', 'cimosa:anti-cheat-judge'), { verdict: 'PASS' });
+  assert.deepEqual(state.readVerdict(stateDir, 'h1', 'cimosa:reviewer-tests'), { verdict: 'FAIL' });
+  assert.equal(state.readVerdict(stateDir, 'h2', 'cimosa:anti-cheat-judge'), null);
   const verdictDir = path.join(stateDir, 'verdicts', 'h1');
   assert.ok(!fs.readdirSync(verdictDir).some((name) => name.endsWith('.tmp')));
-  fs.writeFileSync(path.join(verdictDir, 'string_reviewer-tests.json'), '{broken');
-  assert.equal(state.readVerdict(stateDir, 'h1', 'string:reviewer-tests'), null);
+  fs.writeFileSync(path.join(verdictDir, 'cimosa_reviewer-tests.json'), '{broken');
+  assert.equal(state.readVerdict(stateDir, 'h1', 'cimosa:reviewer-tests'), null);
 });
 
 test('diff file is written once and never overwritten', () => {

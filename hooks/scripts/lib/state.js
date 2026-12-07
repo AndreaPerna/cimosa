@@ -24,7 +24,7 @@ function canonicalPath(directory) {
   return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
 }
 
-// Same key for `D:\work\String` (hook cwd) and `D:/work/String` (git toplevel).
+// Same key for `D:\work\Cimosa` (hook cwd) and `D:/work/cimosa` (git toplevel).
 function getProjectKey(projectRoot) {
   return crypto.createHash('sha256').update(canonicalPath(projectRoot)).digest('hex');
 }

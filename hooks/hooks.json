@@ -16,7 +16,7 @@
         "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-file.js"], "timeout": 10, "onFailure": "block" }]
       },
       {
-        "matcher": "^mcp__plugin_string_github__",
+        "matcher": "^mcp__plugin_cimosa_github__",
         "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-mcp.js"], "timeout": 10, "onFailure": "block" }]
       }
     ],
@@ -32,13 +32,13 @@
     ],
     "SubagentStart": [
       {
-        "matcher": "^string:(anti-cheat-judge|reviewer-(correctness|tests))$",
+        "matcher": "^cimosa:(anti-cheat-judge|reviewer-(correctness|tests))$",
         "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/subagent-start.js"], "timeout": 30 }]
       }
     ],
     "SubagentStop": [
       {
-        "matcher": "^string:(anti-cheat-judge|reviewer-(correctness|tests))$",
+        "matcher": "^cimosa:(anti-cheat-judge|reviewer-(correctness|tests))$",
         "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/subagent-stop.js"], "timeout": 30 }]
       }
     ],

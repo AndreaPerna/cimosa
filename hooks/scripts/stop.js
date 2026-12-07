@@ -85,7 +85,7 @@ function findFailedRoundReason(stateDir, reviewHash, escapableHash, failedAgentT
     }
     state.writeFailedRounds(stateDir, failedRounds);
   }
-  return `The review round failed for the current diff: ${failedAgentTypes.join(', ')} returned STRING-VERDICT: FAIL. Fix the findings, re-run the checks, then run all three review agents again.`;
+  return `The review round failed for the current diff: ${failedAgentTypes.join(', ')} returned CIMOSA-VERDICT: FAIL. Fix the findings, re-run the checks, then run all three review agents again.`;
 }
 
 // True when nothing reviewable changed, or exactly this was validated before. Taken after the checks ran, so a file they changed counts too.

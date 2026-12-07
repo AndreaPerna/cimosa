@@ -1,8 +1,10 @@
 {
-  "name": "string",
+  "name": "cimosa",
   "version": "0.2.1",
   "description": "Rules, review gates and security hooks for disciplined AI-assisted coding.",
   "author": { "name": "Andrea Perna" },
+  "homepage": "https://github.com/AndreaPerna/cimosa",
+  "repository": "https://github.com/AndreaPerna/cimosa",
   "license": "MIT",
   "keywords": ["rules", "hooks", "review", "testing"]
 }

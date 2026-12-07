@@ -12,10 +12,10 @@ const fakeClaude = path.join(fixtures, 'fake-claude.js');
 const tasksRoot = path.join(__dirname, '..', 'tasks');
 const task = loadTask(tasksRoot, 't0-example');
 const referenceDirectory = path.join(task.directory, 'reference');
-const fullPluginDirectory = JSON.parse(fs.readFileSync(path.join(fixtures, 'stream-full.jsonl'), 'utf8').split('\n')[0]).plugins.find((plugin) => plugin.name === 'string').path;
+const fullPluginDirectory = JSON.parse(fs.readFileSync(path.join(fixtures, 'stream-full.jsonl'), 'utf8').split('\n')[0]).plugins.find((plugin) => plugin.name === 'cimosa').path;
 
 function buildSandbox() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'string-runone-test-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-runone-test-'));
   return { root, claudeConfigDirectory: path.join(root, 'claude-config'), workRoot: path.join(root, 'work'), resultsRoot: path.join(root, 'results') };
 }
 

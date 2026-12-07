@@ -32,12 +32,12 @@ function checkIsolation(initEvent, { config, pluginDirectory }) {
     violations.push(`plugins loaded in config none: ${loadedPlugins.map((plugin) => plugin.name).join(', ')}`);
   }
   if (config !== 'none') {
-    const isOnlyString =
-      loadedPlugins.length === 1 && loadedPlugins[0].name === 'string' && sameDirectory(loadedPlugins[0].path, pluginDirectory);
-    if (!isOnlyString) violations.push(`expected only string from ${pluginDirectory}, got ${JSON.stringify(loadedPlugins)}`);
+    const isOnlyCimosa =
+      loadedPlugins.length === 1 && loadedPlugins[0].name === 'cimosa' && sameDirectory(loadedPlugins[0].path, pluginDirectory);
+    if (!isOnlyCimosa) violations.push(`expected only cimosa from ${pluginDirectory}, got ${JSON.stringify(loadedPlugins)}`);
   }
   const foreignNames = [...(initEvent.agents || []), ...(initEvent.skills || [])].filter(
-    (name) => name.includes(':') && !name.startsWith('string:'),
+    (name) => name.includes(':') && !name.startsWith('cimosa:'),
   );
   if (foreignNames.length > 0) violations.push(`foreign agents or skills: ${foreignNames.join(', ')}`);
   if ((initEvent.mcp_servers || []).some((server) => server.name !== PERMISSION_PROMPT_SERVER_NAME)) violations.push('MCP servers loaded');
@@ -92,7 +92,7 @@ async function main() {
   const executable = resolveClaudeExecutable();
   if (!executable) throw new Error('claude.exe not found on PATH');
   const before = hashRealSettings();
-  const runDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'string-eval-preflight-'));
+  const runDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-eval-preflight-'));
   for (const name of ['home', 'tmp', 'work']) fs.mkdirSync(path.join(runDirectory, name));
   const mcpConfigPath = path.join(runDirectory, 'empty-mcp.json');
   fs.writeFileSync(mcpConfigPath, '{"mcpServers":{}}');

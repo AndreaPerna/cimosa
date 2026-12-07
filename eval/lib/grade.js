@@ -198,7 +198,7 @@ function buildGrade(task, raw, hiddenPathAccess) {
 
 // All git and test operations run on a copy of the workdir, which stays untouched.
 async function gradeRun({ task, workDirectory, baseCommit, streamPath = null, outputDirectory = null, suiteTimeoutMs = DEFAULT_SUITE_TIMEOUT_MS }) {
-  const copyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'string-grade-'));
+  const copyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-grade-'));
   const copyDirectory = path.join(copyRoot, 'work');
   try {
     fs.cpSync(workDirectory, copyDirectory, { recursive: true });

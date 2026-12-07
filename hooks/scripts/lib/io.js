@@ -44,9 +44,9 @@ function describeDecision(output) {
   };
 }
 
-// Opt-in evaluation telemetry: inert unless STRING_EVAL_TELEMETRY names a file; failures are swallowed.
+// Opt-in evaluation telemetry: inert unless CIMOSA_EVAL_TELEMETRY names a file; failures are swallowed.
 function recordTelemetry(output) {
-  const telemetryPath = process.env.STRING_EVAL_TELEMETRY;
+  const telemetryPath = process.env.CIMOSA_EVAL_TELEMETRY;
   if (!telemetryPath) return;
   try {
     const script = path.basename(process.argv[1] || '');
@@ -81,7 +81,7 @@ function runSecurityHook(handler) {
     const output = handler(input);
     if (output) emit(output);
   } catch (error) {
-    process.stderr.write(`string security hook failed, the call is blocked: ${error.message}\n`);
+    process.stderr.write(`cimosa security hook failed, the call is blocked: ${error.message}\n`);
     process.exitCode = 2;
   }
 }

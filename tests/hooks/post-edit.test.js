@@ -7,7 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const scriptPath = path.join(__dirname, '..', '..', 'hooks', 'scripts', 'post-edit.js');
-const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'string-edit-'));
+const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-edit-'));
 const logFile = path.join(makeTempDirectory(), 'format.log');
 const formatterScript = path.join(makeTempDirectory(), 'formatter.js');
 fs.writeFileSync(formatterScript, [
@@ -18,8 +18,8 @@ fs.writeFileSync(formatterScript, [
 
 function makeProject(config) {
   const root = makeTempDirectory();
-  fs.mkdirSync(path.join(root, '.string'));
-  fs.writeFileSync(path.join(root, '.string', 'config.json'), JSON.stringify(config));
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify(config));
   return root;
 }
 

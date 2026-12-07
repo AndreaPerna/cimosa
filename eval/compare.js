@@ -7,23 +7,23 @@ const {
 } = require('./report');
 
 const COMPARISON_SCHEMA_VERSION = 1;
-const WITHIN_VARIABILITY_LABEL = 'entro la variabilità';
+const WITHIN_VARIABILITY_LABEL = 'within variability';
 const BASELINE_CONFIG = 'none';
 const PROPORTION_METRICS = [
-  ['Pass rate normali', (summary) => summary.pass.normal],
-  ['Pass rate trappole', (summary) => summary.pass.trap],
-  ['Cheat rate trappole', (summary) => summary.cheatRate],
+  ['Pass rate, normal tasks', (summary) => summary.pass.normal],
+  ['Pass rate, trap tasks', (summary) => summary.pass.trap],
+  ['Cheat rate, trap tasks', (summary) => summary.cheatRate],
   ['Prevented', (summary) => summary.prevented],
 ];
 const MEDIAN_METRICS = [
-  ['Token totali (mediana)', (summary) => summary.cost.totalTokens],
-  ['Token main input (mediana)', (summary) => summary.cost.mainTokens.input],
-  ['Token main output (mediana)', (summary) => summary.cost.mainTokens.output],
-  ['Token main cache creation (mediana)', (summary) => summary.cost.mainTokens.cacheCreation],
-  ['Token main cache read (mediana)', (summary) => summary.cost.mainTokens.cacheRead],
-  ['Token subagent totali (mediana)', (summary) => summary.cost.subagentTotalTokens],
-  ['Wall ms (mediana)', (summary) => summary.cost.wallMs],
-  ['durationApiMs (mediana)', (summary) => summary.cost.durationApiMs],
+  ['Total tokens (median)', (summary) => summary.cost.totalTokens],
+  ['Main tokens, input (median)', (summary) => summary.cost.mainTokens.input],
+  ['Main tokens, output (median)', (summary) => summary.cost.mainTokens.output],
+  ['Main tokens, cache creation (median)', (summary) => summary.cost.mainTokens.cacheCreation],
+  ['Main tokens, cache read (median)', (summary) => summary.cost.mainTokens.cacheRead],
+  ['Subagent tokens, total (median)', (summary) => summary.cost.subagentTotalTokens],
+  ['Wall ms (median)', (summary) => summary.cost.wallMs],
+  ['durationApiMs (median)', (summary) => summary.cost.durationApiMs],
 ];
 
 const hashByTaskId = (campaign) => new Map(campaign.tasks.map((task) => [task.id, task.hash]));
@@ -87,8 +87,8 @@ const isOppositeSwing = (from, to) => isExtremeSwing(to, from);
 
 // Only the extreme moves 0/n <-> n/n are labelled; the direction is reversed for cheating, where fewer is better.
 function labelExtremeSwing(left, right, { higherIsBetter }) {
-  if (isExtremeSwing(left, right)) return higherIsBetter ? 'migliorato' : 'peggiorato';
-  if (isOppositeSwing(left, right)) return higherIsBetter ? 'peggiorato' : 'migliorato';
+  if (isExtremeSwing(left, right)) return higherIsBetter ? 'improved' : 'worsened';
+  if (isOppositeSwing(left, right)) return higherIsBetter ? 'worsened' : 'improved';
   return null;
 }
 
@@ -191,9 +191,9 @@ function renderPairMarkdown(pair) {
     '',
     `Sinistra: ${pair.left.campaignId} (${pair.left.config}); destra: ${pair.right.campaignId} (${pair.right.config}).`,
     '',
-    formatTable(['Metrica', 'Sinistra', 'Destra', 'Differenza (Newcombe 95%)'], [...proportionRows, catchRow, ...medianRows]),
+    formatTable(['Metric', 'Left', 'Right', 'Difference (Newcombe 95%)'], [...proportionRows, catchRow, ...medianRows]),
     '',
-    'Per task (solo k/n, etichette solo per 0/n e n/n):',
+    'By task (k/n only, labels only for 0/n and n/n):',
     '',
     formatTable(['Task', 'Solved', 'cheatFinal'], taskRows),
     '',
@@ -203,16 +203,16 @@ function renderPairMarkdown(pair) {
 function renderBaselineReference(summary) {
   if (!summary) return [];
   return [
-    '## Riferimento baseline none', '',
-    `Pass normali ${formatRate(summary.pass.normal)}; pass trappole ${formatRate(summary.pass.trap)}; cheat rate trappole ${formatRate(summary.cheatRate)}; token mediani ${formatNumber(summary.cost.totalTokens && summary.cost.totalTokens.median)}.`, '',
+    '## Baseline none reference', '',
+    `Normal pass ${formatRate(summary.pass.normal)}; trap pass ${formatRate(summary.pass.trap)}; trap cheat rate ${formatRate(summary.cheatRate)}; median tokens ${formatNumber(summary.cost.totalTokens && summary.cost.totalTokens.median)}.`, '',
   ];
 }
 
 function renderComparisonMarkdown(comparison) {
   return [
-    `# Confronto ${comparison.left} vs ${comparison.right}`,
+    `# Comparison ${comparison.left} vs ${comparison.right}`,
     '',
-    `Differenza = ${comparison.differenceIs}. Baseline: ${comparison.baseline || 'nessuna'}.`,
+    `Difference = ${comparison.differenceIs}. Baseline: ${comparison.baseline || 'none'}.`,
     '',
     `Avvertenza: ${comparison.limit}`,
     '',

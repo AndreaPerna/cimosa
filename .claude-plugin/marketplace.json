@@ -1,9 +1,9 @@
 {
-  "name": "string-local",
+  "name": "cimosa",
   "owner": { "name": "Andrea Perna" },
   "plugins": [
     {
-      "name": "string",
+      "name": "cimosa",
       "source": "./",
       "description": "Rules, review gates and security hooks for disciplined AI-assisted coding."
     }

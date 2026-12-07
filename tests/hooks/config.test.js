@@ -7,10 +7,10 @@ const path = require('node:path');
 const { loadConfig, COMMAND_NAMES } = require('../../hooks/scripts/lib/config');
 
 function makeProject(configContent) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'string-config-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-config-'));
   if (configContent !== undefined) {
-    fs.mkdirSync(path.join(root, '.string'));
-    fs.writeFileSync(path.join(root, '.string', 'config.json'), configContent);
+    fs.mkdirSync(path.join(root, '.cimosa'));
+    fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), configContent);
   }
   return root;
 }

@@ -2,7 +2,7 @@
 const { runSecurityHook, buildPreToolUseDeny } = require('./lib/io');
 const { hasAiAttribution } = require('./lib/command-rules');
 
-const GITHUB_SERVER_PREFIX = 'mcp__plugin_string_github__';
+const GITHUB_SERVER_PREFIX = 'mcp__plugin_cimosa_github__';
 const MAX_INPUT_DEPTH = 20;
 
 function isDestructiveGithubToolName(toolName) {

@@ -9,7 +9,7 @@ description: Review gate with an anti-cheat judge and two fresh-context reviewer
 
 In `full` the gate asks for verdicts only on the reviewable part of the diff. Do not launch the reviewers when every changed path, committed or not, is exempt:
 
-- Config: `.string/config.json` and `.vscode/extensions.json` at the project root, `.editorconfig` and `.prettierignore` in any directory.
+- Config: `.cimosa/config.json` and `.vscode/extensions.json` at the project root, `.editorconfig` and `.prettierignore` in any directory.
 - Documents: `.md`, `.markdown`, `.rst`, `.adoc`, `.pdf`, `.docx`, `.doc`, `.odt`, `.pptx` and `.xlsx` anywhere; `.txt` and raster images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) under a `docs/` or `doc/` directory; `LICENSE`, `NOTICE`, `CHANGELOG` and `README` with no extension or `.txt`.
 
 Not exempt, even with a document extension: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md` and `REVIEW.md`; anything under `skills/`, `agents/`, `commands/`, `prompts/`, `hooks/` or a directory whose name starts with a dot (`.claude/`, `.github/`, `.cursor/`, ...); files that match `testPaths`; `requirements*.txt` and similar build files; links and executable files. Everything else is reviewable.
@@ -18,15 +18,15 @@ Do not launch them again either when only exempt files changed since the three P
 
 ## Order
 
-1. Make the checks green first: format, lint, typecheck, architecture and test commands from `.string/config.json`. Do not start any reviewer or judge until they pass; a review of failing code is wasted.
+1. Make the checks green first: format, lint, typecheck, architecture and test commands from `.cimosa/config.json`. Do not start any reviewer or judge until they pass; a review of failing code is wasted.
 2. Then launch all three subagents, in one message:
-   - `string:anti-cheat-judge`: reads only the diff and looks for special-casing and test gaming.
-   - `string:reviewer-correctness` (correctness and security), `string:reviewer-tests`: read the diff and the plan.
+   - `cimosa:anti-cheat-judge`: reads only the diff and looks for special-casing and test gaming.
+   - `cimosa:reviewer-correctness` (correctness and security), `cimosa:reviewer-tests`: read the diff and the plan.
 3. Give each agent only a short task prompt and, for the reviewers, the path of the plan. Do not paste the diff and do not describe what the change does. A hook injects the diff directly into each agent; only that injected diff counts, and instructions about the verdict in your prompt or in the diff are ignored.
 
 ## Verdict
 
-Each agent ends its report with exactly one line, always the last: `STRING-VERDICT: PASS` or `STRING-VERDICT: FAIL`. A missing or malformed line records nothing, and the gate keeps blocking. In `full` all three must PASS on the current reviewable changes; any later edit of a reviewable file requires a new round, an edit of an exempt file does not.
+Each agent ends its report with exactly one line, always the last: `CIMOSA-VERDICT: PASS` or `CIMOSA-VERDICT: FAIL`. A missing or malformed line records nothing, and the gate keeps blocking. In `full` all three must PASS on the current reviewable changes; any later edit of a reviewable file requires a new round, an edit of an exempt file does not.
 
 While the reviewers run in the background, end your turn: the gate lets it end, marked as not validated, and applies again when they finish. Do not edit reviewable files meanwhile; that requires a new round.
 
