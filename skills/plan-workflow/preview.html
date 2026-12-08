@@ -279,6 +279,23 @@ function drawStep(step, center) {
   return node;
 }
 
+// A thread that bends slightly between two steps, with a small tip just before the second one.
+function drawThread(from, to) {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  const bend = .045;
+  const points = Array.from({ length: 41 }, (_, i) => {
+    const t = i / 40;
+    const aside = bend * Math.sin(t * 2 * Math.PI);
+    return iso(from[0] + dx * t - dy * aside, from[1] + dy * t + dx * aside);
+  });
+  const end = dx + dy > 0 ? 22 : 26; // a pad also hides the ground behind it, so the tip stops earlier on the way down
+  const [tail, tip] = [points[end - 1], points[end]];
+  const angle = Math.atan2(tip[1] - tail[1], tip[0] - tail[0]) * 180 / Math.PI;
+  const strand = (color, width) => svg('polyline', { points: toPoints(points), fill: 'none', style: `stroke:${color}`, 'stroke-width': width, 'stroke-linejoin': 'round' });
+  return [strand('var(--thread)', 3.4), strand('rgb(255 255 255 / .4)', 1),
+    svg('path', { d: 'M3 0L-8 -5L-8 5Z', transform: `translate(${tip}) rotate(${angle})`, style: 'fill:var(--thread)' })];
+}
+
 // The steps follow one path that turns at the end of each row.
 function drawMap() {
   const columns = Math.ceil(Math.sqrt(plan.steps.length));
@@ -297,16 +314,9 @@ function drawMap() {
   map.style.minWidth = `${width * MIN_SCALE}px`;
   map.style.minHeight = `${height * MIN_SCALE}px`;
 
-  const arrows = spots.slice(1).map(([x, y], i) => {
-    const dx = Math.sign(x - spots[i][0]);
-    const dy = Math.sign(y - spots[i][1]);
-    const at = (along, across) => iso(x - dx * along + dy * across, y - dy * along + dx * across);
-    return svg('polygon', { points: toPoints([at(68, 0), at(88, 11), at(88, -11)]), style: 'fill:var(--thread)' });
-  });
   map.append(drawDefinitions(),
     svg('rect', { x: left - 3000, y: top - 3000, width: width + 6000, height: height + 6000, fill: 'url(#grid)' }),
-    svg('polyline', { points: toPoints(centers), fill: 'none', style: 'stroke:var(--thread)', 'stroke-width': 4.5, 'stroke-linecap': 'round', 'stroke-dasharray': '13 9' }),
-    ...arrows);
+    ...spots.slice(1).flatMap((spot, i) => drawThread(spots[i], spot)));
   plan.steps.forEach((step, i) => {
     stepNodes.set(step.id, drawStep(step, centers[i]));
     map.append(stepNodes.get(step.id));
