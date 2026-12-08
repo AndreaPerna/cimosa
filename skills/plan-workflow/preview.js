@@ -52,7 +52,7 @@ function parseItem(line, index) {
   if (!match) throw lineError(index, `${CODED_ITEM.exec(line)[1]} must start the line and look like "- **${CODED_ITEM.exec(line)[1]} Title** (...): text"`);
   const [, id, title, details = '', text] = match;
   const item = { id, title, text, lines: [], index };
-  if (id[0] === 'S') return { ...item, kind: details.trim() };
+  if (id[0] === 'S') return { ...item, done: /^. \[x\]/i.test(line), kind: details.trim() };
   return { ...item, steps: details.split(/[\s,]+/).filter(Boolean) };
 }
 

@@ -58,8 +58,8 @@ test('a plan becomes steps, decisions, risks and the other sections', () => {
       { id: 'R2', title: 'No step', steps: [], text: 'it has no linked step.', body: [] },
     ],
     steps: [
-      { id: 'S1', title: 'Identities table', kind: 'data', text: 'One row per sign-in.', body: [{ text: 'Adds `identities`.' }, { items: ['unique pair', '[ ] checked by hand'] }] },
-      { id: 'S2', title: 'Linking', kind: '', text: 'Asks for the password.', body: [{ code: '## Not a heading\n- [ ] **S9 Not a step**: text' }] },
+      { id: 'S1', title: 'Identities table', done: true, kind: 'data', text: 'One row per sign-in.', body: [{ text: 'Adds `identities`.' }, { items: ['unique pair', '[ ] checked by hand'] }] },
+      { id: 'S2', title: 'Linking', done: false, kind: '', text: 'Asks for the password.', body: [{ code: '## Not a heading\n- [ ] **S9 Not a step**: text' }] },
     ],
     sections: [
       { title: 'Acceptance criteria', body: [{ items: ['A new user signs in.', 'An old user\nkeeps one account.'] }] },

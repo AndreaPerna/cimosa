@@ -6,7 +6,7 @@ allowed-tools: Bash(node "${CLAUDE_SKILL_DIR}/preview.js" *)
 
 # plan-workflow
 
-Small fixes skip this. For anything larger, keep the work in one folder per feature, `docs/plans/<topic>/`, unless the project already has a place for plans. If the folder already exists for this feature, read it and resume from the first step not done, after checking `git log` and that the user approved the plan.
+Small fixes skip this. For anything larger, keep the work in one folder per feature, `docs/plans/<topic>/`, unless the project already has a place for plans. If the folder already exists for this feature, read it and resume from the first step not done, after checking `git log` and that the user approved the plan. If some steps are done, first run the preview of step 5 to show where the work stands.
 
 1. **Research.** Read the relevant code and docs. Save findings to `research.md`.
 2. **Interview.** Ask the user one question at a time about goals, constraints, edge cases and trade-offs, proposing a recommended answer each time. Use AskUserQuestion, not free-text questions.

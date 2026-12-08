@@ -51,3 +51,6 @@ Before approving a plan, the user sees it as a page of isometric blocks and rere
   New user-only `skills/plan-preview/SKILL.md`, modeled on `skills/level/SKILL.md`. Add it to the user-only test in `tests/hooks/skills.test.js`.
 - [x] **S7 Documentation** (docs): Users learn what the page does, how to turn it off and what is stored.
   `README.md`, `docs/reference.md`, and `PRIVACY.md` for the temporary copy of the plan. The version and the changelog stay with `/cimosa:release`.
+- [x] **S8 Progress of the work** (ui): A resumed plan shows which steps are done.
+  Added on request during the work. The state comes from the checkboxes in `plan.md`; the skill opens the page when it resumes a plan with some steps done.
+  Tests: ticked and open steps are told apart. Check in a browser with none, some and all steps done.

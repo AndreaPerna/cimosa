@@ -82,6 +82,7 @@ Agents, all read-only:
 
 Before asking you to approve a plan, `/cimosa:plan-workflow` opens it in your browser: one block for each step, with the decisions and the risks beside them. Hover a block for a short preview, click it for the whole step. To change something, write a correction next to a decision, a risk or a step, copy all of them with one button and paste them as your answer.
 
+- When a session resumes a plan with some steps done, the page opens again: those steps have a green check mark and the thread is colored up to the next one to do. It shows the plan at that moment and does not update itself.
 - A script makes the page from `plan.md`. Claude does not write or read it, so it costs few tokens: the format rules in the skill, one command and one line of output.
 - The script reads items written as `- **D1 Title** (S1): text` for decisions, `R1` for risks and `- [ ] **S1 Title** (kind): text` for steps. The kind picks the drawing: `data`, `logic`, `ui`, `test`, `config`, `docs` or `security`. Every other section of the plan is shown under its own heading. If an item cannot be read, the script names the line and makes no page.
 - The page is one file that loads nothing from the network. It is saved in the temporary folder of your system, never in the project, and the next preview deletes the ones older than a day.

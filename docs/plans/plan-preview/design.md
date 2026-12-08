@@ -51,6 +51,7 @@ The script stops with the line number and no page when a step would be lost or m
 - The plan is embedded as JSON with `<` escaped and shown through `textContent`, so text in a plan cannot run as code.
 - Left: steps in order along a path that turns at the end of each row. Labels carry code and title; small pins show the linked decisions and risks. With many steps the drawing keeps a readable size and scrolls.
 - Right: decisions and risks first, the rest folded. Clicking a block shows the whole step with its linked decisions and risks.
+- Steps ticked in `plan.md` have a green check mark, the thread is colored up to the next step to do, and the right side starts with the number of steps done. When a session resumes a plan with some steps done, the skill opens the page again.
 - Every decision, risk and step has a correction field. One button copies them as `D1: text` lines. They are not saved: closing the page loses them.
 - Keyboard use, visible focus, reduced motion, light and dark theme, one column on narrow windows.
 - All the text of the page itself is in English, like the rest of Cimosa. The content of the plan is shown as written.
@@ -70,5 +71,5 @@ In a project without a config, the command creates the file with the default lev
 ## Left out
 
 - Live updates, a local server, and comments sent straight to Claude.
-- Progress of steps already done, and previews of `research.md` or `design.md`.
+- Previews of `research.md` or `design.md`.
 - A setting for all projects.
