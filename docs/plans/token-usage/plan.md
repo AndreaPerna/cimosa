@@ -27,7 +27,7 @@ Read `research.md` and `design.md` first. Start from commit f45438e or later. Ru
 
 ## 3. Tasks
 
-- [ ] 3.1 `c1-feature-reservations`, three prompts.
+- [x] 3.1 `c1-feature-reservations`, three prompts.
 - [ ] 3.2 `c2-bug-ledger`, two prompts.
 - [ ] 3.3 `c3-refactor-pipeline`, two prompts.
 

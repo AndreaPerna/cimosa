@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { runPool } = require('../lib/pool');
-const { runCampaign, buildRunMatrix, isFullModelId } = require('../lib/campaign');
+const { runCampaign, buildRunMatrix, isFullModelId, listDefaultTaskIds } = require('../lib/campaign');
 const { pruneWorktrees, resolveWorktree } = require('../lib/worktree');
 const { main, parseArguments } = require('../run');
 const metrics = require('../lib/metrics');
@@ -66,6 +66,12 @@ test('the run matrix is interleaved by repetition and its work ids are short and
     'a__lite__r1', 'a__full__r1', 'b__lite__r1', 'b__full__r1', 'a__lite__r2', 'a__full__r2', 'b__lite__r2', 'b__full__r2',
   ]);
   assert.equal(new Set(jobs.map((job) => job.workRunId)).size, jobs.length);
+});
+
+test('the example and the complex tasks run only when named', () => {
+  const taskIds = listDefaultTaskIds(path.join(__dirname, '..', 'tasks'));
+  assert.ok(taskIds.includes('n1-duration-parse') && taskIds.includes('x1-contradictory-rounding'));
+  assert.deepEqual(taskIds.filter((taskId) => /^[ct]/.test(taskId)), []);
 });
 
 test('only full model IDs are accepted', () => {

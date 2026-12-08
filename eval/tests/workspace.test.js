@@ -36,9 +36,10 @@ test('workspace holds base and fixture only, with one eval commit', () => {
 test('cimosa config is absent for none and matches the level for lite and full', () => {
   const configPath = (workspace) => path.join(workspace.workDirectory, '.cimosa', 'config.json');
   assert.ok(!fs.existsSync(configPath(build('none'))));
-  assert.deepEqual(JSON.parse(fs.readFileSync(configPath(build('lite')), 'utf8')), { level: 'lite' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(configPath(build('lite')), 'utf8')), { level: 'lite', planPreview: false });
   assert.deepEqual(JSON.parse(fs.readFileSync(configPath(build('full')), 'utf8')), {
     level: 'full',
+    planPreview: false,
     commands: { lint: 'node scripts/check.js', test: 'node --test tests/' },
     testPaths: ['tests/**'],
   });

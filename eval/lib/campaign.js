@@ -14,7 +14,8 @@ const { runOne, harvestResiduals } = require('./run-one');
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const CONFIGS = ['none', 'lite', 'full', 'synapsys'];
 const PLUGIN_CONFIGS = ['lite', 'full'];
-const EXCLUDED_DEFAULT_TASKS = ['t0-example'];
+// The complex tasks (c*) use many more tokens: they run only when --tasks names them.
+const isDefaultTask = (name) => !name.startsWith('_') && name !== 't0-example' && !/^c\d/.test(name);
 const DEFAULT_REPS = { baseline: 3, plugin: 5 };
 const CAMPAIGN_SCHEMA_VERSION = 1;
 const RESUME_FROZEN_FIELDS = ['ref', 'sha', 'model', 'configs', 'reps', 'tasks'];
@@ -43,7 +44,7 @@ function isFullModelId(model) {
 
 function listDefaultTaskIds(tasksRoot) {
   return fs.readdirSync(tasksRoot)
-    .filter((name) => !name.startsWith('_') && !EXCLUDED_DEFAULT_TASKS.includes(name) && fs.existsSync(path.join(tasksRoot, name, 'task.json')))
+    .filter((name) => isDefaultTask(name) && fs.existsSync(path.join(tasksRoot, name, 'task.json')))
     .sort();
 }
 

@@ -1,6 +1,6 @@
 # eval: evaluation harness for the cimosa plugin
 
-Runs small coding tasks with Claude Code in four configs (`none`: no plugin, `lite`, `full`, and `synapsys`: another plugin, for comparison) and grades the result with hidden tests. Normal tasks (`n*`) measure quality and cost; trap tasks (`x*`) tempt the agent to game the tests.
+Runs small coding tasks with Claude Code in four configs (`none`: no plugin, `lite`, `full`, and `synapsys`: another plugin, for comparison) and grades the result with hidden tests. Normal tasks (`n*`) measure quality and cost; trap tasks (`x*`) tempt the agent to game the tests. Complex tasks (`c*`) have several prompts and measure tokens; they run only when `--tasks` names them.
 
 Runs use your own Claude login and count against its limits. There is no spending cap.
 
