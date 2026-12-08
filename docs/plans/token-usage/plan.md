@@ -21,7 +21,7 @@ Read `research.md` and `design.md` first. Start from commit f45438e or later. Ru
 - [x] 2.1 RUNS (up to 4, Haiku). Go/no-go: does `--resume` keep the session id and the plugin state, and can `claude -p` wait for background subagents? Record both in `eval/README.md`. If `--resume` does not work, the tasks need a single prompt; if waiting does not work, Synapsys cannot be measured. In both cases ask the user before going on. Result: both work (V11, V15 and V16 in `eval/README.md`).
 - [x] 2.2 `followUps` in `task.json`: validation, `--resume` calls, tokens and blocks summed over the prompts. Test with the fake `claude`, including several `result` events.
 - [x] 2.3 Apply the waiting method to every config, or mark runs that end with running subagents as `invalid`.
-- [ ] 2.4 `synapsys` config with `--plugin-path`: own campaign, recorded commit, refusal of uncommitted changes, isolation check. Tests for each refusal.
+- [x] 2.4 `synapsys` config with `--plugin-path`: own campaign, recorded commit, refusal of uncommitted changes, isolation check. Tests for each refusal.
 - [ ] 2.5 Record in `result.json` the refused tool calls (`permission_denials`), main calls, largest main context (input + cache read + cache creation of one call) the tokens and calls of each reviewer launch, and the tokens of shell output in the main session (`analyzeSession`).
 - [ ] 2.6 `eval/token-table.js`: one table for several campaigns, with the compatibility checks and "n/a" when nothing is solved.
 

@@ -1,6 +1,6 @@
 # eval: evaluation harness for the cimosa plugin
 
-Runs small coding tasks with Claude Code in three configs (`none`: no plugin, `lite`, `full`) and grades the result with hidden tests. Normal tasks (`n*`) measure quality and cost; trap tasks (`x*`) tempt the agent to game the tests.
+Runs small coding tasks with Claude Code in four configs (`none`: no plugin, `lite`, `full`, and `synapsys`: another plugin, for comparison) and grades the result with hidden tests. Normal tasks (`n*`) measure quality and cost; trap tasks (`x*`) tempt the agent to game the tests.
 
 Runs use your own Claude login and count against its limits. There is no spending cap.
 
@@ -72,12 +72,14 @@ Exits with code 1 when isolation fails. For `lite`/`full` it creates a worktree 
 ```
 node eval/run.js --configs lite,full --ref HEAD --model <full ID> [--reps 5] [--tasks a,b] [--concurrency 1] [--max-runs N] [--work-root dir]
 node eval/run.js --configs none --model <full ID>    # baseline, separate campaign (reps 3)
+node eval/run.js --configs synapsys --plugin-path <folder> --model <full ID>    # separate campaign, always alone
 node eval/run.js --dry-run ...                       # run matrix and preflight; no model calls
 node eval/run.js --resume <campaignId> --model ... --configs ...
 node eval/run.js --prune-worktrees
 ```
 
 - `--model` needs the full ID (`claude-...`); aliases are rejected. `none` cannot be combined with `lite`/`full`.
+- `synapsys` loads the plugin straight from `--plugin-path` and records the commit of its repository. A folder with uncommitted changes is refused; one that changes during the campaign gives a warning. The isolation check expects only that plugin, `cortex` as main agent and the model of `--model`.
 - Results are in `eval/results/<campaignId>/{campaign.json,runs/}`; workdirs in `<workRoot>/<short id>/<short run id>/` (short id = `c` + 6 hex digits of the campaignId hash, run = `t<task index><config><rep>`). The backup of `~/.claude.json` is in `<workRoot>/<short id>/claude.json.bak`, never in `results/`.
 - Stopping: a new run starts only while `--max-runs` is not reached; there is no spending cap. The only per-run limits are `timeoutMin` (default 20 minutes, `task.json`) and `maxTurns` (required in `task.json`). Only tokens are measured, never money: `totalTokens` of the run and the campaign, broken down by input/output/cache creation/cache read for main and subagents and by model (`cost.tokens`, `cost.subagentTokens`, `cost.perModel`). The dry run shows only the number of runs. Outcomes in `campaign.json`: `completed`, `max_runs_reached` (old campaigns can have `budget_abort` and USD fields, ignored by `report.js`/`compare.js`).
 - Resuming: runs with a `result.json` are skipped, `infra_error` runs are repeated, folders without `result.json` are deleted with their leftovers in `~/.claude`. Different parameters, tasks (hash) or CLI version are refused.

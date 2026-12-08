@@ -50,6 +50,17 @@ test('isolation check tolerates only the permission prompt server', () => {
   assert.deepEqual(checkIsolation({ ...init, mcp_servers: [{ name: 'evalpermissions' }, { name: 'github' }] }, { config: 'full', pluginDirectory: 'D:/wt' }), ['MCP servers loaded']);
 });
 
+test('isolation check for synapsys requires its plugin, its main agent and the requested model', () => {
+  const init = { plugins: [{ name: 'synapsys', path: 'D:/s' }], agents: ['synapsys:neuron'], skills: ['synapsys:teach'], mcp_servers: [], agent: 'synapsys:cortex', model: 'claude-opus-5-5' };
+  const check = (changes) => checkIsolation({ ...init, ...changes }, { config: 'synapsys', pluginDirectory: 'D:/s', model: 'claude-opus-5-5' });
+  assert.deepEqual(check({}), []);
+  assert.deepEqual(check({ agent: 'cortex' }), []);
+  assert.match(check({ agent: undefined })[0], /main agent/);
+  assert.match(check({ model: 'claude-opus-4-1' })[0], /main model/);
+  assert.match(check({ agents: ['cimosa:reviewer-tests'] })[0], /foreign/);
+  assert.match(check({ plugins: [{ name: 'cimosa', path: 'D:/s' }] })[0], /expected only synapsys/);
+});
+
 test('isolation check requires the cimosa plugin from the given directory for lite and full', () => {
   const init = { plugins: [{ name: 'cimosa', path: 'D:\\wt' }], agents: ['cimosa:reviewer-tests'], skills: [], mcp_servers: [] };
   assert.deepEqual(checkIsolation(init, { config: 'lite', pluginDirectory: 'd:\\wt' }), []);

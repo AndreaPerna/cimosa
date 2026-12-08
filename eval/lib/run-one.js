@@ -228,7 +228,7 @@ async function runOne(options) {
   const telemetryPath = path.join(runDirectory, 'telemetry.jsonl');
   const hasPermissionPromptTool = config === 'full';
   fs.writeFileSync(mcpConfigPath, hasPermissionPromptTool ? buildPermissionPromptMcpConfig({ pluginDirectory, workDirectory, telemetryPath }) : EMPTY_MCP_CONFIG);
-  const env = buildRunEnv({ runDirectory, claudeConfigDirectory, telemetryPath: config === 'none' ? null : telemetryPath });
+  const env = buildRunEnv({ runDirectory, claudeConfigDirectory, telemetryPath: ['lite', 'full'].includes(config) ? telemetryPath : null });
   const args = buildClaudeArgs({ pluginDirectory: config === 'none' ? null : pluginDirectory, mcpConfigPath, model, maxTurns: task.maxTurns, ...(hasPermissionPromptTool ? { permissionPromptTool: PERMISSION_PROMPT_TOOL } : {}), ...(task.allowedTools ? { allowedTools: task.allowedTools } : {}) });
 
   const streamPath = path.join(runResultsDirectory, 'stream.jsonl');
@@ -246,7 +246,7 @@ async function runOne(options) {
   const { events, initEvents, initEvent, resultEvents, lastResult: lastStreamResult } = metrics.parseStream(streamText);
   const lastResult = isAnswered ? lastStreamResult : null;
   const infraReason = metrics.classifyInfraError({ initEvent, lastResult, stderrText: metrics.readFileOrEmpty(stderrPath), expectedCliVersion });
-  const violations = [...new Set(initEvents.flatMap((event) => checkIsolation(event, { config, pluginDirectory })))];
+  const violations = [...new Set(initEvents.flatMap((event) => checkIsolation(event, { config, pluginDirectory, model })))];
   const status = determineStatus({ timedOut, infraReason, violations, lastResult, exitCode });
 
   const isGradable = status !== 'infra_error' && status !== 'invalid';
