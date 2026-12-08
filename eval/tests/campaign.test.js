@@ -83,6 +83,53 @@ test('invalid options are rejected before any run', async () => {
   assert.equal(fs.existsSync(sandbox.resultsRoot), false);
 });
 
+function buildExternalPlugin() {
+  const repository = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-external-'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd: repository, encoding: 'utf8' }).trim();
+  const pluginPath = path.join(repository, 'src', 'claude');
+  fs.mkdirSync(path.join(pluginPath, '.claude-plugin'), { recursive: true });
+  fs.writeFileSync(path.join(pluginPath, '.claude-plugin', 'plugin.json'), '{"name":"synapsys"}');
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  return { pluginPath, git, sha: git('rev-parse', 'HEAD') };
+}
+
+test('synapsys is a separate campaign that needs a clean --plugin-path and records its commit', async () => {
+  const sandbox = buildSandbox();
+  const { pluginPath, sha } = buildExternalPlugin();
+  const rejects = (overrides, pattern) => assert.rejects(runCampaign(baseOptions(sandbox, { runOneImpl: async () => assert.fail('no run may start'), ...overrides })), pattern);
+  await rejects({ configs: ['synapsys'] }, /--plugin-path/);
+  await rejects({ configs: ['full'], pluginPath }, /--plugin-path/);
+  await rejects({ configs: ['synapsys', 'full'], pluginPath }, /separate campaign/);
+  await rejects({ configs: ['synapsys', 'none'], pluginPath }, /separate campaign/);
+  await rejects({ configs: ['synapsys'], pluginPath, ref: 'HEAD' }, /--ref/);
+  await rejects({ configs: ['synapsys'], pluginPath: path.join(sandbox.root, 'home') }, /synapsys plugin/);
+
+  const received = [];
+  const runOneImpl = async (options) => { received.push(options); return writeResult(options, 'completed', 0); };
+  const { campaign, campaignId } = await runCampaign(baseOptions(sandbox, { configs: ['synapsys'], pluginPath, reps: 1, runOneImpl }));
+  assert.equal(campaign.sha, sha);
+  assert.ok(campaignId.endsWith(sha.slice(0, 7)));
+  assert.deepEqual([received[0].pluginDirectory, received[0].pluginSha], [pluginPath, sha]);
+  assert.deepEqual(campaign.warnings, []);
+
+  fs.writeFileSync(path.join(pluginPath, 'new.md'), 'x');
+  await rejects({ configs: ['synapsys'], pluginPath }, /uncommitted changes/);
+});
+
+test('a synapsys plugin changed during the campaign is warned about, and its new commit is refused on resume', async () => {
+  const sandbox = buildSandbox();
+  const { pluginPath, git } = buildExternalPlugin();
+  const options = { configs: ['synapsys'], pluginPath, reps: 1 };
+  const runOneImpl = async (run) => { fs.writeFileSync(path.join(pluginPath, 'new.md'), 'x'); return writeResult(run, 'completed', 0); };
+  const { campaign, campaignId } = await runCampaign(baseOptions(sandbox, { ...options, runOneImpl }));
+  assert.ok(campaign.warnings.some((warning) => /plugin changed during the campaign/.test(warning)));
+  git('add', '-A');
+  git('commit', '-qm', 'next');
+  await assert.rejects(runCampaign(baseOptions(sandbox, { ...options, runOneImpl, resume: campaignId })), /sha/);
+});
+
 test('dry run prints the matrix and the number of runs without calling the model or writing anything', async () => {
   const sandbox = buildSandbox();
   const logFile = path.join(sandbox.root, 'fake.log');

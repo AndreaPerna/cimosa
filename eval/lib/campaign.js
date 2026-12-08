@@ -5,14 +5,14 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { loadTask } = require('./task');
-const { resolveWorktree, resolveSha } = require('./worktree');
+const { resolveWorktree, resolveSha, readExternalPlugin } = require('./worktree');
 const { resolveClaudeExecutable } = require('./env');
 const { DEFAULT_WORK_ROOT } = require('./workspace');
 const { runPool } = require('./pool');
 const { runOne, harvestResiduals } = require('./run-one');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const CONFIGS = ['none', 'lite', 'full'];
+const CONFIGS = ['none', 'lite', 'full', 'synapsys'];
 const PLUGIN_CONFIGS = ['lite', 'full'];
 const EXCLUDED_DEFAULT_TASKS = ['t0-example'];
 const DEFAULT_REPS = { baseline: 3, plugin: 5 };
@@ -103,12 +103,16 @@ function checkClaudeJson(homeDirectory, backupPath) {
   return readJsonOrNull(source) === null ? [`${source} is not valid JSON after the campaign; backup at ${backupPath}`] : [];
 }
 
-function validateOptions({ model, configs, reps, concurrency }) {
+function validateOptions({ model, configs, reps, concurrency, ref, pluginPath }) {
   if (!isFullModelId(model)) throw new Error('--model must be a full model ID (e.g. claude-haiku-4-5-20251001), aliases are not accepted');
   if (configs.length === 0 || configs.some((config) => !CONFIGS.includes(config))) throw new Error(`--configs must list values of ${CONFIGS.join('|')}`);
   if (configs.includes('none') && configs.some((config) => PLUGIN_CONFIGS.includes(config))) {
     throw new Error('the baseline (none) is a separate campaign: run it without lite or full');
   }
+  const isExternal = configs.includes('synapsys');
+  if (isExternal && configs.length > 1) throw new Error('synapsys is a separate campaign: run it alone');
+  if (isExternal !== Boolean(pluginPath)) throw new Error('--plugin-path is required with synapsys, and only there');
+  if (isExternal && ref) throw new Error('--ref is a commit of cimosa: it cannot be used with synapsys');
   if (!Number.isInteger(reps) || reps <= 0) throw new Error('--reps must be a positive integer');
   if (!Number.isInteger(concurrency) || concurrency <= 0) throw new Error('--concurrency must be a positive integer');
 }
@@ -168,7 +172,7 @@ function buildPreflight({ claudeConfigDirectory, executable, cliVersion, model }
  */
 async function runCampaign(options) {
   const {
-    ref = null, model, configs, reps = null, taskIds = null, concurrency = 1, maxRuns = null, dryRun = false, resume = null,
+    ref = null, model, configs, reps = null, taskIds = null, concurrency = 1, maxRuns = null, dryRun = false, resume = null, pluginPath = null,
     workRoot = DEFAULT_WORK_ROOT,
     repoRoot = REPO_ROOT, tasksRoot = path.join(repoRoot, 'eval', 'tasks'), resultsRoot = path.join(repoRoot, 'eval', 'results'),
     claudeConfigDirectory = path.join(os.homedir(), '.claude'), homeDirectory = os.homedir(), executableArgsPrefix = [],
@@ -176,12 +180,14 @@ async function runCampaign(options) {
   } = options;
   const hasPlugin = configs.some((config) => PLUGIN_CONFIGS.includes(config));
   const effectiveReps = reps === null ? (hasPlugin ? DEFAULT_REPS.plugin : DEFAULT_REPS.baseline) : reps;
-  validateOptions({ model, configs, reps: effectiveReps, concurrency });
+  validateOptions({ model, configs, reps: effectiveReps, concurrency, ref, pluginPath });
+  const externalPlugin = pluginPath ? readExternalPlugin(path.resolve(pluginPath), 'synapsys') : null;
+  if (externalPlugin && externalPlugin.isDirty) throw new Error(`--plugin-path ${pluginPath} has uncommitted changes`);
   if (!claudeExecutable) throw new Error('claude.exe not found on PATH');
 
   const effectiveTaskIds = taskIds || listDefaultTaskIds(tasksRoot);
   const tasks = effectiveTaskIds.map((taskId) => loadTask(tasksRoot, taskId));
-  const sha = hasPlugin ? resolveSha(ref || 'HEAD', repoRoot) : null;
+  const sha = hasPlugin ? resolveSha(ref || 'HEAD', repoRoot) : externalPlugin && externalPlugin.sha;
   const cliVersion = readCliVersion(claudeExecutable, executableArgsPrefix);
   const preflight = buildPreflight({ claudeConfigDirectory, executable: claudeExecutable, cliVersion, model });
   const jobs = buildRunMatrix({ taskIds: effectiveTaskIds, configs, reps: effectiveReps });
@@ -208,7 +214,7 @@ async function runCampaign(options) {
 
   const shortId = buildShortCampaignId(campaignId);
   const workCampaignDirectory = path.join(workRoot, shortId);
-  const worktree = hasPlugin ? resolveWorktree(ref || 'HEAD', repoRoot) : null;
+  const plugin = hasPlugin ? resolveWorktree(ref || 'HEAD', repoRoot) : externalPlugin;
   const hashesAtStart = hashClaudeConfigFiles(claudeConfigDirectory);
   const claudeJsonBackup = backupClaudeJson(homeDirectory, workCampaignDirectory);
   const campaign = {
@@ -228,7 +234,7 @@ async function runCampaign(options) {
     log(`start ${job.runId}`);
     const result = await runOneImpl({
       task: tasksById.get(job.taskId), config: job.config, rep: job.rep, campaignId, runId: job.runId, workRunId: job.workRunId, workCampaignId: shortId,
-      model, pluginDirectory: worktree && worktree.directory, pluginRef: worktree ? (ref || 'HEAD') : null, pluginSha: worktree && worktree.sha,
+      model, pluginDirectory: plugin && plugin.directory, pluginRef: hasPlugin ? (ref || 'HEAD') : null, pluginSha: plugin && plugin.sha,
       workRoot, resultsRoot, claudeConfigDirectory, claudeExecutable, executableArgsPrefix, expectedCliVersion: cliVersion, harnessSha: campaign.harnessSha,
     });
     allResults.push(result);
@@ -242,6 +248,10 @@ async function runCampaign(options) {
     campaign.hashesAtEnd = hashClaudeConfigFiles(claudeConfigDirectory);
   }
   campaign.warnings.push(...describeHashChanges(hashesAtStart, campaign.hashesAtEnd), ...checkClaudeJson(homeDirectory, claudeJsonBackup));
+  if (externalPlugin) {
+    const current = readExternalPlugin(externalPlugin.directory, 'synapsys');
+    if (current.isDirty || current.sha !== externalPlugin.sha) campaign.warnings.push('the plugin changed during the campaign');
+  }
   Object.assign(campaign, {
     endedAt: new Date().toISOString(), outcome: poolSummary.stoppedReason || 'completed', runsStarted: poolSummary.started, runsNotStarted: poolSummary.notStarted.length, totalTokens: allResults.reduce((sum, result) => sum + (result.cost.totalTokens || 0), 0),
     modelsUsed: [...new Set(allResults.flatMap((result) => result.env.modelsUsed))].sort(),

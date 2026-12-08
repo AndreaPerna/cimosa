@@ -21,6 +21,19 @@ function resolveWorktree(ref, repoRoot = REPO_ROOT) {
   return { sha, directory };
 }
 
+// A plugin of another repository, loaded from its own folder: returns the commit, and whether the folder has uncommitted changes.
+function readExternalPlugin(pluginPath, expectedName) {
+  let name = null;
+  try {
+    name = JSON.parse(fs.readFileSync(path.join(pluginPath, '.claude-plugin', 'plugin.json'), 'utf8')).name;
+  } catch {
+    // reported below
+  }
+  if (name !== expectedName) throw new Error(`--plugin-path ${pluginPath} is not the folder of the ${expectedName} plugin`);
+  const changes = execFileSync('git', ['status', '--porcelain', '--', '.'], { cwd: pluginPath, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  return { sha: resolveSha('HEAD', pluginPath), directory: pluginPath, isDirty: changes.trim() !== '' };
+}
+
 // Removes every cached worktree and returns the removed directories.
 function pruneWorktrees(repoRoot = REPO_ROOT) {
   const worktreesDirectory = getWorktreesDirectory(repoRoot);
@@ -32,4 +45,4 @@ function pruneWorktrees(repoRoot = REPO_ROOT) {
   return names.map((name) => path.join(worktreesDirectory, name));
 }
 
-module.exports = { resolveWorktree, resolveSha, pruneWorktrees };
+module.exports = { readExternalPlugin, resolveWorktree, resolveSha, pruneWorktrees };

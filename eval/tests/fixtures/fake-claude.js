@@ -24,6 +24,10 @@ function writeResiduals() {
 }
 
 if (process.env.FAKE_CLAUDE_LOG) fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, 'model-call\n');
+if (mode === 'record') {
+  const resumeIndex = process.argv.indexOf('--resume');
+  fs.appendFileSync(`${streamFixture}.calls`, `${JSON.stringify({ prompt: fs.readFileSync(0, 'utf8'), resume: resumeIndex < 0 ? null : process.argv[resumeIndex + 1] })}\n`);
+}
 process.stdin.resume();
 writeResiduals();
 if (referenceDirectory && referenceDirectory !== '-') fs.cpSync(referenceDirectory, process.cwd(), { recursive: true });

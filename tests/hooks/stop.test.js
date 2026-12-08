@@ -380,13 +380,32 @@ test('stop blocks again when a different set of reviewers fails on the same diff
   assert.equal((await runStop(project, { ...retry, seed: false })).output.decision, 'block');
 });
 
-test('stop keeps blocking repeated noVerdict and mustReport stops', async () => {
-  const noVerdict = makeProject();
-  modify(noVerdict);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const result = await runStop(noVerdict, { ...retry, seed: false });
-    assert.match(result.output.reason, /^No verdict/);
-  }
+test('stop releases when the same verdicts are missing twice on the same diff, and blocks again after a new prompt', async () => {
+  const project = makeProject();
+  modify(project);
+  const baseShaBefore = state.readBaseSha(project.stateDir);
+  const first = await runStop(project, { ...retry, seed: false });
+  assert.match(first.output.reason, /^No verdict/);
+  const second = await runStop(project, { ...retry, seed: false });
+  assert.equal(second.output.decision, undefined);
+  assert.match(second.output.systemMessage, /NOT validated[\s\S]*No verdict/);
+  assert.equal(state.isDiffValidated(project.stateDir, currentHash(project)), false);
+  assert.equal(state.readBaseSha(project.stateDir), baseShaBefore);
+  assert.match((await runStop(project, { seed: false })).output.reason, /^No verdict/);
+});
+
+test('stop blocks again when the diff or the set of missing verdicts changed', async () => {
+  const project = makeProject();
+  modify(project);
+  await runStop(project, { ...retry, seed: false });
+  modify(project, 'more\n');
+  assert.match((await runStop(project, { ...retry, seed: false })).output.reason, /^No verdict/);
+  const { hash } = state.getReviewSnapshot(project.root, project.stateDir, []);
+  state.writeVerdict(project.stateDir, hash, reviewAgentTypes[0], { verdict: 'PASS' });
+  assert.match((await runStop(project, { ...retry, seed: false })).output.reason, /^No verdict/);
+});
+
+test('stop keeps blocking repeated mustReport stops', async () => {
   const mustReport = makeProject();
   modify(mustReport);
   for (let attempt = 0; attempt < 3; attempt += 1) {
