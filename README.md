@@ -134,7 +134,7 @@ No. Cimosa sends nothing to its maintainer. It has no online service and no anal
 Not on its own. It blocks the publish and deploy commands it recognizes. `/cimosa:release` follows the publish steps you configured, and is told to show them and wait for your yes first.
 
 **Which systems does it run on?**
-It is developed and tested on Windows 11. macOS and Linux have not been tested yet.
+It is developed and used on Windows 11. The automated hook tests also pass on macOS and Linux, but it has not been tried in real sessions there yet.
 
 **Where are the details?**
 In the [reference](docs/reference.md): every rule, every option and every known limit.

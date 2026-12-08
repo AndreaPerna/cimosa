@@ -2,7 +2,7 @@
 
 How every rule behaves, how to configure it, and the limits to know before relying on it. For an overview and the installation, see the [README](../README.md).
 
-Developed and tested on Windows 11; macOS and Linux have not been tested.
+Developed and used on Windows 11. The automated hook tests also pass on macOS and Linux; real sessions there have not been tried.
 
 ## Prerequisites
 
