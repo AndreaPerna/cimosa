@@ -28,7 +28,7 @@ Read `research.md` and `design.md` first. Start from commit f45438e or later. Ru
 ## 3. Tasks
 
 - [x] 3.1 `c1-feature-reservations`, three prompts.
-- [ ] 3.2 `c2-bug-ledger`, two prompts.
+- [x] 3.2 `c2-bug-ledger`, two prompts.
 - [ ] 3.3 `c3-refactor-pipeline`, two prompts.
 
 For each: `node eval/validate-tasks.js <id>` passes, the hidden tests use only what `SPEC.md` states, `maxTurns` is 150, `timeoutMin` is 60, and the allowed commands are the same for all configs.
