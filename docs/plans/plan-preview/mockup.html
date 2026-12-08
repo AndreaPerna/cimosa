@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anteprima del piano</title>
+<style>
+:root { color-scheme: light dark;
+  --mat:#e3ebe7; --grid:#b9cac2; --panel:#fbfdfc; --ink:#1d2322; --soft:#56625e; --line:#ccd8d2; --thread:#c0392f;
+  --pad-top:#fdfefd; --pad-side-a:#dfe7e3; --pad-side-b:#bccbc4; --label:#fff; --warn:#f3c14b; --warn-bg:#fff3d1; --pick:#dcefe5; }
+@media (prefers-color-scheme: dark) { :root {
+  --mat:#1b2422; --grid:#33433e; --panel:#232d2a; --ink:#eef4f1; --soft:#a9b8b2; --line:#3c4b46; --thread:#ec6a5e;
+  --pad-top:#4b5b55; --pad-side-a:#3b4944; --pad-side-b:#2b3733; --label:#2b3733; --warn-bg:#463a1a; --pick:#2f4a3f; } }
+* { box-sizing:border-box }
+body { margin:0; height:100vh; display:grid; grid-template-columns:minmax(0,1.75fr) minmax(310px,1fr); background:var(--mat); color:var(--ink);
+  font:15px/1.5 "Avenir Next","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif }
+h1,h2,h3,p,ul,dl { margin:0 } h1 { font-size:25px; line-height:1.2; letter-spacing:-.015em } h2 { font-size:20px; line-height:1.25 } h3 { font-size:15px }
+.scene { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0 }
+.intro { padding:22px 26px 0; max-width:62ch } .intro p { color:var(--soft); margin-top:5px }
+#map { flex:1; min-height:0; width:100%; display:block }
+.side { background:var(--panel); border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0 }
+#panel { flex:1; overflow:auto; padding:22px 22px 28px }
+button,textarea { font:inherit; color:inherit } button { cursor:pointer }
+:focus-visible { outline:3px solid var(--thread); outline-offset:2px }
+.step { cursor:pointer; outline:none }
+.step .lift { transition:transform .18s ease-out } .step:hover .lift,.step:focus-visible .lift { transform:translateY(-7px) }
+.step .halo { opacity:0 } .step[aria-pressed=true] .halo,.step.linked .halo,.step:focus-visible .halo { opacity:1 }
+.dim .step:not(.linked) { opacity:.35 }
+.tag { display:flex; justify-content:center } .tag>div { background:var(--label); border:1.6px solid var(--ink); border-bottom-width:3px; border-radius:11px; padding:4px 10px 5px; font-size:16.5px; line-height:1.22; font-weight:600; text-align:center; color:var(--ink) }
+.tag b { color:var(--thread); margin-right:5px } .step[aria-pressed=true] .tag>div { background:var(--pick) }
+#tip { position:fixed; z-index:2; width:250px; padding:10px 13px; border-radius:10px; background:var(--ink); color:var(--panel); font-size:14px; line-height:1.4; pointer-events:none; visibility:hidden }
+.group { margin-top:24px } .group>h3 { margin-bottom:8px }
+.item { padding:11px 0; border-top:1px solid var(--line) } .item strong { display:block } .item p { color:var(--soft) }
+.code { display:inline-block; min-width:29px; padding:0 6px; margin-right:7px; border-radius:6px; font-size:13px; font-weight:700; text-align:center; background:var(--ink); color:var(--panel) } .code.r { background:var(--warn); color:#2c2205 }
+.links { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px }
+.plain { border:0; background:none; padding:2px 0; color:var(--soft); text-decoration:underline; text-underline-offset:3px; font-size:14px }
+textarea { display:block; width:100%; margin-top:7px; padding:8px 10px; border:1.5px solid var(--line); border-radius:8px; background:var(--mat); resize:vertical }
+[hidden] { display:none !important } ul { padding-left:19px } code { font-family:ui-monospace,Consolas,monospace; font-size:13px; overflow-wrap:anywhere }
+details { border-top:1px solid var(--line); padding:10px 0 } summary { cursor:pointer; font-weight:600 } details ul { margin-top:7px }
+.foot { padding:13px 22px; border-top:1px solid var(--line); display:flex; gap:12px; align-items:center; justify-content:space-between; font-size:14px }
+.main { border:1.6px solid var(--ink); border-bottom-width:3px; border-radius:10px; padding:7px 14px; background:var(--pick); font-weight:600 } .main:disabled { opacity:.45; cursor:default }
+@media (max-width:760px) { body { display:block; height:auto } #map { height:64vh } .side { border-left:0; border-top:1px solid var(--line) } .foot { position:sticky; bottom:0; background:var(--panel) } }
+@media (prefers-reduced-motion:reduce) { .step .lift { transition:none } }
+</style>
+</head>
+<body>
+<main class="scene"><div class="intro"><h1 id="title"></h1><p id="goal"></p></div><svg id="map" role="group" aria-label="Passi del piano"></svg></main>
+<aside class="side"><div id="panel" aria-live="polite"></div><div class="foot"><span id="count"></span><button class="main" id="copy" disabled>Copia le correzioni</button></div></aside>
+<div id="tip" role="tooltip"></div>
+
+<script type="application/json" id="plan">
+{"title":"Accesso con Google","goal":"Piano di esempio. Chi ha già un account entra anche con Google, senza crearne un secondo.",
+"steps":[
+{"id":"S1","kind":"data","title":"Tabella identità","brief":"Una nuova tabella collega ogni utente ai suoi accessi esterni.","text":"Aggiunge la tabella identities con utente, provider e identificativo esterno. La coppia provider e identificativo è unica. La tabella utenti non cambia.","files":["db/migrations/012_identities.sql","src/db/identities.ts"],"check":"La migrazione va avanti e indietro su una copia dei dati."},
+{"id":"S2","kind":"config","title":"Chiavi di Google","brief":"Legge le chiavi dall'ambiente e si ferma subito se mancano.","text":"Aggiunge le due variabili alla configurazione e le valida all'avvio. Senza chiavi il pulsante Google non compare e il resto funziona come oggi.","files":["src/config.ts",".env.example"],"check":"L'app parte con e senza le chiavi."},
+{"id":"S3","kind":"logic","title":"Scambio con Google","brief":"Gestisce andata e ritorno da Google e verifica la risposta.","text":"Due rotte: una manda l'utente da Google, l'altra riceve il codice, controlla lo state e legge il profilo. Una risposta non valida riporta al login con un messaggio chiaro.","files":["src/auth/google.ts","src/routes/auth.ts"],"check":"Uno state alterato viene rifiutato."},
+{"id":"S4","kind":"security","title":"Unione degli account","brief":"Se l'email esiste già, chiede la password prima di collegare.","text":"Quando l'email di Google corrisponde a un account esistente, l'utente conferma la password una volta sola. Solo dopo l'identità viene collegata.","files":["src/auth/link-account.ts"],"check":"Senza password corretta nessun account viene collegato."},
+{"id":"S5","kind":"ui","title":"Pulsante nel login","brief":"Aggiunge il pulsante Google sopra il modulo attuale.","text":"Riusa il componente Button. Durante il passaggio a Google il pulsante è disattivato. Gli errori compaiono nello stesso punto di quelli attuali.","files":["src/pages/login.tsx"],"check":"Il pulsante si usa anche da tastiera."},
+{"id":"S6","kind":"test","title":"Prova completa","brief":"Percorre nel browser i tre casi principali.","text":"Tre percorsi: utente nuovo, utente già registrato, accesso annullato su Google. Google è simulato in locale.","files":["tests/e2e/google-login.spec.ts"],"check":"I tre percorsi passano."},
+{"id":"S7","kind":"docs","title":"Guida all'attivazione","brief":"Spiega come ottenere le chiavi e attivare l'accesso.","text":"Una sezione nel README con i passaggi nella console di Google e le variabili da impostare.","files":["README.md"],"check":"I passaggi portano a un accesso funzionante in locale."}],
+"decisions":[
+{"id":"D1","title":"Email già registrata","text":"Si collega l'account esistente dopo la password.","instead":"Creare un secondo account separato.","steps":["S1","S4"]},
+{"id":"D2","title":"Solo Google, per ora","text":"Nessun sistema generico per altri provider.","instead":"Preparare subito anche GitHub e Apple.","steps":["S3"]}],
+"risks":[
+{"id":"R1","title":"Furto di un account","text":"Collegare solo in base all'email aprirebbe account altrui. La password richiesta in S4 lo impedisce.","steps":["S4"]},
+{"id":"R2","title":"Migrazione in produzione","text":"La tabella è nuova e non tocca i dati esistenti. Si annulla eliminandola.","steps":["S1"]}],
+"criteria":["Un utente nuovo entra con Google","Un utente esistente non ottiene un doppio account","Senza chiavi il login attuale resta uguale"],
+"out":["Accesso con altri provider","Scollegare Google dal profilo"]}
+</script>
+<script>
+const plan = JSON.parse(document.getElementById('plan').textContent), $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg', notes = new Map(); let picked = null;
+function el(tag, attrs = {}, ...kids) { const n = document.createElement(tag); for (const k in attrs) k.startsWith('on') ? n[k] = attrs[k] : n.setAttribute(k, attrs[k]); n.append(...kids.filter(k => k != null)); return n }
+function svg(tag, attrs = {}, ...kids) { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); n.append(...kids); return n }
+
+// Isometric geometry: ground x goes down-right, ground y down-left, z up.
+const iso = (x, y, z = 0) => [(x - y) * .866, (x + y) * .5 - z];
+const str = pts => pts.map(p => p.map(v => v.toFixed(1)).join()).join(' ');
+function hull(pts) { pts = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cross = (o, a, b) => (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]);
+  const half = ps => { const h = []; for (const p of ps) { while (h.length > 1 && cross(h[h.length-2], h[h.length-1], p) <= 0) h.pop(); h.push(p) } h.pop(); return h }; return [...half(pts), ...half(pts.reverse())] }
+const ring = (cx, cy, r, n = 40) => Array.from({ length:n }, (_, i) => [cx + r*Math.cos(i/n*2*Math.PI), cy + r*Math.sin(i/n*2*Math.PI)]);
+function slab(cx, cy, w, d, r) { const pts = []; [[1,1,0],[-1,1,1],[-1,-1,2],[1,-1,3]].forEach(([sx, sy, q]) => { for (let i = 0; i <= 8; i++) { const a = (q + i/8)*Math.PI/2; pts.push([cx + sx*(w/2-r) + r*Math.cos(a), cy + sy*(d/2-r) + r*Math.sin(a)]) } }); return pts }
+function prism(shape, z, h, tone, sw = 1.8) { const at = k => shape.map(([x, y]) => iso(x, y, k)), line = { stroke:'#1d2322', 'stroke-width':sw, 'stroke-linejoin':'round' };
+  return svg('g', {}, svg('polygon', { points:str(hull([...at(z), ...at(z+h)])), fill:`url(#${tone}-side)`, ...line }), svg('polygon', { points:str(at(z+h)), fill:`url(#${tone}-top)`, ...line, 'stroke-width':sw*.75 })) }
+const face = (pts, attrs) => svg('polygon', { points:str(pts.map(p => iso(...p))), stroke:'#1d2322', 'stroke-width':1.4, 'stroke-linejoin':'round', ...attrs });
+const stroke = (pts, attrs) => svg('polyline', { points:str(pts.map(p => iso(...p))), fill:'none', stroke:'#1d2322', 'stroke-width':2, 'stroke-linecap':'round', 'stroke-linejoin':'round', ...attrs });
+
+const Z = 20;
+const draw = {
+  data: () => [0,1,2].map(i => prism(ring(0, 0, 31), Z + i*17, 15, 'lilac')),
+  logic: () => [0,1,2].flatMap(i => { const z = Z + i*19; return [prism(slab(0, 0, 54, 54, 5), z, 17, 'blue'), stroke([[-16,27,z+9],[4,27,z+9]], {}), svg('circle', { cx:iso(16,27,z+9)[0], cy:iso(16,27,z+9)[1], r:2.6, fill:'#5cc08a', stroke:'#1d2322' })] }),
+  config: () => { const gear = Array.from({ length:64 }, (_, i) => { const a = i/64*2*Math.PI, r = i % 8 < 4 ? 41 : 31; return [r*Math.cos(a), r*Math.sin(a)] });
+    const line = { stroke:'#1d2322', 'stroke-width':1.6, 'stroke-linejoin':'round' }, layers = [];
+    for (let z = Z; z < Z+14; z += 1) layers.push(svg('polygon', { points:str(gear.map(([x,y]) => iso(x,y,z))), fill:'#d79a2b', stroke: z === Z ? '#1d2322' : '#d79a2b', 'stroke-width': z === Z ? 3 : .8 }));
+    return [...layers, svg('polygon', { points:str(gear.map(([x,y]) => iso(x,y,Z+14))), fill:'url(#yellow-top)', ...line }), svg('polygon', { points:str(ring(0,0,13).map(([x,y]) => iso(x,y,Z+14))), fill:'#8a5f14', ...line })] },
+  ui: () => [prism(slab(0, 8, 78, 52, 6), Z, 5, 'pad'), ...[0,1,2].map(i => stroke([[-26,2+i*8,Z+5],[26,2+i*8,Z+5]], { 'stroke-width':3.5, stroke:'#9fb0a9', 'stroke-dasharray':'4 4.5', 'stroke-linecap':'butt' })),
+    face([[-39,-20,Z+3],[39,-20,Z+3],[39,-20,Z+59],[-39,-20,Z+59]], { fill:'#37413e', 'stroke-width':3 }), face([[-34,-20,Z+9],[34,-20,Z+9],[34,-20,Z+54],[-34,-20,Z+54]], { fill:'#fff' }),
+    face([[-34,-20,Z+46],[34,-20,Z+46],[34,-20,Z+54],[-34,-20,Z+54]], { fill:'#f2a58f' }), face([[-20,-20,Z+28],[20,-20,Z+28],[20,-20,Z+38],[-20,-20,Z+38]], { fill:'#bfe3d0' }), stroke([[-20,-20,Z+20],[10,-20,Z+20]], { stroke:'#9fb0a9' })],
+  test: () => [prism(ring(0, 0, 41), Z, 16, 'green'), stroke([[-19,3,Z+16],[-3,17,Z+16],[20,-17,Z+16]], { 'stroke-width':8.5 }), stroke([[-19,3,Z+16],[-3,17,Z+16],[20,-17,Z+16]], { 'stroke-width':4.5, stroke:'#fff' })],
+  docs: () => [...[0,1,2].map(i => prism(slab(i*3-3, 3-i*3, 58, 74, 4), Z + i*7, 5, 'pad')), ...[0,1,2,3].map(i => stroke([[-17,-19+i*13,Z+19],[i === 3 ? 6 : 22,-19+i*13,Z+19]], { stroke: i ? '#8fa39b' : '#c0392f', 'stroke-width':3 }))],
+  security: () => { const arc = Array.from({ length:17 }, (_, i) => { const a = Math.PI - i/16*Math.PI; return [17*Math.cos(a), 0, Z+50 + 19*Math.sin(a)] }), bow = [[-17,0,Z+34], ...arc, [17,0,Z+34]];
+    return [stroke(bow, { 'stroke-width':10.5 }), stroke(bow, { 'stroke-width':6.5, stroke:'#c9d3cf' }), prism(slab(0, 0, 62, 30, 6), Z, 40, 'peach'), svg('circle', { cx:iso(0,15,Z+23)[0], cy:iso(0,15,Z+23)[1], r:5, fill:'#1d2322' }), stroke([[0,15,Z+22],[0,15,Z+11]], { 'stroke-width':4 })] }
+};
+
+const tones = { pad:['var(--pad-top)','var(--pad-top)','var(--pad-side-a)','var(--pad-side-b)'], blue:['#e3f1ff','#b7d8f7','#a3cbf0','#6fa3d3'], lilac:['#f0e8ff','#d3c0f3','#c6b1ec','#9579cb'], yellow:['#fff0c2','#f8cf6b','#eebd50','#c98c22'], green:['#dcf6e6','#a4dfbd','#8fd2ad','#58a67c'], peach:['#ffe6dd','#f7b8a4','#f1a48d','#cf7259'] };
+const map = $('map'), defs = svg('defs');
+for (const [name, [a, b, c, d]] of Object.entries(tones)) for (const [part, from, to, y] of [['top', a, b, 1], ['side', c, d, 0]])
+  defs.append(svg('linearGradient', { id:`${name}-${part}`, x1:0, y1:0, x2:1, y2:y }, svg('stop', { offset: y ? 0 : .35, style:`stop-color:${from}` }), svg('stop', { offset: y ? 1 : .65, style:`stop-color:${to}` })));
+const U = 206, cell = U/6, corner = (x, y) => iso(x*cell, y*cell);
+defs.append(svg('pattern', { id:'grid', width:cell*1.732, height:cell, patternUnits:'userSpaceOnUse' }, svg('path', { d:`M0 ${cell/2}L${cell*.866} 0L${cell*1.732} ${cell/2}L${cell*.866} ${cell}Z`, fill:'none', style:'stroke:var(--grid)', 'stroke-width':1 })));
+map.append(defs);
+
+// Steps run in order along a path that turns at the end of each row.
+const n = plan.steps.length, cols = Math.max(1, Math.ceil(Math.sqrt(n)));
+const spots = plan.steps.map((_, i) => { const row = Math.floor(i/cols), col = i % cols; return [(row % 2 ? cols-1-col : col)*U, row*U] });
+const centers = spots.map(([x, y]) => iso(x, y)), xs = centers.map(c => c[0]), ys = centers.map(c => c[1]);
+const box = [Math.min(...xs)-118, Math.min(...ys)-105, Math.max(...xs)-Math.min(...xs)+236, Math.max(...ys)-Math.min(...ys)+225];
+map.setAttribute('viewBox', box.join(' '));
+map.append(svg('rect', { x:box[0]-3000, y:box[1]-3000, width:box[2]+6000, height:box[3]+6000, fill:'url(#grid)' }));
+map.append(svg('polyline', { points:str(centers), fill:'none', style:'stroke:var(--thread)', 'stroke-width':4.5, 'stroke-linecap':'round', 'stroke-dasharray':'13 9' }));
+for (let i = 1; i < n; i++) { const [ax, ay] = spots[i-1], [bx, by] = spots[i], dx = Math.sign(bx-ax), dy = Math.sign(by-ay), x = bx-dx*78, y = by-dy*78;
+  map.append(svg('polygon', { points:str([[x+dx*10, y+dy*10], [x-dx*10-dy*11, y-dy*10-dx*11], [x-dx*10+dy*11, y-dy*10+dx*11]].map(p => iso(...p))), style:'fill:var(--thread)' })) }
+
+const touching = (list, id) => list.filter(x => x.steps.includes(id)), nodes = {};
+plan.steps.map((s, i) => [s, i]).sort((a, b) => centers[a[1]][1] - centers[b[1]][1]).forEach(([s, i]) => {
+  const tag = el('div', { class:'tag' }, el('div', {}, el('b', {}, s.id), s.title)), hold = svg('foreignObject', { x:-88, y:54, width:176, height:62 }, tag);
+  const pins = [...touching(plan.decisions, s.id), ...touching(plan.risks, s.id)].map((x, k) => { const risk = x.id[0] === 'R', at = iso(58, -58, 0);
+    return svg('g', { transform:`translate(${at[0]-8 + k*-3},${at[1]-26 - k*25})` }, svg('rect', { x:-16, y:-11, width:32, height:22, rx:7, stroke:'#1d2322', 'stroke-width':1.5, style:`fill:${risk ? 'var(--warn)' : 'var(--ink)'}` }), Object.assign(svg('text', { 'text-anchor':'middle', y:4.5, 'font-size':13, 'font-weight':700, style:`fill:${risk ? '#2c2205' : 'var(--panel)'}` }), { textContent:x.id })) });
+  const g = svg('g', { class:'step', transform:`translate(${centers[i]})`, tabindex:0, role:'button', 'aria-pressed':false, 'aria-label':`${s.id}, ${s.title}. ${s.brief}` },
+    svg('polygon', { class:'halo', points:str(slab(0, 0, 148, 148, 24).map(([x, y]) => iso(x, y))), style:'fill:var(--pick);stroke:var(--thread)', 'stroke-width':2.5 }),
+    svg('g', { class:'lift' }, prism(slab(0, 0, 124, 124, 18), 0, Z, 'pad'), ...draw[s.kind in draw ? s.kind : 'logic'](), ...pins), hold);
+  const show = () => { const r = g.getBoundingClientRect(), tip = $('tip'); tip.textContent = s.brief; tip.style.left = Math.max(8, Math.min(innerWidth-258, r.left + r.width/2 - 125)) + 'px'; tip.style.top = Math.max(8, r.top - tip.offsetHeight - 6) + 'px'; tip.style.visibility = 'visible' };
+  const hide = () => $('tip').style.visibility = 'hidden';
+  g.onmouseenter = g.onfocus = show; g.onmouseleave = g.onblur = hide;
+  g.onclick = () => pick(picked === s.id ? null : s.id); g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.onclick() } };
+  nodes[s.id] = g; map.append(g);
+});
+
+function pick(id) { picked = id; for (const k in nodes) nodes[k].setAttribute('aria-pressed', k === id); render() }
+function link(ids) { map.classList.toggle('dim', !!ids); for (const k in nodes) nodes[k].classList.toggle('linked', !!ids && ids.includes(k)) }
+function note(id) { const area = el('textarea', { rows:2, 'aria-label':`Correzione per ${id}`, placeholder:'Cosa cambieresti?', oninput:e => { e.target.value.trim() ? notes.set(id, e.target.value.trim()) : notes.delete(id); count() } }); area.value = notes.get(id) || ''; area.hidden = !notes.has(id);
+  return el('div', {}, el('button', { class:'plain', onclick:() => { area.hidden = false; area.focus() } }, `Correggi ${id}`), area) }
+function item(x) { return el('div', { class:'item', onmouseenter:() => link(x.steps), onmouseleave:() => link(null) }, el('strong', {}, el('span', { class:'code' + (x.id[0] === 'R' ? ' r' : '') }, x.id), x.title), el('p', {}, x.text), x.instead ? el('p', {}, 'In alternativa: ' + x.instead) : null, note(x.id)) }
+const group = (title, list) => list.length ? el('section', { class:'group' }, el('h3', {}, title), ...list.map(item)) : null;
+const fold = (title, list, code) => el('details', {}, el('summary', {}, `${title} (${list.length})`), el('ul', {}, ...list.map(t => el('li', {}, code ? el('code', {}, t) : t))));
+function render() { link(null); const s = plan.steps.find(s => s.id === picked), kids = s ? [
+    el('button', { class:'plain', onclick:() => pick(null) }, 'Torna a tutto il piano'), el('h2', { style:'margin-top:12px' }, `${s.id}  ${s.title}`), el('p', { style:'margin:8px 0 6px' }, s.text), note(s.id),
+    el('section', { class:'group' }, el('h3', {}, 'Fatto quando'), el('p', {}, s.check)), el('section', { class:'group' }, el('h3', {}, 'File toccati'), el('ul', {}, ...s.files.map(f => el('li', {}, el('code', {}, f))))),
+    group('Decisioni collegate', touching(plan.decisions, s.id)), group('Rischi collegati', touching(plan.risks, s.id))]
+  : [el('h2', {}, 'Da controllare prima di approvare'), group('Decisioni', plan.decisions), group('Rischi', plan.risks),
+    el('section', { class:'group' }, el('h3', {}, 'Il resto del piano'), fold('Criteri di accettazione', plan.criteria), fold('Fuori dal piano', plan.out), fold('File toccati', [...new Set(plan.steps.flatMap(s => s.files))], true))];
+  $('panel').replaceChildren(...kids.filter(Boolean)); $('panel').scrollTop = 0 }
+function count() { $('copy').disabled = !notes.size; $('copy').textContent = 'Copia le correzioni'; $('count').textContent = notes.size ? `Correzioni scritte: ${notes.size}` : 'Nessuna correzione' }
+$('copy').onclick = async () => { const text = [...notes].map(([id, t]) => `${id}: ${t}`).join('\n'); try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copiate' } catch { prompt('Copia il testo e incollalo in chat', text) } };
+$('title').textContent = plan.title; $('goal').textContent = plan.goal; render(); count();
+</script>
+</body>
+</html>
