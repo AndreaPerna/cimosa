@@ -16,6 +16,7 @@ test('hooks.json registers the expected events, matchers and timeouts in exec fo
   const judgeMatcher = '^cimosa:(anti-cheat-judge|reviewer-(correctness|tests))$';
   assert.deepEqual(summary, [
     ['SessionStart', 'startup|resume|clear|compact|fork', 'session-start.js', 10],
+    ['UserPromptSubmit', null, 'turn-start.js', 30],
     ['PreToolUse', 'Bash|PowerShell', 'pre-bash.js', 10],
     ['PreToolUse', 'Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob', 'pre-file.js', 10],
     ['PreToolUse', '^mcp__plugin_cimosa_github__', 'pre-mcp.js', 10],

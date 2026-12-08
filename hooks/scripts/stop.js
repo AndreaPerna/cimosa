@@ -35,6 +35,25 @@ function isAlreadyHandled(tracking) {
   return isEmpty || state.isDiffValidated(tracking.stateDir, hash) || state.readEscapedHash(tracking.stateDir) === hash;
 }
 
+// True when the code is the same as when the turn started: checks would say nothing about this turn.
+function isTurnWithoutChanges({ stateDir }, sessionId, code) {
+  return Boolean(sessionId && code) && state.readTurn(stateDir, sessionId)?.hash === code.hash;
+}
+
+// The pending work stays unvalidated: the next turn that changes code checks all of it.
+function buildPendingWorkNotice({ stateDir }, code) {
+  if (code.isEmpty || state.isDiffValidated(stateDir, code.hash)) return null;
+  return { systemMessage: 'Earlier changes in this project are NOT validated yet. This turn changed no code, so the checks did not run; they run at the end of the next turn that does.' };
+}
+
+// A running subagent can still change files, so its turn stays open and keeps the snapshot taken at the start.
+function closeTurn({ root, stateDir }, input, testPaths) {
+  const tasks = Array.isArray(input.background_tasks) ? input.background_tasks : [];
+  if (!input.session_id || tasks.some((task) => task?.type === 'subagent' && task.status === 'running')) return;
+  const code = state.getCodeSnapshot(root, stateDir, testPaths);
+  state.writeTurn(stateDir, input.session_id, { hash: code?.hash ?? null, isOpen: false });
+}
+
 function hasTestEvidence(lastAssistantMessage, testCommand) {
   const message = typeof lastAssistantMessage === 'string' ? lastAssistantMessage : '';
   const commandIndex = message.indexOf(testCommand);
@@ -134,6 +153,8 @@ function recordValidation(tracking, validatedHash, testPaths, warnings) {
   const newBaseSha = state.advanceBaseSha(root, stateDir);
   state.markDiffValidated(stateDir, state.getDiffSnapshot(root, newBaseSha).hash);
   state.markReviewed(stateDir, state.getReviewSnapshot(root, stateDir, testPaths).hash);
+  const code = state.getCodeSnapshot(root, stateDir, testPaths);
+  if (code) state.markDiffValidated(stateDir, code.hash);
   state.deleteDiffFiles(stateDir);
 }
 
@@ -187,6 +208,17 @@ async function runStopChecks(input, config, tracking, warnings) {
   return null;
 }
 
+async function decideStop(input, config, tracking, warnings) {
+  if (tracking && isAlreadyHandled(tracking)) return finish(null, warnings);
+  if (tracking) {
+    const code = state.getCodeSnapshot(tracking.root, tracking.stateDir, config.testPaths);
+    if (isTurnWithoutChanges(tracking, input.session_id, code)) return buildPendingWorkNotice(tracking, code);
+    tracking.review = state.getReviewSnapshot(tracking.root, tracking.stateDir, config.testPaths);
+  }
+  const output = await runStopChecks(input, config, tracking, warnings);
+  return finish(output, warnings, isNoProgressRepeat(input, tracking, output));
+}
+
 async function handleStop(input) {
   const workingDirectory = input.cwd || process.cwd();
   const gitState = state.getGitState(workingDirectory);
@@ -196,10 +228,9 @@ async function handleStop(input) {
 
   const warnings = [];
   const tracking = openDiffTracking(gitState, warnings);
-  if (tracking && isAlreadyHandled(tracking)) return finish(null, warnings);
-  if (tracking) tracking.review = state.getReviewSnapshot(tracking.root, tracking.stateDir, config.testPaths);
-  const output = await runStopChecks(input, config, tracking, warnings);
-  return finish(output, warnings, isNoProgressRepeat(input, tracking, output));
+  const decision = await decideStop(input, config, tracking, warnings);
+  if (tracking && decision?.decision !== 'block') closeTurn(tracking, input, config.testPaths);
+  return decision;
 }
 
 runHookAsync(handleStop);

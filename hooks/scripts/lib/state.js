@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { normalizePath, isSensitivePath } = require('./match');
-const { isReviewExempt } = require('./review-exemption');
+const { isReviewExempt, isDocumentChange } = require('./review-exemption');
 
 const MISSING_DATA_DIR_WARNING =
   'CLAUDE_PLUGIN_DATA is not set: state-dependent rules (review gate, stop skip) are disabled';
@@ -158,11 +158,11 @@ function takeDiffSnapshot(root, stateDir) {
   return { snapshot: { ...getDiffSnapshot(root, null), isEmpty: false }, isBaseUnreachable: true, isBaseMissing: false, warning: snapshot.warning };
 }
 
-function listReviewableIds(root, base, testPaths) {
+function listChangeIds(root, base, testPaths, isExempt) {
   if (!isReachableObject(root, base)) return null;
   try {
     const changes = listChanges(root, base);
-    return changes && changes.filter((change) => !isReviewExempt(change, testPaths)).map((change) => JSON.stringify([change, readContentId(root, change)])).sort();
+    return changes && changes.filter((change) => !isExempt(change, testPaths)).map((change) => JSON.stringify([change, readContentId(root, change)])).sort();
   } catch {
     return null;
   }
@@ -172,9 +172,16 @@ function listReviewableIds(root, base, testPaths) {
 // When they cannot be listed nothing is exempt and the key falls back to the whole diff.
 function getReviewSnapshot(root, stateDir, testPaths) {
   const baseSha = readBaseSha(stateDir);
-  const ids = listReviewableIds(root, resolveDiffBase(root, baseSha), testPaths);
+  const ids = listChangeIds(root, resolveDiffBase(root, baseSha), testPaths, isReviewExempt);
   if (ids) return { hash: diffHash(`review:${ids.join('\n')}`), isEmpty: ids.length === 0 };
   return { hash: diffHash(`unlisted:${baseSha}:${takeDiffSnapshot(root, stateDir).snapshot.hash}`), isEmpty: false };
+}
+
+// Every change against baseSha except documents, the same whether or not it is committed; null when it cannot be told.
+function getCodeSnapshot(root, stateDir, testPaths) {
+  const baseSha = readBaseSha(stateDir);
+  const ids = baseSha && listChangeIds(root, baseSha, testPaths, isDocumentChange);
+  return ids ? { hash: diffHash(`code:${ids.join('\n')}`), isEmpty: ids.length === 0 } : null;
 }
 
 function readJsonOrNull(file) {
@@ -262,6 +269,11 @@ function readAgentHash(stateDir, agentId) {
   const record = readJsonOrNull(getAgentRecordPath(stateDir, agentId));
   return record && typeof record.hash === 'string' ? record.hash : null;
 }
+
+// One file per session: { hash of the code snapshot (null when unknown), isOpen }.
+const getTurnPath = (stateDir, sessionId) => path.join(stateDir, 'turns', `${sessionId.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+const readTurn = (stateDir, sessionId) => readJsonOrNull(getTurnPath(stateDir, sessionId));
+const writeTurn = (stateDir, sessionId, turn) => writeFileAtomic(getTurnPath(stateDir, sessionId), JSON.stringify(turn));
 
 // Exclusive creation: true only for the caller that created the marker, so a round is counted once per hash.
 function claimFailedRound(stateDir, diffHashValue) {
@@ -355,6 +367,9 @@ module.exports = {
   diffHash,
   getDiffSnapshot,
   getReviewSnapshot,
+  getCodeSnapshot,
+  readTurn,
+  writeTurn,
   writeFileAtomic,
   readBaseSha,
   writeBaseSha,

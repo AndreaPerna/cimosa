@@ -32,7 +32,7 @@ Or interactively in Claude Code: `/plugin`.
 ## Levels and `/cimosa:level`
 
 - `lite` (default when the config is missing or invalid): guidance plus the security blocks, which are always on.
-- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of the work, confirmation before the file tools edit `.cimosa/config.json`, `.claude/settings*.json` or the plugin directory, and mandatory review (anti-cheat judge plus two reviewers), except when only documents or exempt config files changed (see Stop checks).
+- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of every turn that changed code, confirmation before the file tools edit `.cimosa/config.json`, `.claude/settings*.json` or the plugin directory, and mandatory review (anti-cheat judge plus two reviewers), except when only documents or exempt config files changed (see Stop checks).
 
 Change the level with `/cimosa:level lite` or `/cimosa:level full`. In `full` the edit of `.cimosa/config.json` asks for your confirmation. Only you can run the command. Hooks read the level on every call, so a change applies immediately; only the session start message is updated at the next session.
 
@@ -100,11 +100,12 @@ Both commands are user-only: the model cannot invoke them.
 
 ## Stop checks
 
-At the end of the work, in `full`, the Stop hook runs lint, typecheck, architecture and test, requires the final message to show the test command and its output, then requires a PASS from the judge and the two reviewers on the reviewable part of the current diff.
+At the end of a turn that changed code, in `full`, the Stop hook runs lint, typecheck, architecture and test, requires the final message to show the test command and its output, then requires a PASS from the judge and the two reviewers on the reviewable part of the current diff.
 
+- Turns without changes: a question, or a turn that writes only documents (the exempt documents below), runs no checks and no review. The code is compared with its state when you sent the prompt; everything except those documents counts, `.cimosa/config.json` included, and committing earlier work is not a change. If earlier changes are still not validated the turn ends with a one-line warning, and the next turn that changes code checks all of them. An interrupted turn, or one that ends while a subagent is running, stays open: its changes count in the next turn.
 - Native cap: Claude Code lets a Stop hook block at most 8 consecutive times (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`). After that the work can close with failing checks.
 - Time limit: Cimosa sets no limit of its own on lint, typecheck, architecture and test. The Stop hook `timeout` in `hooks/hooks.json` is 24 h, because omitting it would apply Claude Code's default of 600 s. A command that never ends (for example a test runner in watch mode) holds the turn until you interrupt it or the hook times out.
-- Review exemption: the checks and the test evidence apply to every diff, the review only to its reviewable part. The list is fixed:
+- Review exemption: when the checks run, they and the test evidence apply to the whole diff, the review only to its reviewable part. The list is fixed:
   - Exempt config: `.cimosa/config.json` and `.vscode/extensions.json` at the project root, `.editorconfig` and `.prettierignore` in any directory.
   - Exempt documents (any letter case): `.md`, `.markdown`, `.rst`, `.adoc`, `.pdf`, `.docx`, `.doc`, `.odt`, `.pptx` and `.xlsx` anywhere; `.txt` and raster images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) under a `docs/` or `doc/` directory; `LICENSE`, `NOTICE`, `CHANGELOG` and `README` with no extension or `.txt`.
   - Reviewed even with a document extension, because they steer agents, tests or builds: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md` and `REVIEW.md`; anything under `skills/`, `agents/`, `commands/`, `prompts/`, `hooks/` or a directory whose name starts with a dot (`.claude/`, `.github/`, `.cursor/`, ...); files that match `testPaths`; `requirements*.txt` and similar build files; links and executable files.
@@ -112,7 +113,7 @@ At the end of the work, in `full`, the Stop hook runs lint, typecheck, architect
 - Documents next to code: verdicts, running reviewers and failed rounds belong to the reviewable part. Writing a document does not ask for a new review of code that already passed, committed or not; any change to a reviewable file does. The reviewers still see the whole diff. If the changes cannot be listed, the review is required.
 - Verdicts: recorded from the report a reviewer delivers with the `SubagentHandback` tool, or from its final message. A later message without a verdict line changes nothing, and a FAIL is never replaced by a PASS from the same agent: run a new one.
 - Reviewers still running: when no verdict is FAIL and every missing reviewer is listed by Claude Code as a running subagent that started on the current reviewable changes, the turn can end with a warning that the work is NOT validated yet. Nothing is recorded, and the gate applies again at the next stop. In any other case a missing verdict blocks.
-- Release without progress: when a check command or the review round fails a second time in a row, in the same stop chain (`stop_hook_active`, no new prompt in between), with the same cause (same failing command, or same set of failing reviewers) and an unchanged diff, the hook stops blocking and shows a warning (`systemMessage`) that the work is NOT validated, naming the cause. The first failure always blocks. A release never validates the diff, never advances baseSha and never touches verdicts: the next prompt starts over and blocks again. A changed diff or a different cause blocks as before, and so do missing verdicts and the missing test evidence. The failing check runs once more before the release (no caching).
+- Release without progress: when a check command or the review round fails a second time in a row, in the same stop chain (`stop_hook_active`, no new prompt in between), with the same cause (same failing command, or same set of failing reviewers) and an unchanged diff, the hook stops blocking and shows a warning (`systemMessage`) that the work is NOT validated, naming the cause. The first failure always blocks. A release never validates the diff, never advances baseSha and never touches verdicts: the next turn that changes code starts over and blocks again. A changed diff or a different cause blocks as before, and so do missing verdicts and the missing test evidence. The failing check runs once more before the release (no caching).
 - Three failed review rounds: each reviewable change with a FAIL verdict counts as one round, and a validated diff resets the count. The third consecutive failed round blocks once, asking to rethink the approach; the next stop on that same whole diff passes without checks, warning or validation. Any other diff, even one that differs only in a document, goes through the normal gate, with the count back at zero.
 - An interrupted turn does not trigger the Stop hook.
 
@@ -146,7 +147,9 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Delete-branch and force-push tools of the GitHub server are not verified by name: they are blocked by regex on `delete_*`, `force` in the name and `force: true`.
 - The main agent can still steer reviewers through the task prompt. Mitigated: the diff is injected by a hook, the agents ignore verdict instructions, only the last exactly matching verdict line counts and verdicts are recorded by hooks under the diff hash given to the agent.
 - Tampering with the plugin state through the shell with obfuscated paths is only denied best effort.
-- Free-form questions in the middle of the work trigger the Stop gate; approvals asked with the built-in question tool do not.
+- When Claude stops to ask a free-form question after changing code, the Stop gate runs; approvals asked with the built-in question tool do not trigger it.
+- After a failure caused by the environment (for example a database that is off), fixing the environment alone does not run the checks again: the work stays marked as not validated until a turn changes code.
+- Files you edit by hand between two turns are not checked until a turn changes code.
 - A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
