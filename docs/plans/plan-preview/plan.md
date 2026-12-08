@@ -49,5 +49,5 @@ Before approving a plan, the user sees it as a page of isometric blocks and rere
   In a real session, check that the page opens before the approval, without a permission prompt, and that pasted corrections reach the plan.
 - [x] **S6 On and off command** (config): `/cimosa:plan-preview on|off` changes the setting of the project.
   New user-only `skills/plan-preview/SKILL.md`, modeled on `skills/level/SKILL.md`. Add it to the user-only test in `tests/hooks/skills.test.js`.
-- [ ] **S7 Documentation** (docs): Users learn what the page does, how to turn it off and what is stored.
+- [x] **S7 Documentation** (docs): Users learn what the page does, how to turn it off and what is stored.
   `README.md`, `docs/reference.md`, and `PRIVACY.md` for the temporary copy of the plan. The version and the changelog stay with `/cimosa:release`.

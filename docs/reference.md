@@ -41,6 +41,7 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
     "architecture": "npx depcruise src"
   },
   "testPaths": ["tests/**", "**/*.test.ts", "**/*.spec.ts"],
+  "planPreview": true,
   "release": {
     "checks": ["npm run e2e"],
     "steps": ["Bump the version in package.json", "Add a CHANGELOG.md entry from the commits since the last tag"],
@@ -52,6 +53,7 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
 - `{file}` in `format` is replaced with the edited path, quoted as one argument. On Windows a file whose name contains `%` is not formatted, with a notice. A missing command disables its rule with a warning.
 - `release` (optional, read only by `/cimosa:release`): `checks` are extra commands run after the standard ones, `steps` are the release edits to apply, `publish` is what makes the release public, as commands or sentences in order. Hooks ignore it.
 - `testPaths` marks the test files: in `full` a change to one is always reviewed, even when it has a document extension. Cimosa does not ask before test files or dependency manifests are edited, or packages installed: only Claude Code's own permissions apply.
+- `planPreview` (optional, on by default): `false` turns off the visual preview of plans (see Plan preview).
 - Not configurable: sensitive files, destructive and publish/deploy commands.
 
 ## Skills and agents
@@ -59,12 +61,13 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
 Skills (`/cimosa:<name>`; those marked "user-only" cannot be invoked by the model):
 
 - `cimosa-rules`: core development rules and what applies at each level.
-- `plan-workflow`: research, plan, implement for non-trivial features, with a reviewed design doc.
+- `plan-workflow`: research, plan, implement for non-trivial features, with a reviewed design doc and a visual preview of the plan.
 - `test-first`: a reproducing test before the code, for bug fixes and behavior changes.
 - `property-testing`: property-based tests with Hypothesis or fast-check.
 - `e2e-playwright`: end-to-end browser tests with Playwright.
 - `review`: the review gate, with the judge and the two reviewers.
 - `level` (user-only): set the level.
+- `plan-preview` (user-only): turn the visual preview of plans on or off.
 - `release` (user-only): prepare a release commit.
 - `security-audit` (user-only): vulnerability review of a codebase.
 
@@ -74,6 +77,18 @@ Agents, all read-only:
 - `reviewer-correctness`: correctness and security of the diff.
 - `reviewer-tests`: test quality and coverage of the changed behavior.
 - `design-reviewer`: reviews a design doc and plan before implementation; not part of the Stop gate.
+
+## Plan preview
+
+Before asking you to approve a plan, `/cimosa:plan-workflow` opens it in your browser: one block for each step, with the decisions and the risks beside them. Hover a block for a short preview, click it for the whole step. To change something, write a correction next to a decision, a risk or a step, copy all of them with one button and paste them as your answer.
+
+- A script makes the page from `plan.md`. Claude does not write or read it, so it costs few tokens: the format rules in the skill, one command and one line of output.
+- The script reads items written as `- **D1 Title** (S1): text` for decisions, `R1` for risks and `- [ ] **S1 Title** (kind): text` for steps. The kind picks the drawing: `data`, `logic`, `ui`, `test`, `config`, `docs` or `security`. Every other section of the plan is shown under its own heading. If an item cannot be read, the script names the line and makes no page.
+- The page is one file that loads nothing from the network. It is saved in the temporary folder of your system, never in the project, and the next preview deletes the ones older than a day.
+- Corrections are not saved: copy them before you close the page.
+- Over SSH, or on Linux without a screen, the page is made but not opened: use the path that Claude gives you.
+- The skill pre-approves this one command. If you answer after the turn has ended, Claude Code may ask for your permission again.
+- `/cimosa:plan-preview off` turns it off for the project, `on` turns it back on. The edit of `.cimosa/config.json` asks for your confirmation.
 
 ## Release and security audit
 
@@ -143,6 +158,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - After a failure caused by the environment (for example a database that is off), fixing the environment alone does not run the checks again: the work stays marked as not validated until a turn changes code.
 - Files you edit by hand between two turns are not checked until a turn changes code.
 - A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
+- The plan preview is a summary to read faster, not a check: `design.md` and `research.md` are not in it, and showing it before the approval is an instruction to the model.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
 - A project that already contains `.cimosa/config.json` with the `full` level is trusted: its commands run without a confirmation. Read that file before you work in a project you downloaded.
