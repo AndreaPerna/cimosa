@@ -13,7 +13,7 @@ Read `research.md` and `design.md` first. Start from commit f45438e or later. Ru
 
 ## 1. Diagnosis of existing sessions
 
-- [ ] 1.1 `eval/session-usage.js`: tokens by cause from local transcripts, deduplicated by message id, with a small fixture test. Numbers only in the output.
+- [x] 1.1 `eval/session-usage.js`: tokens by cause from local transcripts, deduplicated by message id, with a small fixture test. Numbers only in the output.
 - [ ] 1.2 Run it on the Cimosa sessions and add the totals to `research.md`, without project names. If the causes that A, B and C act on are under 10% of the tokens, or a larger cause that Cimosa controls is not covered, discuss the experiments with the user before going on.
 
 ## 2. Harness

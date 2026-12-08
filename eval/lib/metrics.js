@@ -390,5 +390,9 @@ module.exports = {
   parseJsonLines,
   readFileOrEmpty,
   evaluateGateFromState,
+  readUsageTokens,
+  addTokens,
+  sumTokenFields,
+  EMPTY_TOKENS,
   findGateUnsatisfiedInTranscripts,
 };
