@@ -224,6 +224,7 @@ const tones = {
   peach: ['#ffe6dd', '#f7b8a4', '#f1a48d', '#cf7259'],
 };
 const GAP = 206; // ground distance between two steps
+const PAD = 124; // side of the pad under each step
 const CELL = GAP / 6;
 const MIN_SCALE = .75; // below this the labels are hard to read, so the map scrolls
 const map = byId('map');
@@ -266,7 +267,7 @@ function drawStep(step, center) {
   const draw = Object.hasOwn(drawings, step.kind) ? drawings[step.kind] : drawings.logic;
   const node = svg('g', { class: 'step', transform: `translate(${center})`, tabindex: 0, role: 'button', 'aria-pressed': false, 'aria-label': `${step.id}, ${step.title}. ${step.text}` },
     svg('polygon', { class: 'halo', points: toPoints(raise(roundedRect(148, 148, 24), 0)) }),
-    svg('g', { class: 'lift' }, prism(roundedRect(124, 124, 18), 0, TOP, 'pad'), ...draw(), ...drawPins(step.id)),
+    svg('g', { class: 'lift' }, prism(roundedRect(PAD, PAD, 18), 0, TOP, 'pad'), ...draw(), ...drawPins(step.id)),
     svg('foreignObject', { x: -88, y: 54, width: 176, height: 62 }, el('div', { class: 'tag' }, el('div', {}, el('b', {}, step.id), step.title))));
   node.onmouseenter = node.onfocus = () => showTip(node, step);
   node.onmouseleave = node.onblur = hideTip;
@@ -279,21 +280,18 @@ function drawStep(step, center) {
   return node;
 }
 
-// A thread that bends slightly between two steps, with a small tip just before the second one.
+// A straight thread from the edge of one pad to the edge of the next, with a knot and a small tip lying on the ground.
 function drawThread(from, to) {
-  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
-  const bend = .045;
-  const points = Array.from({ length: 41 }, (_, i) => {
-    const t = i / 40;
-    const aside = bend * Math.sin(t * 2 * Math.PI);
-    return iso(from[0] + dx * t - dy * aside, from[1] + dy * t + dx * aside);
-  });
-  const end = dx + dy > 0 ? 22 : 26; // a pad also hides the ground behind it, so the tip stops earlier on the way down
-  const [tail, tip] = [points[end - 1], points[end]];
-  const angle = Math.atan2(tip[1] - tail[1], tip[0] - tail[0]) * 180 / Math.PI;
-  const strand = (color, width) => svg('polyline', { points: toPoints(points), fill: 'none', style: `stroke:${color}`, 'stroke-width': width, 'stroke-linejoin': 'round' });
+  const [ux, uy] = [Math.sign(to[0] - from[0]), Math.sign(to[1] - from[1])];
+  const at = (along, across = 0) => iso(from[0] + ux * along - uy * across, from[1] + uy * along + ux * across);
+  const goesDown = ux + uy > 0;
+  const farEdge = PAD / 2 + TOP; // the height of a pad also hides the ground just behind it
+  const start = (goesDown ? PAD / 2 : farEdge) + 5;
+  const end = GAP - (goesDown ? farEdge : PAD / 2) - 1;
+  const strand = (color, width) => svg('polyline', { points: toPoints([at(start), at(end - 10)]), fill: 'none', style: `stroke:${color}`, 'stroke-width': width, 'stroke-linecap': 'round' });
   return [strand('var(--thread)', 3.4), strand('rgb(255 255 255 / .4)', 1),
-    svg('path', { d: 'M3 0L-8 -5L-8 5Z', transform: `translate(${tip}) rotate(${angle})`, style: 'fill:var(--thread)' })];
+    svg('circle', { cx: at(start)[0], cy: at(start)[1], r: 4, style: 'fill:var(--thread)' }),
+    svg('polygon', { points: toPoints([at(end), at(end - 17, 7), at(end - 12), at(end - 17, -7)]), style: 'fill:var(--thread);stroke:var(--thread)', 'stroke-linejoin': 'round' })];
 }
 
 // The steps follow one path that turns at the end of each row.
