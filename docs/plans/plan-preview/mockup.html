@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Anteprima del piano</title>
+<title>Plan preview</title>
 <style>
 :root { color-scheme: light dark;
   --mat:#e3ebe7; --grid:#b9cac2; --panel:#fbfdfc; --ink:#1d2322; --soft:#56625e; --line:#ccd8d2; --thread:#c0392f;
@@ -44,28 +44,145 @@ details { border-top:1px solid var(--line); padding:10px 0 } summary { cursor:po
 </style>
 </head>
 <body>
-<main class="scene"><div class="intro"><h1 id="title"></h1><p id="goal"></p></div><svg id="map" role="group" aria-label="Passi del piano"></svg></main>
-<aside class="side"><div id="panel" aria-live="polite"></div><div class="foot"><span id="count"></span><button class="main" id="copy" disabled>Copia le correzioni</button></div></aside>
+<main class="scene"><div class="intro"><h1 id="title"></h1><p id="goal"></p></div><svg id="map" role="group" aria-label="Plan steps"></svg></main>
+<aside class="side"><div id="panel" aria-live="polite"></div><div class="foot"><span id="count"></span><button class="main" id="copy" disabled>Copy corrections</button></div></aside>
 <div id="tip" role="tooltip"></div>
 
 <script type="application/json" id="plan">
-{"title":"Accesso con Google","goal":"Piano di esempio. Chi ha già un account entra anche con Google, senza crearne un secondo.",
-"steps":[
-{"id":"S1","kind":"data","title":"Tabella identità","brief":"Una nuova tabella collega ogni utente ai suoi accessi esterni.","text":"Aggiunge la tabella identities con utente, provider e identificativo esterno. La coppia provider e identificativo è unica. La tabella utenti non cambia.","files":["db/migrations/012_identities.sql","src/db/identities.ts"],"check":"La migrazione va avanti e indietro su una copia dei dati."},
-{"id":"S2","kind":"config","title":"Chiavi di Google","brief":"Legge le chiavi dall'ambiente e si ferma subito se mancano.","text":"Aggiunge le due variabili alla configurazione e le valida all'avvio. Senza chiavi il pulsante Google non compare e il resto funziona come oggi.","files":["src/config.ts",".env.example"],"check":"L'app parte con e senza le chiavi."},
-{"id":"S3","kind":"logic","title":"Scambio con Google","brief":"Gestisce andata e ritorno da Google e verifica la risposta.","text":"Due rotte: una manda l'utente da Google, l'altra riceve il codice, controlla lo state e legge il profilo. Una risposta non valida riporta al login con un messaggio chiaro.","files":["src/auth/google.ts","src/routes/auth.ts"],"check":"Uno state alterato viene rifiutato."},
-{"id":"S4","kind":"security","title":"Unione degli account","brief":"Se l'email esiste già, chiede la password prima di collegare.","text":"Quando l'email di Google corrisponde a un account esistente, l'utente conferma la password una volta sola. Solo dopo l'identità viene collegata.","files":["src/auth/link-account.ts"],"check":"Senza password corretta nessun account viene collegato."},
-{"id":"S5","kind":"ui","title":"Pulsante nel login","brief":"Aggiunge il pulsante Google sopra il modulo attuale.","text":"Riusa il componente Button. Durante il passaggio a Google il pulsante è disattivato. Gli errori compaiono nello stesso punto di quelli attuali.","files":["src/pages/login.tsx"],"check":"Il pulsante si usa anche da tastiera."},
-{"id":"S6","kind":"test","title":"Prova completa","brief":"Percorre nel browser i tre casi principali.","text":"Tre percorsi: utente nuovo, utente già registrato, accesso annullato su Google. Google è simulato in locale.","files":["tests/e2e/google-login.spec.ts"],"check":"I tre percorsi passano."},
-{"id":"S7","kind":"docs","title":"Guida all'attivazione","brief":"Spiega come ottenere le chiavi e attivare l'accesso.","text":"Una sezione nel README con i passaggi nella console di Google e le variabili da impostare.","files":["README.md"],"check":"I passaggi portano a un accesso funzionante in locale."}],
-"decisions":[
-{"id":"D1","title":"Email già registrata","text":"Si collega l'account esistente dopo la password.","instead":"Creare un secondo account separato.","steps":["S1","S4"]},
-{"id":"D2","title":"Solo Google, per ora","text":"Nessun sistema generico per altri provider.","instead":"Preparare subito anche GitHub e Apple.","steps":["S3"]}],
-"risks":[
-{"id":"R1","title":"Furto di un account","text":"Collegare solo in base all'email aprirebbe account altrui. La password richiesta in S4 lo impedisce.","steps":["S4"]},
-{"id":"R2","title":"Migrazione in produzione","text":"La tabella è nuova e non tocca i dati esistenti. Si annulla eliminandola.","steps":["S1"]}],
-"criteria":["Un utente nuovo entra con Google","Un utente esistente non ottiene un doppio account","Senza chiavi il login attuale resta uguale"],
-"out":["Accesso con altri provider","Scollegare Google dal profilo"]}
+{
+ "title": "Sign in with Google",
+ "goal": "Example plan. People who already have an account can also sign in with Google, without creating a second one.",
+ "steps": [
+  {
+   "id": "S1",
+   "kind": "data",
+   "title": "Identities table",
+   "brief": "A new table links each user to their external sign-ins.",
+   "text": "Adds the identities table with user, provider and external ID. Provider and external ID are unique together. The users table does not change.",
+   "files": [
+    "db/migrations/012_identities.sql",
+    "src/db/identities.ts"
+   ],
+   "check": "The migration runs forward and back on a copy of the data."
+  },
+  {
+   "id": "S2",
+   "kind": "config",
+   "title": "Google keys",
+   "brief": "Reads the keys from the environment and checks them at startup.",
+   "text": "Adds the two variables to the configuration and validates them at startup. Without keys the Google button is hidden and everything else works as today.",
+   "files": [
+    "src/config.ts",
+    ".env.example"
+   ],
+   "check": "The app starts with and without the keys."
+  },
+  {
+   "id": "S3",
+   "kind": "logic",
+   "title": "Google exchange",
+   "brief": "Handles the trip to Google and back, and verifies the answer.",
+   "text": "Two routes: one sends the user to Google, the other receives the code, checks the state and reads the profile. An invalid answer returns to the sign-in page with a clear message.",
+   "files": [
+    "src/auth/google.ts",
+    "src/routes/auth.ts"
+   ],
+   "check": "A changed state is rejected."
+  },
+  {
+   "id": "S4",
+   "kind": "security",
+   "title": "Account linking",
+   "brief": "If the email already exists, asks for the password before linking.",
+   "text": "When the Google email matches an existing account, the user confirms the password once. Only then is the identity linked.",
+   "files": [
+    "src/auth/link-account.ts"
+   ],
+   "check": "Without the right password no account is linked."
+  },
+  {
+   "id": "S5",
+   "kind": "ui",
+   "title": "Sign-in button",
+   "brief": "Adds the Google button above the current form.",
+   "text": "Reuses the Button component. The button is disabled during the trip to Google. Errors appear in the same place as today.",
+   "files": [
+    "src/pages/login.tsx"
+   ],
+   "check": "The button also works from the keyboard."
+  },
+  {
+   "id": "S6",
+   "kind": "test",
+   "title": "Full test",
+   "brief": "Runs the three main cases in the browser.",
+   "text": "Three paths: new user, existing user, sign-in cancelled on Google. Google is simulated locally.",
+   "files": [
+    "tests/e2e/google-login.spec.ts"
+   ],
+   "check": "The three paths pass."
+  },
+  {
+   "id": "S7",
+   "kind": "docs",
+   "title": "Setup guide",
+   "brief": "Explains how to get the keys and turn the sign-in on.",
+   "text": "A README section with the steps in the Google console and the variables to set.",
+   "files": [
+    "README.md"
+   ],
+   "check": "The steps lead to a working local sign-in."
+  }
+ ],
+ "decisions": [
+  {
+   "id": "D1",
+   "title": "Email already registered",
+   "text": "The existing account is linked after the password.",
+   "instead": "Create a second, separate account.",
+   "steps": [
+    "S1",
+    "S4"
+   ]
+  },
+  {
+   "id": "D2",
+   "title": "Only Google for now",
+   "text": "No generic system for other providers.",
+   "instead": "Prepare GitHub and Apple right away.",
+   "steps": [
+    "S3"
+   ]
+  }
+ ],
+ "risks": [
+  {
+   "id": "R1",
+   "title": "Account theft",
+   "text": "Linking by email alone would open other people's accounts. The password asked in S4 prevents it.",
+   "steps": [
+    "S4"
+   ]
+  },
+  {
+   "id": "R2",
+   "title": "Production migration",
+   "text": "The table is new and does not touch existing data. Dropping it undoes the change.",
+   "steps": [
+    "S1"
+   ]
+  }
+ ],
+ "criteria": [
+  "A new user signs in with Google",
+  "An existing user does not get a second account",
+  "Without keys the current sign-in stays the same"
+ ],
+ "out": [
+  "Sign-in with other providers",
+  "Unlinking Google from the profile"
+ ]
+}
 </script>
 <script>
 const plan = JSON.parse(document.getElementById('plan').textContent), $ = id => document.getElementById(id);
@@ -138,20 +255,20 @@ plan.steps.map((s, i) => [s, i]).sort((a, b) => centers[a[1]][1] - centers[b[1]]
 
 function pick(id) { picked = id; for (const k in nodes) nodes[k].setAttribute('aria-pressed', k === id); render() }
 function link(ids) { map.classList.toggle('dim', !!ids); for (const k in nodes) nodes[k].classList.toggle('linked', !!ids && ids.includes(k)) }
-function note(id) { const area = el('textarea', { rows:2, 'aria-label':`Correzione per ${id}`, placeholder:'Cosa cambieresti?', oninput:e => { e.target.value.trim() ? notes.set(id, e.target.value.trim()) : notes.delete(id); count() } }); area.value = notes.get(id) || ''; area.hidden = !notes.has(id);
-  return el('div', {}, el('button', { class:'plain', onclick:() => { area.hidden = false; area.focus() } }, `Correggi ${id}`), area) }
-function item(x) { return el('div', { class:'item', onmouseenter:() => link(x.steps), onmouseleave:() => link(null) }, el('strong', {}, el('span', { class:'code' + (x.id[0] === 'R' ? ' r' : '') }, x.id), x.title), el('p', {}, x.text), x.instead ? el('p', {}, 'In alternativa: ' + x.instead) : null, note(x.id)) }
+function note(id) { const area = el('textarea', { rows:2, 'aria-label':`Correction for ${id}`, placeholder:'What would you change?', oninput:e => { e.target.value.trim() ? notes.set(id, e.target.value.trim()) : notes.delete(id); count() } }); area.value = notes.get(id) || ''; area.hidden = !notes.has(id);
+  return el('div', {}, el('button', { class:'plain', onclick:() => { area.hidden = false; area.focus() } }, `Correct ${id}`), area) }
+function item(x) { return el('div', { class:'item', onmouseenter:() => link(x.steps), onmouseleave:() => link(null) }, el('strong', {}, el('span', { class:'code' + (x.id[0] === 'R' ? ' r' : '') }, x.id), x.title), el('p', {}, x.text), x.instead ? el('p', {}, 'Instead: ' + x.instead) : null, note(x.id)) }
 const group = (title, list) => list.length ? el('section', { class:'group' }, el('h3', {}, title), ...list.map(item)) : null;
 const fold = (title, list, code) => el('details', {}, el('summary', {}, `${title} (${list.length})`), el('ul', {}, ...list.map(t => el('li', {}, code ? el('code', {}, t) : t))));
 function render() { link(null); const s = plan.steps.find(s => s.id === picked), kids = s ? [
-    el('button', { class:'plain', onclick:() => pick(null) }, 'Torna a tutto il piano'), el('h2', { style:'margin-top:12px' }, `${s.id}  ${s.title}`), el('p', { style:'margin:8px 0 6px' }, s.text), note(s.id),
-    el('section', { class:'group' }, el('h3', {}, 'Fatto quando'), el('p', {}, s.check)), el('section', { class:'group' }, el('h3', {}, 'File toccati'), el('ul', {}, ...s.files.map(f => el('li', {}, el('code', {}, f))))),
-    group('Decisioni collegate', touching(plan.decisions, s.id)), group('Rischi collegati', touching(plan.risks, s.id))]
-  : [el('h2', {}, 'Da controllare prima di approvare'), group('Decisioni', plan.decisions), group('Rischi', plan.risks),
-    el('section', { class:'group' }, el('h3', {}, 'Il resto del piano'), fold('Criteri di accettazione', plan.criteria), fold('Fuori dal piano', plan.out), fold('File toccati', [...new Set(plan.steps.flatMap(s => s.files))], true))];
+    el('button', { class:'plain', onclick:() => pick(null) }, 'Back to the whole plan'), el('h2', { style:'margin-top:12px' }, `${s.id}  ${s.title}`), el('p', { style:'margin:8px 0 6px' }, s.text), note(s.id),
+    el('section', { class:'group' }, el('h3', {}, 'Done when'), el('p', {}, s.check)), el('section', { class:'group' }, el('h3', {}, 'Files touched'), el('ul', {}, ...s.files.map(f => el('li', {}, el('code', {}, f))))),
+    group('Linked decisions', touching(plan.decisions, s.id)), group('Linked risks', touching(plan.risks, s.id))]
+  : [el('h2', {}, 'Check before approving'), group('Decisions', plan.decisions), group('Risks', plan.risks),
+    el('section', { class:'group' }, el('h3', {}, 'The rest of the plan'), fold('Acceptance criteria', plan.criteria), fold('Out of scope', plan.out), fold('Files touched', [...new Set(plan.steps.flatMap(s => s.files))], true))];
   $('panel').replaceChildren(...kids.filter(Boolean)); $('panel').scrollTop = 0 }
-function count() { $('copy').disabled = !notes.size; $('copy').textContent = 'Copia le correzioni'; $('count').textContent = notes.size ? `Correzioni scritte: ${notes.size}` : 'Nessuna correzione' }
-$('copy').onclick = async () => { const text = [...notes].map(([id, t]) => `${id}: ${t}`).join('\n'); try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copiate' } catch { prompt('Copia il testo e incollalo in chat', text) } };
+function count() { $('copy').disabled = !notes.size; $('copy').textContent = 'Copy corrections'; $('count').textContent = notes.size ? `Corrections written: ${notes.size}` : 'No corrections' }
+$('copy').onclick = async () => { const text = [...notes].map(([id, t]) => `${id}: ${t}`).join('\n'); try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied' } catch { prompt('Copy this text and paste it in the chat', text) } };
 $('title').textContent = plan.title; $('goal').textContent = plan.goal; render(); count();
 </script>
 </body>

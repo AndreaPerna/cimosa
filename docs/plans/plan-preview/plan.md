@@ -25,6 +25,7 @@ Before approving a plan, the user sees it as a page of isometric blocks and rere
 - After `/cimosa:plan-preview off`, the script makes no page in that project.
 - `skills/plan-workflow/SKILL.md` grows by at most 1,200 bytes from the 1,736 of commit 8f8e73d, and a run that makes the page prints one line.
 - Every step, decision, risk and other section of `plan.md` is in the page.
+- Code, page text, skills, tests and documentation are all in English.
 - The page makes no network request and leaves no file in the project.
 - `node --test tests/hooks` passes after every step.
 
@@ -32,9 +33,9 @@ Before approving a plan, the user sees it as a page of isometric blocks and rere
 
 - [ ] **S1 Read the plan** (logic): Turns `plan.md` into data, or stops with the line to fix.
   `parsePlan(text)` in `skills/plan-workflow/preview.js`, following the format and the errors in the design.
-  Tests in `tests/hooks/plan-preview.test.js`: a full plan, headings in Italian, indented text, Windows line endings, unknown sections kept, and one case for each error. Run it by hand on this `plan.md` too.
+  Tests in `tests/hooks/plan-preview.test.js`: a full plan, headings with other names, indented text, Windows line endings, unknown sections kept, and one case for each error. Run it by hand on this `plan.md` too.
 - [ ] **S2 The page** (ui): The approved draft becomes the template that the script fills.
-  Copy `docs/plans/plan-preview/mockup.html` to `skills/plan-workflow/preview.html`, replace the example data with a placeholder, and add `renderPage(plan)` with the security policy, the two languages and the basic Markdown formatting.
+  Copy `docs/plans/plan-preview/mockup.html` to `skills/plan-workflow/preview.html`, replace the example data with a placeholder, and add `renderPage(plan)` with the security policy and the basic Markdown formatting. All its own text is in English.
   Tests: `</script>` and `$&` in a plan stay plain text, the policy is the one in the design, and no `src` or `href` points outside the page.
 - [ ] **S3 Readable at every size** (ui): The drawing works with few or many steps, in any theme and from the keyboard.
   Scrolling map for long plans, and pins kept away from the labels of nearby blocks.

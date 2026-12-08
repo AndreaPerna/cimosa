@@ -53,7 +53,7 @@ The script stops with the line number and no page when a step would be lost or m
 - Right: decisions and risks first, the rest folded. Clicking a block shows the whole step with its linked decisions and risks.
 - Every decision, risk and step has a correction field. One button copies them as `D1: text` lines. They are not saved: closing the page loses them.
 - Keyboard use, visible focus, reduced motion, light and dark theme, one column on narrow windows.
-- Page buttons are in Italian when the browser is in Italian, otherwise in English.
+- All the text of the page itself is in English, like the rest of Cimosa. The content of the plan is shown as written.
 
 ## Opening the page
 
