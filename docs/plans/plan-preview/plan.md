@@ -40,7 +40,7 @@ Before approving a plan, the user sees it as a page of isometric blocks and rere
 - [x] **S3 Readable at every size** (ui): The drawing works with few or many steps, in any theme and from the keyboard.
   Scrolling map for long plans, and pins kept away from the labels of nearby blocks.
   Check in a real browser with 1, 7 and 20 steps, light and dark, narrow window, reduced motion and keyboard only. Then delete `mockup.html`.
-- [ ] **S4 Command and setting** (config): One command makes and opens the page, unless the project turned it off.
+- [x] **S4 Command and setting** (config): One command makes and opens the page, unless the project turned it off.
   `planPreview` in `hooks/scripts/lib/config.js` and `schema/config.schema.json`, with a warning when it is not true or false.
   Command line of `preview.js`: find the config, clean old folders, create the new one, write, open, print one line. First check on Windows that `explorer.exe` opens the page in the browser.
   Tests: on by default, off, invalid value, broken config, `--no-open`, cleanup, no file left in the project, and the open command chosen for each system.

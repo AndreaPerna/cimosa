@@ -1,11 +1,17 @@
 'use strict';
+// Usage: node preview.js <plan.md> [--no-open]
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { getConfigPath, loadConfig } = require('../../hooks/scripts/lib/config');
 
 const CODED_ITEM = /^\s*[-*+] (?:\[[ xX]\] )?\*\*([DRS]\d+) /;
 const ITEM = /^[-*+] (?:\[[ xX]\] )?\*\*([DRS]\d+) (.+?)\*\*(?: \(([^)]*)\))?: *(.*)$/;
 const CHECKBOX = /^[-*+] \[[ xX]\] /;
 const BULLET = /^\s*[-*+] (.*)$/;
+const FOLDER_PREFIX = 'cimosa-plan-preview-';
+const DAY_MS = 24 * 60 * 60 * 1000;
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
 
 const lineError = (index, message) => new Error(`line ${index + 1}: ${message}`);
@@ -125,4 +131,61 @@ function renderPage(plan) {
   return template.replace('__PLAN__', () => data);
 }
 
-module.exports = { parsePlan, renderPage };
+function isPreviewOn(planPath) {
+  for (let folder = path.dirname(planPath); ; folder = path.dirname(folder)) {
+    if (fs.existsSync(getConfigPath(folder))) return loadConfig(folder).planPreview;
+    if (folder === path.dirname(folder)) return true;
+  }
+}
+
+function deleteOldPreviews() {
+  for (const name of fs.readdirSync(os.tmpdir())) {
+    if (!name.startsWith(FOLDER_PREFIX)) continue;
+    const folder = path.join(os.tmpdir(), name);
+    try {
+      const stats = fs.lstatSync(folder);
+      if (stats.isDirectory() && Date.now() - stats.mtimeMs > DAY_MS) fs.rmSync(folder, { recursive: true });
+    } catch {
+      // Another user's folder, or one already deleted: the preview does not depend on it.
+    }
+  }
+}
+
+// The program that opens the page, or null where nobody would see it.
+function openerFor(platform, env) {
+  if (env.SSH_CONNECTION) return null;
+  if (platform === 'win32') return path.join(env.SystemRoot || 'C:/Windows', 'explorer.exe');
+  if (platform === 'darwin') return '/usr/bin/open';
+  return env.DISPLAY || env.WAYLAND_DISPLAY ? 'xdg-open' : null;
+}
+
+function openPage(page) {
+  const opener = openerFor(process.platform, process.env);
+  if (!opener) return;
+  const child = spawn(opener, [page], { detached: true, stdio: 'ignore' });
+  child.on('error', () => {}); // the printed path is enough to open it by hand
+  child.unref();
+}
+
+function main([planArgument, option]) {
+  if (!planArgument) throw new Error('give the path of plan.md');
+  const planPath = path.resolve(planArgument);
+  if (!isPreviewOn(planPath)) return 'Plan preview is off';
+  const html = renderPage(parsePlan(fs.readFileSync(planPath, 'utf8')));
+  deleteOldPreviews();
+  const page = path.join(fs.mkdtempSync(path.join(os.tmpdir(), FOLDER_PREFIX)), 'plan.html');
+  fs.writeFileSync(page, html);
+  if (option !== '--no-open') openPage(page);
+  return `Plan preview: ${page}`;
+}
+
+if (require.main === module) {
+  try {
+    console.log(main(process.argv.slice(2)));
+  } catch (error) {
+    console.error(`Plan preview not made: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { parsePlan, renderPage, openerFor };

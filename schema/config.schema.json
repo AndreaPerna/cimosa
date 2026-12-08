@@ -16,6 +16,7 @@
       "additionalProperties": false
     },
     "testPaths": { "type": "array", "items": { "type": "string" } },
+    "planPreview": { "type": "boolean" },
     "release": {
       "type": "object",
       "properties": {

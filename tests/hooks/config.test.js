@@ -81,3 +81,17 @@ test('shipped template parses and is lite', () => {
   const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schema', 'config.schema.json'), 'utf8'));
   assert.deepEqual(schema.properties.level.enum, ['lite', 'full']);
 });
+
+test('the plan preview is on unless planPreview is false', () => {
+  const load = (planPreview) => loadConfig(makeProject(JSON.stringify({ level: 'full', commands: fullCommands, testPaths: [], planPreview })));
+  assert.equal(loadConfig(makeProject()).planPreview, true);
+  assert.equal(loadConfig(makeProject('{')).planPreview, true);
+  for (const [value, expected] of [[undefined, true], [true, true], [false, false]]) {
+    assert.equal(load(value).planPreview, expected);
+    assert.deepEqual(load(value).warnings, []);
+  }
+  assert.equal(load('no').planPreview, true);
+  assert.match(load('no').warnings.join(), /planPreview "no" is invalid/);
+  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schema', 'config.schema.json'), 'utf8'));
+  assert.deepEqual(schema.properties.planPreview, { type: 'boolean' });
+});
