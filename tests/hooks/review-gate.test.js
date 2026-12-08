@@ -578,3 +578,13 @@ test('subagent-start uses the project testPaths for the review key', () => {
   assert.notEqual(reviewHashOf(project, testPaths), reviewHashOf(project));
   assertBlocked(project);
 });
+
+test('subagent-start tells an empty diff from one that git cannot compute', () => {
+  const project = makeProject();
+  const readContext = (agentId) => startAgent(project, agentId).output.hookSpecificOutput.additionalContext;
+  state.writeBaseSha(project.stateDir, 'f'.repeat(40));
+  assert.match(readContext('lost-base'), /Warning: baseSha .* unreachable[^]*nothing to review/);
+  edit(project);
+  git(project.root, 'config', 'diff.algorithm', 'bogus');
+  assert.match(readContext('failed-diff'), /do not return PASS/);
+});

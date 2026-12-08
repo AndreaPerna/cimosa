@@ -1,7 +1,5 @@
 'use strict';
 const { runSecurityHook, buildPreToolUseDeny } = require('./lib/io');
-const { loadConfig } = require('./lib/config');
-const { getProjectRoot } = require('./lib/state');
 const { normalizePath } = require('./lib/match');
 const { findDenyReason, findAiAttributionReason } = require('./lib/command-rules');
 
@@ -14,18 +12,14 @@ function referencesPluginData(command) {
   return Boolean(dataDirectory) && normalizePath(command).toLowerCase().includes(normalizePath(dataDirectory).toLowerCase());
 }
 
-function isFullLevel(workingDirectory) {
-  return loadConfig(getProjectRoot(workingDirectory)).level === 'full';
-}
-
 function decideBashCommand(input) {
   const command = input.tool_input && input.tool_input.command;
   if (typeof command !== 'string' || command.trim() === '') return null;
   const workingDirectory = input.cwd || process.cwd();
   const isPowerShell = input.tool_name === 'PowerShell';
-  const denyReason = findDenyReason(command, { isPowerShell }) || findAiAttributionReason(command, workingDirectory, isPowerShell);
+  const denyReason = findDenyReason(command, { isPowerShell, workingDirectory }) || findAiAttributionReason(command, workingDirectory, isPowerShell);
   if (denyReason) return buildPreToolUseDeny(denyReason);
-  return referencesPluginData(command) && isFullLevel(workingDirectory) ? buildPreToolUseDeny(PLUGIN_DATA_DENY_REASON) : null;
+  return referencesPluginData(command) ? buildPreToolUseDeny(PLUGIN_DATA_DENY_REASON) : null;
 }
 
 runSecurityHook(decideBashCommand);

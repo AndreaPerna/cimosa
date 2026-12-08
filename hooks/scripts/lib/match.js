@@ -61,9 +61,43 @@ function isSensitivePath(filePath) {
   );
 }
 
+// Names a glob must not be aimed at, and ordinary names: a glob that also matches one of these is a general search.
+const SENSITIVE_NAME_EXAMPLES = ['.env', '.env.local', 'x.pem', 'x.key', 'id_rsa', 'credentials', 'credentials.json'];
+const ORDINARY_NAME_EXAMPLES = ['index.js', 'x.py', 'x.kt', 'config.json', 'config', 'index', '.gitignore', '.github', 'src'];
+const MAX_GLOB_ALTERNATIVES = 1000;
+
+function expandBraces(glob) {
+  let alternatives = [glob];
+  for (;;) {
+    const expanded = alternatives.flatMap((text) => {
+      const group = /\{([^{}]*)\}/.exec(text);
+      return group ? group[1].split(',').map((option) => text.slice(0, group.index) + option + text.slice(group.index + group[0].length)) : [text];
+    });
+    if (expanded.length > MAX_GLOB_ALTERNATIVES) throw new Error('the glob has too many alternatives to check');
+    if (expanded.every((text, index) => text === alternatives[index])) return expanded;
+    alternatives = expanded;
+  }
+}
+
+const isAimedAt = (segment, names) => {
+  const matchesName = (name) => matchesGlob(name, segment, { ignoreCase: true });
+  return names.some(matchesName) && !ORDINARY_NAME_EXAMPLES.some(matchesName);
+};
+
+// Grep accepts several globs, separated by spaces or commas; those starting with ! only exclude files.
+function isSensitiveGlob(globs) {
+  return globs.split(/\s+/).flatMap(expandBraces).flatMap((glob) => glob.split(',')).filter((glob) => glob && !glob.startsWith('!')).some((glob) => {
+    const pattern = glob.replace(/\[[^\]]+\]/g, '?');
+    const segments = normalizePath(pattern).split('/');
+    const name = segments.pop();
+    const isTemplate = /\.(example|sample)$/i.test(name);
+    return isSensitivePath(glob) || (!isTemplate && isAimedAt(name, SENSITIVE_NAME_EXAMPLES)) || [...segments, name].some((segment) => isAimedAt(segment, ['.git']));
+  });
+}
+
 function toProjectRelativePath(projectRoot, filePath) {
   const absolute = path.resolve(projectRoot, filePath);
   return normalizePath(path.relative(projectRoot, absolute));
 }
 
-module.exports = { normalizePath, matchesGlob, matchesAnyGlob, isSensitivePath, toProjectRelativePath };
+module.exports = { normalizePath, matchesGlob, matchesAnyGlob, isSensitivePath, isSensitiveGlob, toProjectRelativePath };

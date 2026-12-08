@@ -139,6 +139,7 @@ test('sensitive files never appear in the diff', () => {
   const { text } = state.getDiffSnapshot(root, null);
   assert.ok(!/modified-value|PRIVATE-KEY-DATA|server\.key|\.env/.test(text));
   assert.match(text, /visible\.txt/);
+  assert.match(text, /2 sensitive files changed/);
 });
 
 test('baseSha helpers round-trip and treat garbage as absent', () => {
@@ -169,4 +170,77 @@ test('diff file is written once and never overwritten', () => {
   assert.equal(file, state.getDiffFilePath(stateDir, 'abc'));
   state.writeDiffFileIfAbsent(stateDir, 'abc', 'second');
   assert.equal(fs.readFileSync(file, 'utf8'), 'first');
+});
+
+const commitAll = (root) => {
+  git(root, 'add', '-A');
+  git(root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'x');
+};
+
+test('git is never run from the project directory', { skip: process.platform !== 'win32' }, () => {
+  const root = makeRepository({ withCommit: true });
+  fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'whoami.exe'), path.join(root, 'git.exe'));
+  const previous = process.env.NoDefaultCurrentDirectoryInExePath;
+  delete process.env.NoDefaultCurrentDirectoryInExePath;
+  try {
+    assert.match(state.getHeadSha(root) ?? '', /^[0-9a-f]{40}$/);
+    assert.equal(process.env.NoDefaultCurrentDirectoryInExePath, undefined);
+  } finally {
+    if (previous !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = previous;
+  }
+});
+
+test('a nested repository is compared without running the programs its configuration names', () => {
+  const root = makeRepository({ withCommit: true });
+  const stateDir = makeTempDirectory();
+  state.writeBaseSha(stateDir, state.getHeadSha(root));
+  const nested = path.join(root, 'nested');
+  fs.mkdirSync(nested);
+  git(nested, 'init', '-q');
+  fs.writeFileSync(path.join(nested, 'a.txt'), 'one');
+  fs.writeFileSync(path.join(nested, '.gitattributes'), '*.txt filter=run diff=run\n');
+  commitAll(nested);
+  const marker = path.join(makeTempDirectory(), 'ran').replaceAll('\\', '/');
+  const program = `echo x >> "${marker}"; cat`;
+  for (const key of ['core.fsmonitor', 'diff.external', 'filter.run.clean', 'diff.run.textconv']) git(nested, 'config', key, program);
+
+  const readHash = () => state.getCodeSnapshot(root, stateDir, []).hash;
+  const hashes = [readHash()];
+  fs.writeFileSync(path.join(nested, 'a.txt'), 'two');
+  hashes.push(readHash());
+  fs.writeFileSync(path.join(nested, 'new.txt'), 'new');
+  hashes.push(readHash());
+  fs.rmSync(path.join(nested, 'a.txt'));
+  hashes.push(readHash());
+  assert.equal(new Set(hashes).size, 4);
+  assert.equal(readHash(), hashes[3]);
+  assert.ok(!fs.existsSync(marker), 'a configured program ran');
+});
+
+test('the diff shows where an untracked link points, never what is behind it', (context) => {
+  const root = makeRepository({ withCommit: true });
+  const outside = makeTempDirectory();
+  fs.writeFileSync(path.join(outside, 'private.txt'), 'OUTSIDE-CONTENT');
+  fs.writeFileSync(path.join(root, '.env'), 'SECRET-CONTENT');
+  fs.symlinkSync(outside, path.join(root, 'linked'), 'junction');
+  assert.doesNotMatch(state.getDiffSnapshot(root, null).text, /OUTSIDE-CONTENT|SECRET-CONTENT/);
+  try {
+    fs.symlinkSync('.env', path.join(root, 'notes.txt'));
+  } catch (error) {
+    if (error.code !== 'EPERM') throw error;
+    context.skip('file symlinks need a privilege on this machine');
+    return;
+  }
+  const { text } = state.getDiffSnapshot(root, null);
+  assert.match(text, /untracked: notes\.txt\nlink to \.env\n/);
+  assert.doesNotMatch(text, /SECRET-CONTENT/);
+});
+
+test('untracked names with leading spaces are read as they are, and start on their own line', () => {
+  const root = makeRepository({ withCommit: true });
+  fs.appendFileSync(path.join(root, 'a.txt'), 'more');
+  fs.writeFileSync(path.join(root, ' spaced.txt'), 'SPACED-CONTENT');
+  const snapshot = state.getDiffSnapshot(root, null);
+  assert.ok(snapshot.isReliable);
+  assert.match(snapshot.text, /^untracked:  spaced\.txt\nSPACED-CONTENT$/m);
 });

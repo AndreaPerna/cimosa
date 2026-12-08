@@ -109,9 +109,15 @@ Start with `lite` for everyday safety. Switch to `full` when the code matters: i
 
 Claude also picks up the planning, testing and review skills on its own when they fit. Switching level, releases and audits start only when you ask.
 
-**Also included:** the Context7 (up-to-date library docs) and Playwright (browser) MCP servers. You can turn either of them off with `/mcp`.
+## Works best with
 
-**Works well with:** the `ponytail` plugin, which keeps changes small. Cimosa suggests it at the start of a session if it is missing.
+Three separate plugins complete the setup. Cimosa does not include them: at the start of a session Claude tells you which ones are missing and offers to install them.
+
+| Plugin | What it adds | Install |
+|---|---|---|
+| `ponytail` | Keeps changes small | `claude plugin marketplace add DietrichGebert/ponytail`, then `claude plugin install ponytail@ponytail` |
+| `context7` | Up-to-date library docs | `claude plugin install context7@claude-plugins-official` |
+| `playwright` | A real browser for end-to-end tests | `claude plugin install playwright@claude-plugins-official` |
 
 ## FAQ
 
@@ -122,7 +128,7 @@ In `lite`, barely. In `full`, each code change takes as long as your checks plus
 No. Cimosa is a set of guardrails, not a sandbox: it catches common mistakes, not every possible one, and in some cases work can close with a "not validated" warning. The [accepted risks](docs/reference.md#accepted-risks) are listed openly; read them before relying on it.
 
 **Does it collect my data?**
-No. Cimosa sends nothing to its maintainer. It includes two optional tools that use the internet, Context7 and Playwright, which you can turn off: see the [privacy policy](PRIVACY.md).
+No. Cimosa sends nothing to its maintainer. It has no online service and no analytics: see the [privacy policy](PRIVACY.md).
 
 **Does it publish or deploy anything?**
 Not on its own. It blocks the publish and deploy commands it recognizes. `/cimosa:release` follows the publish steps you configured, and is told to show them and wait for your yes first.

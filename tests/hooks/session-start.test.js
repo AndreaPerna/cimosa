@@ -29,11 +29,11 @@ function writeSettings(directory, relativePath, settings) {
 }
 
 // Runs the hook with an isolated home and plugin data directory.
-function runSessionStart(cwd, { home = makeTempDirectory(), dataDir = makeTempDirectory(), withData = true } = {}) {
+function runSessionStart(cwd, { home = makeTempDirectory(), dataDir = makeTempDirectory(), withData = true, source = 'startup' } = {}) {
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.CLAUDE_PLUGIN_DATA;
   if (withData) env.CLAUDE_PLUGIN_DATA = dataDir;
-  const result = spawnSync('node', [scriptPath], { input: JSON.stringify({ cwd }), encoding: 'utf8', env });
+  const result = spawnSync('node', [scriptPath], { input: JSON.stringify({ cwd, source }), encoding: 'utf8', env });
   assert.equal(result.status, 0);
   const output = result.stdout ? JSON.parse(result.stdout) : null;
   return { output, context: output?.hookSpecificOutput.additionalContext, dataDir, home, stderr: result.stderr };
@@ -66,31 +66,58 @@ test('invalid level falls back to lite with a warning', () => {
   assert.match(context, /"strict" is invalid/);
 });
 
-test('warns when ponytail is not enabled', () => {
+const RECOMMENDED = ['ponytail', 'context7', 'playwright'];
+const listRecommended = (context) => RECOMMENDED.filter((name) => new RegExp(`^- ${name} `, 'm').test(context));
+
+test('recommends the companion plugins that are missing, with the commands to install them', () => {
   const { context } = runSessionStart(makeRepository({ withCommit: true }));
-  assert.match(context, /ponytail plugin not enabled/);
+  assert.deepEqual(listRecommended(context), RECOMMENDED);
+  for (const command of ['claude plugin marketplace add DietrichGebert/ponytail', 'claude plugin install ponytail@ponytail', 'claude plugin install context7@claude-plugins-official', 'claude plugin install playwright@claude-plugins-official']) {
+    assert.ok(context.includes(command), command);
+  }
+  assert.ok(context.length < 1900);
 });
 
-for (const [label, relativeBase, scope] of [
-  ['user settings', null, 'home'],
-  ['project settings', '.claude/settings.json', 'project'],
-  ['project local settings', '.claude/settings.local.json', 'project'],
-]) {
-  test(`no ponytail warning when enabled in ${label}`, () => {
-    const root = makeRepository({ withCommit: true });
-    const home = makeTempDirectory();
-    const settings = { enabledPlugins: { 'ponytail@ponytail': true } };
-    if (scope === 'home') writeSettings(home, '.claude/settings.json', settings);
-    else writeSettings(root, relativeBase, settings);
-    const { context } = runSessionStart(root, { home });
-    assert.doesNotMatch(context, /ponytail plugin not enabled/);
-  });
+for (const name of RECOMMENDED) {
+  for (const [label, directory, file] of [
+    ['user settings', 'home', '.claude/settings.json'],
+    ['project settings', 'project', '.claude/settings.json'],
+    ['project local settings', 'project', '.claude/settings.local.json'],
+  ]) {
+    test(`does not recommend ${name} when its plugin is enabled in ${label}`, () => {
+      const root = makeRepository({ withCommit: true });
+      const home = makeTempDirectory();
+      writeSettings(directory === 'home' ? home : root, file, { enabledPlugins: { [`${name}@any`]: true } });
+      assert.deepEqual(listRecommended(runSessionStart(root, { home }).context), RECOMMENDED.filter((other) => other !== name));
+    });
+  }
 }
 
-test('ponytail disabled explicitly still warns', () => {
+test('context7 and playwright also count when configured as MCP servers', () => {
+  const mcpServers = { context7: { type: 'http', url: 'https://example.test' }, playwright: { command: 'npx' } };
+  const setups = {
+    user: (home) => writeSettings(home, '.claude.json', { mcpServers }),
+    local: (home, root) => writeSettings(home, '.claude.json', { projects: { [fs.realpathSync.native(root).replaceAll('\\', '/')]: { mcpServers } } }),
+    project: (home, root) => writeSettings(root, '.mcp.json', { mcpServers }),
+  };
+  for (const [label, setUp] of Object.entries(setups)) {
+    const root = makeRepository({ withCommit: true });
+    const home = makeTempDirectory();
+    setUp(home, root);
+    assert.deepEqual(listRecommended(runSessionStart(root, { home }).context), ['ponytail'], label);
+  }
+});
+
+test('a companion plugin disabled explicitly is still recommended', () => {
   const root = makeRepository({ withCommit: true });
-  writeSettings(root, '.claude/settings.json', { enabledPlugins: { 'ponytail@ponytail': false } });
-  assert.match(runSessionStart(root).context, /ponytail plugin not enabled/);
+  writeSettings(root, '.claude/settings.json', { enabledPlugins: { 'ponytail@ponytail': false, 'context7@claude-plugins-official': false } });
+  assert.deepEqual(listRecommended(runSessionStart(root).context), RECOMMENDED);
+});
+
+test('the recommendation is not repeated when a session continues', () => {
+  for (const source of ['resume', 'compact', 'fork']) {
+    assert.deepEqual(listRecommended(runSessionStart(makeRepository({ withCommit: true }), { source }).context), [], source);
+  }
 });
 
 test('first start sets baseSha to HEAD and a later start keeps it', () => {

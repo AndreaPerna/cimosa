@@ -191,3 +191,46 @@ test('an unknown or unreachable baseSha never skips the checks', () => {
     assert.equal(runCount(project), 1);
   }
 });
+
+test('the prompt records a starting point when there is none, so later commits are reviewed', () => {
+  const project = makeProject();
+  fs.rmSync(path.join(project.stateDir, 'base-sha'));
+  const head = state.getHeadSha(project.root);
+  prompt(project);
+  assert.equal(state.readBaseSha(project.stateDir), head);
+  write(project, 'a.js');
+  commitAll(project.root);
+  assert.match(stop(project).reason, /No verdict/);
+});
+
+test('moving to another directory does not leave the project of the turn unchecked', () => {
+  const project = makeProject();
+  const elsewhere = makeTempDirectory();
+  prompt(project);
+  write(project, 'a.js');
+  const output = stop(project, { cwd: elsewhere });
+  assert.equal(output.decision, 'block');
+  assert.ok(output.reason.includes(path.basename(project.root)));
+  assert.equal(runCount(project), 1);
+  passReview(project);
+  assert.equal(stop(project, { cwd: elsewhere }), null);
+
+  prompt(project, { cwd: elsewhere });
+  write(project, 'b.js');
+  assert.equal(stop(project, { cwd: elsewhere }).decision, 'block');
+  assert.equal(runCount(project), 2);
+});
+
+test('a project entered during the turn is checked too, and a removed one is ignored', () => {
+  const first = makeProject();
+  const second = { ...makeProject(), dataDir: first.dataDir };
+  second.stateDir = state.resolveStateDir(second.root, { CLAUDE_PLUGIN_DATA: first.dataDir }).dir;
+  state.writeBaseSha(second.stateDir, state.getHeadSha(second.root));
+  prompt(first);
+  write(second, 'a.js');
+  assert.equal(stop(second).decision, 'block');
+  assert.deepEqual([runCount(first), runCount(second)], [0, 1]);
+  fs.rmSync(first.root, { recursive: true, force: true });
+  passReview(second);
+  assert.equal(stop(second), null);
+});

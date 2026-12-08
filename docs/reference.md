@@ -8,20 +8,21 @@ Developed and tested on Windows 11; macOS and Linux have not been tested.
 
 - Node.js: the enforcement hooks run on Node. Without it the plugin checks nothing, and shell and file calls are blocked (see Levels). Tested with v26.13.1; no minimum version has been established.
 - git: needed for diff tracking and the review gate. Outside a git repository the Stop checks always run in `full` and the review gate is off.
-- Recommended: the `ponytail` plugin for minimal-change discipline. It is not a hard dependency; a warning appears at session start when it is not enabled.
+- Recommended: the `ponytail`, `context7` and `playwright` plugins (see Companion plugins).
 - Recommended: the official LSP plugins from `claude-plugins-official` for code navigation (`typescript-lsp`, `pyright-lsp`, `rust-analyzer-lsp`, `gopls-lsp`, ...).
 
 ## Levels and `/cimosa:level`
 
 - `lite` (default when the config is missing or invalid): guidance plus the security blocks, which are always on.
-- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of every turn that changed code, confirmation before the file tools edit `.cimosa/config.json`, `.claude/settings*.json` or the plugin directory, and mandatory review (anti-cheat judge plus two reviewers), except when only documents or exempt config files changed (see Stop checks).
+- `full`: also formatter after edits, lint, typecheck, architecture and test checks at the end of every turn that changed code, confirmation before the file tools edit `.claude/settings*.json`, `.claude/agents/` or the plugin directory, and mandatory review (anti-cheat judge plus two reviewers), except when only documents or exempt config files changed (see Stop checks).
 
-Change the level with `/cimosa:level lite` or `/cimosa:level full`. In `full` the edit of `.cimosa/config.json` asks for your confirmation. Only you can run the command. Hooks read the level on every call, so a change applies immediately; only the session start message is updated at the next session.
+Change the level with `/cimosa:level lite` or `/cimosa:level full`. The edit of `.cimosa/config.json` asks for your confirmation, at both levels, because the hooks run the commands written there. Only you can run the command. Hooks read the level on every call, so a change applies immediately; only the session start message is updated at the next session.
 
 Security blocks, active at both levels. When one of these hooks cannot run (Node missing, unreadable input, script error, timeout) the call is blocked (`onFailure: "block"`, needs Claude Code 2.1.295 or later; older versions let the call through when the hook cannot start or times out):
 
-- Shell commands (`Bash` and `PowerShell` tools): recursive deletion of a root, home or working directory; `git push` with force or deleting a remote branch, `git reset --hard`, forced `git clean`, forced branch deletion; publish, deploy and production migration commands; reading sensitive files with common commands. For PowerShell this includes cmdlet aliases and abbreviated parameters, `Get-ChildItem ... | Remove-Item`, `Select-String`, `Copy-Item`, `[IO.File]` reads, the call operator, here-strings and `-Command` of a nested shell.
-- Sensitive files through the file tools: `.env` and `.env.*` (except names ending in `.example` or `.sample`), `*.pem`, `*.key`, `id_rsa*`, `credentials*` and anything under `.git`, also when reached through a symbolic link or a junction.
+- Shell commands (`Bash`, `PowerShell` and `Monitor` tools): recursive deletion of a root, home or working directory or of one that contains them; `git push` with force, `--mirror` or `--prune`, or deleting a remote branch, `git reset --hard`, forced `git clean`, forced branch deletion; publish, deploy and production migration commands; reading sensitive files with common commands. For PowerShell this includes cmdlet aliases and abbreviated parameters, `Get-ChildItem ... | Remove-Item`, `Select-String`, `Copy-Item`, `[IO.File]` reads, the call operator, here-strings and `-Command` of a nested shell. For Bash it includes commands on several lines, command substitutions, heredocs run by a shell, `eval`, and wrappers such as `sudo`, `env`, `timeout` and `xargs`; text that no shell runs, such as a commit message or a file written with a heredoc, is ignored.
+- Sensitive files through the file tools: `.env` and `.env.*` (except names ending in `.example` or `.sample`), `*.pem`, `*.key`, `id_rsa*`, `credentials*` and anything under `.git`, also when reached through a symbolic link or a junction. Searches whose glob is aimed at these files, such as `.env*` or `*.{pem,key}`, are blocked too.
+- The state that Cimosa keeps (see Stop checks), through the file tools or a shell command that names the plugin data directory, from any project.
 - Commits whose message contains `Co-Authored-By` or AI attribution, also when `gh pr merge` or `gh api` writes them.
 - GitHub through the `gh` CLI: deleting repositories, releases, issues, secrets and other resources, `gh repo sync --force`, and `gh api` calls that delete or set `force=true`. Merging a pull request with `--delete-branch` is allowed.
 
@@ -48,7 +49,7 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
 }
 ```
 
-- `{file}` in `format` is replaced with the edited path. A missing command disables its rule with a warning.
+- `{file}` in `format` is replaced with the edited path, quoted as one argument. On Windows a file whose name contains `%` is not formatted, with a notice. A missing command disables its rule with a warning.
 - `release` (optional, read only by `/cimosa:release`): `checks` are extra commands run after the standard ones, `steps` are the release edits to apply, `publish` is what makes the release public, as commands or sentences in order. Hooks ignore it.
 - `testPaths` marks the test files: in `full` a change to one is always reviewed, even when it has a document extension. Cimosa does not ask before test files or dependency manifests are edited, or packages installed: only Claude Code's own permissions apply.
 - Not configurable: sensitive files, destructive and publish/deploy commands.
@@ -86,6 +87,11 @@ Both commands are user-only: the model cannot invoke them.
 At the end of a turn that changed code, in `full`, the Stop hook runs lint, typecheck, architecture and test, requires the final message to show the test command and its output, then requires a PASS from the judge and the two reviewers on the reviewable part of the current diff.
 
 - Turns without changes: a question, or a turn that writes only documents (the exempt documents below), runs no checks and no review. The code is compared with its state when you sent the prompt; everything except those documents counts, `.cimosa/config.json` included, and committing earlier work is not a change. If earlier changes are still not validated the turn ends with a one-line warning, and the next turn that changes code checks all of them. An interrupted turn, or one that ends while a subagent is running, stays open: its changes count in the next turn.
+- Projects: the checks cover every `full` project where the session received a prompt, plus the one of the current directory. Moving to another directory does not skip them.
+- What counts as validated: the exact content of every changed file, including binary and sensitive ones. Reviewers do not see sensitive files, only how many changed.
+- Files changed while the checks run: the checks run once more, and the review applies to the result. If they change files again, the turn continues with a warning.
+- Starting point: changes are compared with the last validated commit. It moves to the latest commit only when what was committed is what was checked. If it is lost (for example the commit no longer exists), the files are compared with the latest commit and a message says that earlier commits were not reviewed.
+- If git cannot compute the changes, the turn is blocked; a second failure in a row ends it with the not-validated warning.
 - Native cap: Claude Code lets a Stop hook block at most 8 consecutive times (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`). After that the work can close with failing checks.
 - Time limit: Cimosa sets no limit of its own on lint, typecheck, architecture and test. The Stop hook `timeout` in `hooks/hooks.json` is 24 h, because omitting it would apply Claude Code's default of 600 s. A command that never ends (for example a test runner in watch mode) holds the turn until you interrupt it or the hook times out.
 - Review exemption: when the checks run, they and the test evidence apply to the whole diff, the review only to its reviewable part. The list is fixed:
@@ -100,14 +106,17 @@ At the end of a turn that changed code, in `full`, the Stop hook runs lint, type
 - Three failed review rounds: each reviewable change with a FAIL verdict counts as one round, and a validated diff resets the count. The third consecutive failed round blocks once, asking to rethink the approach; the next stop on that same whole diff passes without checks, warning or validation. Any other diff, even one that differs only in a document, goes through the normal gate, with the count back at zero.
 - An interrupted turn does not trigger the Stop hook.
 
-## MCP servers
+## Companion plugins
 
-Installing the plugin adds two MCP servers, started in every project: `context7` and `playwright`. Disable either of them with `/mcp`. For GitHub, Claude can use the `gh` CLI with your own login.
+Cimosa installs no MCP server and no other plugin. When a new session starts it looks for three plugins and, if any is missing, asks Claude to tell you and to offer the installation:
 
-- `context7` and `playwright` are started with `npx`, without a pinned version.
-- `context7`: documentation lookup.
-- `playwright`: `--isolated` and `--allowed-origins` limited to localhost and 127.0.0.1 on any port. Playwright documents this list as not being a security boundary.
-- Any other MCP tool (claude.ai connectors, the desktop app, other plugins) follows Claude Code's own permissions: Cimosa neither asks nor decides, at any level.
+- `ponytail`: minimal-change discipline.
+- `context7`: documentation lookup. A configured MCP server with this name counts too.
+- `playwright`: browser for `/cimosa:e2e-playwright`. A configured MCP server with this name counts too. The official plugin does not limit the browser to local addresses: only the skill asks Claude to stay on them.
+
+The check reads the user, project and local settings, `~/.claude.json` and the project `.mcp.json`; connectors added in other ways are not seen. For GitHub, Claude can use the `gh` CLI with your own login.
+
+MCP tools follow Claude Code's own permissions: Cimosa neither asks nor decides, at any level.
 
 ## Optional user setting
 
@@ -118,14 +127,15 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Test files can be edited without confirmation; the test run and the review reduce the impact.
 - Packages can be installed without confirmation: a new package is installed, and may run code, before the reviewers see the manifest change. An install that changes no file in the diff is never reviewed.
 - Reading sensitive files through the shell is only blocked best effort; there is no sandbox.
-- The detection of destructive commands is regex based and conservative: obfuscated commands can bypass it.
+- A content search over a whole directory can return lines of a sensitive file that git does not ignore: only searches aimed at these files are blocked. Keep them in `.gitignore`.
+- The detection of destructive commands reads the text of the command: commands built from variables, aliases, script files or other obfuscation can bypass it.
 - Known PowerShell forms that are not detected: `-EncodedCommand`, `Invoke-Expression`, `Start-Process`, script files, a nested shell without `-Command`, paths or commands held in variables or returned by an expression, `$(...)` inside double quotes, deletion through `ForEach-Object`, `Where-Object` or .NET methods, and sensitive files matched by a wildcard, piped into a reader or moved.
 - The behavior of `ask` and `deny` hooks in `bypassPermissions` mode is not verified: do not use that mode with this plugin.
 - A Stop hook does not run when you interrupt the turn.
 - After 8 consecutive Stop blocks the work can close with failing checks.
 - An agent can end the work after one unproductive retry: a repeated failure on an unchanged diff is released with an explicit not-validated warning instead of blocking until the native cap.
 - After three consecutive failed review rounds and one block asking to rethink, the work can close on that same diff without validation.
-- Cimosa does not check MCP tools of other servers, including those that write or delete: only Claude Code's own permissions apply.
+- Cimosa does not check MCP tools, including those that write or delete: only Claude Code's own permissions apply.
 - The `gh` rules know the common destructive commands: aliases, extensions, `gh api --input` files and GraphQL queries read from a file are not inspected.
 - The main agent can still steer reviewers through the task prompt. Mitigated: the diff is injected by a hook, the agents ignore verdict instructions, only the last exactly matching verdict line counts and verdicts are recorded by hooks under the diff hash given to the agent.
 - Tampering with the plugin state through the shell with obfuscated paths is only denied best effort.
@@ -135,11 +145,14 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
+- A project that already contains `.cimosa/config.json` with the `full` level is trusted: its commands run without a confirmation. Read that file before you work in a project you downloaded.
 - A diff that changes only `.cimosa/config.json` is not reviewed, although its `commands` are what the Stop checks run: a weakened command is caught only by the confirmation on edits, which the shell bypasses.
 - Documents are not reviewed. One that is read by an agent or a build without being on the reviewed list (for example a file imported by `CLAUDE.md`) changes their behavior unreviewed. `testPaths` is in the exempt config, so narrowing it can make a test document exempt.
 - A turn can end while the reviewers are still running; until the next stop the work is not validated.
 - `full` is heavy: three review subagents at every closing with changes (skipped when the diff is empty, already validated or has no reviewable change).
-- An agent lowering the level: the skill cannot be invoked by the model and editing the config asks for confirmation in `full`.
+- An agent lowering the level: the skill cannot be invoked by the model and editing the config with the file tools asks for confirmation, but the shell bypasses it.
+- Reviewers are recognized by the name that Claude Code reports. Whether another agent could take the name of a Cimosa reviewer depends on Claude Code and is not verified; in `full`, writing to `.claude/agents/` with the file tools asks for confirmation.
+- git runs with the configuration of the project. Cimosa turns off the file monitor and external diff programs, and does not run git comparisons inside untracked nested repositories, but filters set in the configuration of the project itself or of its submodules still run.
 - Tagging, normal pushes and `gh release create` are not blocked by the hooks: the confirmation in `/cimosa:release` is an instruction to the model, backed only by Claude Code's own permissions.
 - `release.steps` and `release.publish` are guidance for the model, not enforced.
 - Security audit results vary between runs; `quick` and scoped runs are partial coverage.
