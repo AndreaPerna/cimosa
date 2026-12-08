@@ -14,7 +14,7 @@ Levels: `lite` = guidance plus security blocks; `full` = also formatter, lint/ty
 - Bug or behavior change: a failing test first (`cimosa:test-first`).
 - One writer. Subagents only research and review; they never edit.
 - Never add `Co-Authored-By` or any AI attribution to commits or PRs. Use the user's git identity.
-- Hooks block destructive commands, sensitive files (`.env`, keys, credentials, `.git/`), publish/deploy and destructive GitHub MCP calls. Do not look for ways around a block; report it.
+- Hooks block destructive commands, sensitive files (`.env`, keys, credentials, `.git/`), publish/deploy and destructive `gh` commands. Do not look for ways around a block; report it.
 - A skill from outside this plugin is read in full before it is installed or followed.
 
 ## Done means

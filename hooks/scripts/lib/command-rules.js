@@ -225,6 +225,39 @@ function findDestructiveGitReason(args) {
   return null;
 }
 
+const GH_DELETE_WORD = /^(?:\w+-)?delete(?:-\w+)?$/;
+const GH_LOCAL_GROUPS = new Set(['alias', 'cache']);
+const GH_FORCE_FIELD = /^(?:-[fF]|--(?:raw-)?field=)?force=true$/;
+const GH_COMMIT_MESSAGE_FIELD = /^(?:-[fF]|--(?:raw-)?field=)?(?:commit\[)?message\]?=/;
+
+// The command words of a gh call, without flags and without the value of -R/--repo.
+function getGhWords(args) {
+  return getPositionalArgs(args.filter((arg, index) => !['-R', '--repo'].includes(args[index - 1])));
+}
+
+function isGhApiDestructive(args) {
+  const isDeleteMethod = args.some((arg, index) => /^(?:-X=?|--method=)delete$/i.test(arg) || (/^delete$/i.test(arg) && ['-X', '--method'].includes(args[index - 1])));
+  return isDeleteMethod || args.some((arg) => GH_FORCE_FIELD.test(arg) || /\bdelete[A-Z]\w*\s*\(/.test(arg));
+}
+
+// Deletions on GitHub and forced updates; deleting a merged branch with `gh pr merge --delete-branch` is allowed.
+function findDestructiveGhReason(args) {
+  const [group, action, subaction] = getGhWords(args);
+  if (group === 'api') return isGhApiDestructive(args) ? 'Deleting or forcing through gh api is blocked.' : null;
+  if (group === 'repo' && action === 'sync' && hasLongFlag(args, '--force')) return 'gh repo sync --force is blocked.';
+  if (GH_LOCAL_GROUPS.has(group) || group === 'search') return null;
+  const isDeletion = GH_DELETE_WORD.test(action) || (['secret', 'variable'].includes(group) && action === 'remove')
+    || (group === 'repo' && ['autolink', 'deploy-key'].includes(action) && subaction === 'delete');
+  return isDeletion ? 'Deleting GitHub resources with gh is blocked.' : null;
+}
+
+// gh writes a commit message when it merges a pull request or calls the API with a message field.
+function isGhCommit(tokens) {
+  if (getBinaryName(tokens[0]) !== 'gh') return false;
+  const [group, action] = getGhWords(tokens.slice(1));
+  return (group === 'pr' && action === 'merge') || (group === 'api' && tokens.some((token) => GH_COMMIT_MESSAGE_FIELD.test(token)));
+}
+
 function getPositionalArgs(args) {
   return args.filter((arg) => !isFlag(arg));
 }
@@ -277,6 +310,7 @@ function findSegmentDenyReason(rawTokens, previousTokens, { isPowerShell, nestin
   return (
     (isPowerShell ? findPowerShellDeleteReason(binary, args, previousTokens) : findBroadDeleteReason(binary, args)) ||
     (binary === 'git' ? findDestructiveGitReason(args) : null) ||
+    (binary === 'gh' ? findDestructiveGhReason(args) : null) ||
     findPublishReason(binary, args, isProductionEnvironment) ||
     (isPowerShell ? findPowerShellReadReason(binary, tokens, previousTokens) : findSensitiveReadReason(binary, args))
   );
@@ -318,7 +352,7 @@ function readCommitMessageFile(file, workingDirectory) {
 
 // R21: the whole command text is searched, so -m, heredocs and nested shells are all covered.
 function findAiAttributionReason(command, workingDirectory, isPowerShell = false) {
-  const commits = tokenizeCommand(command, isPowerShell).map((tokens) => stripWrappers(tokens, isPowerShell)).filter((tokens) => tokens.length > 0 && isGitCommit(tokens));
+  const commits = tokenizeCommand(command, isPowerShell).map((tokens) => stripWrappers(tokens, isPowerShell)).filter((tokens) => tokens.length > 0 && (isGitCommit(tokens) || isGhCommit(tokens)));
   const mentionsCommit = commits.length > 0 || /\bgit\b[^\n]*\bcommit\b/.test(command);
   if (!mentionsCommit) return null;
   const texts = [command, ...commits.map((tokens) => readCommitMessageFile(findCommitMessageFile(tokens), workingDirectory))];
