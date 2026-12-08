@@ -20,10 +20,13 @@ function isDocument(file, testPaths) {
   return !needsReview && !matchesAnyGlob(file, testPaths, { ignoreCase: true });
 }
 
+const isPlainFile = ({ oldMode, newMode }) => PLAIN_FILE_MODES.has(oldMode) && PLAIN_FILE_MODES.has(newMode);
+
 // change: { file (relative to the project root, with /), oldMode, newMode }.
-function isReviewExempt({ file, oldMode, newMode }, testPaths) {
-  if (!PLAIN_FILE_MODES.has(oldMode) || !PLAIN_FILE_MODES.has(newMode)) return false;
-  return matchesAnyGlob(file, EXEMPT_CONFIG_PATHS) || isDocument(file, testPaths);
+const isDocumentChange = (change, testPaths) => isPlainFile(change) && isDocument(change.file, testPaths);
+
+function isReviewExempt(change, testPaths) {
+  return isDocumentChange(change, testPaths) || (isPlainFile(change) && matchesAnyGlob(change.file, EXEMPT_CONFIG_PATHS));
 }
 
-module.exports = { isReviewExempt };
+module.exports = { isReviewExempt, isDocumentChange };

@@ -20,7 +20,8 @@
       "type": "object",
       "properties": {
         "checks": { "type": "array", "items": { "type": "string" } },
-        "steps": { "type": "array", "items": { "type": "string" } }
+        "steps": { "type": "array", "items": { "type": "string" } },
+        "publish": { "type": "array", "items": { "type": "string" } }
       },
       "additionalProperties": false
     }

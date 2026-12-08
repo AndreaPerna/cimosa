@@ -1,21 +1,25 @@
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { runSecurityHook, buildPreToolUseDeny, buildPreToolUseAsk } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
 const { getProjectRoot, resolveStateDir, getDiffsDir } = require('./lib/state');
-const { normalizePath, isSensitivePath } = require('./lib/match');
+const { normalizePath, isSensitivePath, isSensitiveGlob } = require('./lib/match');
 
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const DIFF_READER_AGENT_TYPE = /^cimosa:(anti-cheat-judge|reviewer-(correctness|tests))$/;
 const CONFIG_FILE_SUFFIX = '/.cimosa/config.json';
 const CLAUDE_SETTINGS_FILE = /\/\.claude\/settings[^/]*\.json$/;
+const CLAUDE_AGENT_FILE = /\/\.claude\/agents\//;
 
 // Grep's pattern is a content regex, not a path: only Glob's pattern is a path-like input.
-function collectPathInputs(toolName, toolInput) {
+function collectInputs(toolName, toolInput) {
   const input = toolInput || {};
-  const globPattern = toolName === 'Glob' ? input.pattern : undefined;
-  return [input.file_path, input.notebook_path, input.path, input.glob, globPattern].filter((value) => typeof value === 'string' && value !== '');
+  const keepText = (values) => values.filter((value) => typeof value === 'string' && value !== '');
+  const globs = keepText([input.glob, toolName === 'Glob' ? input.pattern : undefined]);
+  const paths = keepText([input.file_path, input.notebook_path, input.path, ...globs.filter((glob) => !glob.startsWith('!'))]);
+  return { globs, paths: paths.map((value) => value.replace(/^~(?=$|[\\/])/, () => os.homedir())) };
 }
 
 function readLinkTarget(filePath) {
@@ -79,32 +83,35 @@ function isAllowedDiffRead(input, targets, workingDirectory) {
 function findFullLevelAskReason(targets) {
   const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT;
   for (const target of targets) {
-    if (target.endsWith(CONFIG_FILE_SUFFIX)) return 'This changes the cimosa plugin configuration (.cimosa/config.json), including the rule level.';
     if (pluginRoot && isInside(toComparablePath(process.cwd(), pluginRoot), target)) return 'This writes inside the cimosa plugin directory.';
     if (CLAUDE_SETTINGS_FILE.test(target)) return 'This changes a Claude Code settings file.';
+    if (CLAUDE_AGENT_FILE.test(target)) return 'This changes a Claude Code agent: one could take the place of a cimosa reviewer.';
   }
   return null;
 }
 
 function decideStateAccess(input, targets, workingDirectory) {
-  if (!isFullLevel(workingDirectory)) return null;
   if (isAllowedDiffRead(input, targets, workingDirectory)) return null;
   return buildPreToolUseDeny('The cimosa plugin state directory is protected and cannot be accessed with file tools.');
 }
 
 function decideFileAccess(input) {
-  const pathInputs = collectPathInputs(input.tool_name, input.tool_input);
-  if (pathInputs.length === 0) return null;
+  const { globs, paths: pathInputs } = collectInputs(input.tool_name, input.tool_input);
+  if (pathInputs.length === 0 && globs.length === 0) return null;
   const workingDirectory = input.cwd || process.cwd();
   const targets = pathInputs.map((value) => toComparablePath(workingDirectory, value));
-  if ([...pathInputs, ...targets].some(isSensitivePath)) return buildPreToolUseDeny('Sensitive files (.env, keys, credentials, .git) cannot be accessed.');
+  if ([...pathInputs, ...targets].some(isSensitivePath) || globs.some(isSensitiveGlob)) return buildPreToolUseDeny('Sensitive files (.env, keys, credentials, .git) cannot be accessed.');
 
   const stateRoot = getStateRoot(workingDirectory);
   if (stateRoot && targets.some((target) => isInside(stateRoot, target))) return decideStateAccess(input, targets, workingDirectory);
 
-  if (!WRITE_TOOLS.has(input.tool_name) || !isFullLevel(workingDirectory)) return null;
-  const writtenPaths = pathInputs.map((value) => toComparable(path.resolve(workingDirectory, value)));
-  const askReason = findFullLevelAskReason([...writtenPaths, ...targets]);
+  if (!WRITE_TOOLS.has(input.tool_name)) return null;
+  const writtenPaths = [...pathInputs.map((value) => toComparable(path.resolve(workingDirectory, value))), ...targets];
+  // At every level: the commands in this file are run by the hooks, and it can turn the full level on.
+  if (writtenPaths.some((target) => target.endsWith(CONFIG_FILE_SUFFIX))) {
+    return buildPreToolUseAsk('This changes the cimosa plugin configuration (.cimosa/config.json): the rule level and the commands that Cimosa runs.');
+  }
+  const askReason = isFullLevel(workingDirectory) ? findFullLevelAskReason(writtenPaths) : null;
   return askReason ? buildPreToolUseAsk(askReason) : null;
 }
 

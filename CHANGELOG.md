@@ -1,0 +1,38 @@
+# Changelog
+
+## 0.3.0 (2026-12-08)
+
+First public release under the name Cimosa.
+
+### Before you update
+
+- **Context7 and Playwright are no longer included.** If you use them, install them separately: `claude plugin install context7@claude-plugins-official` and `claude plugin install playwright@claude-plugins-official`. When a new session starts, Claude tells you which recommended plugins are missing and offers to install them.
+- **The GitHub MCP server is no longer included.** Claude can use the `gh` CLI with your own login instead.
+- **If you used the plugin when it was called String**, rename the `.string/` folder of your projects to `.cimosa/`. The commands now start with `/cimosa:`.
+- Claude Code 2.1.295 or later is needed for the security blocks to hold when a hook cannot run.
+
+### New
+
+- `/cimosa:release` can also publish: it shows the exact commands you configured and is told to wait for your yes.
+- Destructive `gh` commands, such as deleting a repository or a release, are blocked.
+- A [privacy policy](PRIVACY.md) and a [reference](docs/reference.md) with every rule, option and known limit.
+
+### Changed
+
+- In `full`, the checks and the review run only when the turn changed code. A question or a document edit no longer starts them.
+- Editing `.cimosa/config.json` asks for your confirmation in `lite` too, because Cimosa runs the commands written there.
+- In `full`, editing the agents in `.claude/agents/` asks for your confirmation.
+- If files change while the checks run, the checks run once more and the new content needs its own review.
+
+### Security
+
+- The security hooks block the call when they cannot run, instead of letting it through.
+- Destructive commands are recognized in more forms: on several lines, inside `sudo`, `if` or `eval`, after options with a value, with the full path of your home or project, and in the Monitor tool.
+- Sensitive files are also protected when reached through a link or a path that starts with `~`, and from searches aimed at them, such as `.env*`.
+- File names are passed to the formatter safely: a name can no longer run a command.
+- Programs placed in a project, or named in the git configuration of an untracked nested repository, are no longer run when Cimosa calls git.
+- The end-of-turn checks can no longer be skipped by changing directory, by a failing `git diff`, or by changes that the diff text does not show.
+
+### Fixed
+
+- Text that only mentions a blocked command, such as a Bash commit message or a file written with a heredoc, is no longer blocked.

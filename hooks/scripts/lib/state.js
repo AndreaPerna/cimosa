@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { normalizePath, isSensitivePath } = require('./match');
-const { isReviewExempt } = require('./review-exemption');
+const { isReviewExempt, isDocumentChange } = require('./review-exemption');
 
 const MISSING_DATA_DIR_WARNING =
   'CLAUDE_PLUGIN_DATA is not set: state-dependent rules (review gate, stop skip) are disabled';
@@ -39,15 +39,30 @@ function resolveStateDir(projectRoot, env = process.env) {
 const getDiffsDir = (stateDir) => path.join(stateDir, 'diffs');
 const getDiffFilePath = (stateDir, diffHash) => path.join(getDiffsDir(stateDir), `${diffHash}.diff`);
 
+// Windows looks for programs in the current directory first, unless this variable is set: a git.exe in the project must not run.
+// It is set only for the launch, because the configured commands may rely on the default.
+function withoutCurrentDirectoryPrograms(launch) {
+  const name = 'NoDefaultCurrentDirectoryInExePath';
+  const previous = process.env[name];
+  process.env[name] = '1';
+  try {
+    return launch();
+  } finally {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  }
+}
+
 function runGit(workingDirectory, args) {
   try {
-    return execFileSync('git', args, {
+    const output = withoutCurrentDirectoryPrograms(() => execFileSync('git', ['-c', 'core.fsmonitor=false', ...args], {
       cwd: workingDirectory,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 15000,
       maxBuffer: 256 * 1024 * 1024,
-    }).trim();
+    }));
+    return args.includes('-z') ? output : output.trim();
   } catch {
     return null;
   }
@@ -108,29 +123,45 @@ function listChanges(root, base) {
   return changes;
 }
 
+// Reads the files itself: git status and git diff would run the filters and programs set in the configuration of the nested repository.
+function readNestedRepositoryId(directory) {
+  const names = runGit(directory, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
+  if (names === null) throw new Error(`cannot list the files of ${directory}`);
+  const files = [...new Set(splitNulList(names))].sort().map((file) => {
+    const isPresent = fs.lstatSync(path.join(directory, file), { throwIfNoEntry: false }) !== undefined;
+    return [file, isPresent ? readContentId(directory, { file }) : null];
+  });
+  return [getHeadSha(directory), files];
+}
+
 function readContentId(root, { file, newMode }) {
   if (newMode === NO_FILE_MODE) return null;
   const absolute = path.join(root, file);
   const stats = fs.lstatSync(absolute);
   if (stats.isSymbolicLink()) return fs.readlinkSync(absolute);
-  if (stats.isDirectory()) return [getHeadSha(absolute), runGit(absolute, ['status', '--porcelain']), runGit(absolute, ['diff', 'HEAD'])];
+  if (stats.isDirectory()) return readNestedRepositoryId(absolute);
   return diffHash(fs.readFileSync(absolute));
 }
 
-function getTrackedDiff(root, baseSha) {
-  const changedFiles = splitNulList(runGit(root, ['diff', '--name-only', '-z', '--no-renames', baseSha]));
-  const excludes = changedFiles.filter(isSensitivePath).map((file) => `:(exclude,literal)${file}`);
-  return runGit(root, ['diff', '--no-color', '--no-ext-diff', '--no-renames', baseSha, '--', '.', ...excludes]) || '';
+const listChangedNames = (root, ...revisions) => {
+  const names = runGit(root, ['diff', '--name-only', '-z', '--no-renames', ...revisions]);
+  return names === null ? null : splitNulList(names);
+};
+
+// A link is shown by its target; a file that a linked directory places elsewhere, or that is sensitive there, is not read.
+function readUntrackedText(root, file) {
+  const absolute = path.join(root, file);
+  if (fs.lstatSync(absolute).isSymbolicLink()) return `link to ${normalizePath(fs.readlinkSync(absolute))}`;
+  const realFile = path.relative(fs.realpathSync.native(root), fs.realpathSync.native(absolute));
+  if (path.isAbsolute(realFile) || /^\.\.([\\/]|$)/.test(realFile) || isSensitivePath(realFile)) return '(reached through a link: content not shown)';
+  return fs.readFileSync(absolute, 'utf8');
 }
 
-function getUntrackedSection(root) {
-  const files = splitNulList(readUntrackedNames(root))
-    .filter((file) => !isSensitivePath(file))
-    .sort();
-  return files
+function getUntrackedSection(root, files) {
+  return [...files].sort()
     .map((file) => {
       try {
-        return `untracked: ${file}\n${fs.readFileSync(path.join(root, file), 'utf8')}\n`;
+        return `untracked: ${file}\n${readUntrackedText(root, file)}\n`;
       } catch {
         return `untracked: ${file}\n`;
       }
@@ -138,31 +169,50 @@ function getUntrackedSection(root) {
     .join('');
 }
 
-// The diff is taken against baseSha (not HEAD) plus untracked files, with R19 files excluded.
-// A missing baseSha falls back to HEAD, or to the empty tree when there are no commits.
-function getDiffSnapshot(root, baseSha) {
-  const base = resolveDiffBase(root, baseSha);
-  if (!isReachableObject(root, base)) {
-    const warning = `baseSha ${base} is unreachable: the diff is treated as non-empty`;
-    return { text: '', hash: diffHash(`unreachable:${base}`), isEmpty: false, warning };
-  }
-  const text = getTrackedDiff(root, base) + getUntrackedSection(root);
-  return { text, hash: diffHash(text), isEmpty: text === '', warning: null };
+// The text of the changes for the reviewers, with R19 files only counted; null when git cannot compute it.
+function getDiffText(root, base) {
+  const trackedNames = listChangedNames(root, base);
+  const untrackedOutput = readUntrackedNames(root);
+  if (trackedNames === null || untrackedOutput === null) return null;
+  const untrackedNames = splitNulList(untrackedOutput);
+  const excludes = trackedNames.filter(isSensitivePath).map((file) => `:(exclude,literal)${file}`);
+  const trackedDiff = runGit(root, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--submodule=short', '--no-renames', base, '--', '.', ...excludes]);
+  if (trackedDiff === null) return null;
+  const hiddenCount = [...trackedNames, ...untrackedNames].filter(isSensitivePath).length;
+  const hiddenNote = hiddenCount > 0 ? `\n${hiddenCount} sensitive files changed (names and content not shown)\n` : '';
+  return (trackedDiff && `${trackedDiff}
+`) + getUntrackedSection(root, untrackedNames.filter((file) => !isSensitivePath(file))) + hiddenNote;
 }
 
-// Diff against baseSha; an unreachable baseSha falls back to the HEAD diff and is never treated as empty.
+const buildUnreliableSnapshot = (text, key, warning, isFailed = false) => ({ text, hash: diffHash(key), isEmpty: false, isReliable: false, isFailed, warning });
+
+// The diff is taken against baseSha (not HEAD) plus untracked files.
+// A missing baseSha falls back to HEAD, or to the empty tree when there are no commits.
+// The hash covers the content of every changed file: the text leaves out sensitive files and cannot show binary ones.
+function getDiffSnapshot(root, baseSha) {
+  const base = resolveDiffBase(root, baseSha);
+  if (!isReachableObject(root, base)) return buildUnreliableSnapshot('', `unreachable:${base}`, `baseSha ${base} is unreachable: the diff is treated as non-empty`);
+  const text = getDiffText(root, base);
+  if (text === null) return buildUnreliableSnapshot('', `failed:${base}`, 'git cannot compute the diff', true);
+  const ids = listChangeIds(root, base, [], () => false);
+  if (!ids) return buildUnreliableSnapshot(text, `unlisted:${text}`, 'some changed files cannot be read: the diff is treated as not validated');
+  return { text, hash: diffHash(`all:${ids.join('\n')}`), isEmpty: ids.length === 0, isReliable: true, isFailed: false, warning: null };
+}
+
+// Diff against baseSha. When baseSha is lost (missing or unreachable) it falls back to HEAD, which hides the commits made since.
 function takeDiffSnapshot(root, stateDir) {
   const baseSha = readBaseSha(stateDir);
   const snapshot = getDiffSnapshot(root, baseSha);
-  if (!snapshot.warning) return { snapshot, isBaseUnreachable: false, isBaseMissing: !baseSha, warning: null };
-  return { snapshot: { ...getDiffSnapshot(root, null), isEmpty: false }, isBaseUnreachable: true, isBaseMissing: false, warning: snapshot.warning };
+  if (!baseSha) return { snapshot, isBaseLost: true, warning: 'baseSha is missing: the diff is taken against HEAD' };
+  if (isReachableObject(root, baseSha)) return { snapshot, isBaseLost: false, warning: snapshot.warning };
+  return { snapshot: getDiffSnapshot(root, null), isBaseLost: true, warning: snapshot.warning };
 }
 
-function listReviewableIds(root, base, testPaths) {
+function listChangeIds(root, base, testPaths, isExempt) {
   if (!isReachableObject(root, base)) return null;
   try {
     const changes = listChanges(root, base);
-    return changes && changes.filter((change) => !isReviewExempt(change, testPaths)).map((change) => JSON.stringify([change, readContentId(root, change)])).sort();
+    return changes && changes.filter((change) => !isExempt(change, testPaths)).map((change) => JSON.stringify([change, readContentId(root, change)])).sort();
   } catch {
     return null;
   }
@@ -172,9 +222,16 @@ function listReviewableIds(root, base, testPaths) {
 // When they cannot be listed nothing is exempt and the key falls back to the whole diff.
 function getReviewSnapshot(root, stateDir, testPaths) {
   const baseSha = readBaseSha(stateDir);
-  const ids = listReviewableIds(root, resolveDiffBase(root, baseSha), testPaths);
+  const ids = listChangeIds(root, resolveDiffBase(root, baseSha), testPaths, isReviewExempt);
   if (ids) return { hash: diffHash(`review:${ids.join('\n')}`), isEmpty: ids.length === 0 };
   return { hash: diffHash(`unlisted:${baseSha}:${takeDiffSnapshot(root, stateDir).snapshot.hash}`), isEmpty: false };
+}
+
+// Every change against baseSha except documents, the same whether or not it is committed; null when it cannot be told.
+function getCodeSnapshot(root, stateDir, testPaths) {
+  const baseSha = readBaseSha(stateDir);
+  const ids = baseSha && listChangeIds(root, baseSha, testPaths, isDocumentChange);
+  return ids ? { hash: diffHash(`code:${ids.join('\n')}`), isEmpty: ids.length === 0 } : null;
 }
 
 function readJsonOrNull(file) {
@@ -246,7 +303,6 @@ function readEscapedHash(stateDir) {
   }
 }
 
-// Moves the diff reference to the current HEAD (empty tree without commits) and returns it.
 function writeEscapedHash(stateDir, diffHashValue) {
   writeFileAtomic(path.join(stateDir, 'escaped-hash'), diffHashValue);
 }
@@ -261,6 +317,29 @@ function writeAgentHash(stateDir, agentId, diffHashValue) {
 function readAgentHash(stateDir, agentId) {
   const record = readJsonOrNull(getAgentRecordPath(stateDir, agentId));
   return record && typeof record.hash === 'string' ? record.hash : null;
+}
+
+// One file per session: { hash of the code snapshot (null when unknown), isOpen }.
+const getTurnPath = (stateDir, sessionId) => path.join(stateDir, 'turns', `${sessionId.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+const readTurn = (stateDir, sessionId) => readJsonOrNull(getTurnPath(stateDir, sessionId));
+const writeTurn = (stateDir, sessionId, turn) => writeFileAtomic(getTurnPath(stateDir, sessionId), JSON.stringify(turn));
+
+// The projects at the full level where the session received a prompt: changing directory must not leave them unchecked.
+const getSessionPath = (sessionId, env = process.env) => path.join(env.CLAUDE_PLUGIN_DATA, 'state', 'sessions', `${sessionId.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+
+function readSessionRoots(sessionId) {
+  if (!sessionId || !process.env.CLAUDE_PLUGIN_DATA) return [];
+  const roots = readJsonOrNull(getSessionPath(sessionId));
+  return Array.isArray(roots) ? roots.filter((root) => typeof root === 'string' && fs.existsSync(root)) : [];
+}
+
+function listSessionRoots(sessionId, currentRoot) {
+  const otherRoots = readSessionRoots(sessionId).filter((root) => getProjectKey(root) !== getProjectKey(currentRoot));
+  return [...otherRoots, currentRoot];
+}
+
+function rememberSessionRoot(sessionId, root) {
+  if (process.env.CLAUDE_PLUGIN_DATA) writeFileAtomic(getSessionPath(sessionId), JSON.stringify(listSessionRoots(sessionId, root)));
 }
 
 // Exclusive creation: true only for the caller that created the marker, so a round is counted once per hash.
@@ -304,10 +383,20 @@ function readFileOrEmpty(file) {
   }
 }
 
+// The checks and the reviewers saw the files, not the commits: a committed version that differs from its file was never validated.
+function hasUnvalidatedCommits(root, baseSha, headSha) {
+  const committed = listChangedNames(root, baseSha, headSha);
+  const uncommitted = listChangedNames(root, headSha);
+  return !committed || !uncommitted || committed.some((file) => uncommitted.includes(file));
+}
+
+// Moves the diff reference to the current HEAD (empty tree without commits), unless HEAD holds content that was not validated. Returns the reference.
 function advanceBaseSha(root, stateDir) {
-  const newBaseSha = getHeadSha(root) || EMPTY_TREE_SHA;
-  writeBaseSha(stateDir, newBaseSha);
-  return newBaseSha;
+  const baseSha = readBaseSha(stateDir);
+  const headSha = getHeadSha(root) || EMPTY_TREE_SHA;
+  if (baseSha && isReachableObject(root, baseSha) && hasUnvalidatedCommits(root, baseSha, headSha)) return baseSha;
+  writeBaseSha(stateDir, headSha);
+  return headSha;
 }
 
 function deleteDiffFiles(stateDir) {
@@ -355,6 +444,11 @@ module.exports = {
   diffHash,
   getDiffSnapshot,
   getReviewSnapshot,
+  getCodeSnapshot,
+  listSessionRoots,
+  rememberSessionRoot,
+  readTurn,
+  writeTurn,
   writeFileAtomic,
   readBaseSha,
   writeBaseSha,

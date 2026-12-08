@@ -1,4 +1,5 @@
 'use strict';
+const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const MAX_OUTPUT_CHARACTERS = 64 * 1024;
@@ -7,7 +8,8 @@ const isWindows = process.platform === 'win32';
 // A plain child.kill() would leave the grandchildren of the shell running.
 function killProcessTree(child) {
   if (isWindows) {
-    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    // By full path: a bare name would also be looked for in the current directory, which is the project.
+    spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
     return;
   }
   try {

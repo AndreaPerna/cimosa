@@ -77,3 +77,28 @@ test('post-edit warns once when the format command is missing and never formats 
   assert.equal(runPostEdit(withFormat, path.join(withFormat, '.env')), null);
   assert.equal(readLog(), '');
 });
+
+const oddNames = ['a&b.js', 'a & b.js', 'a^b.js', 'a;b.js', '(group)', '[id].js', '$route.js', '$(touch x).js', '`x`.js', "it's.js", 'a!b.js'];
+if (process.platform !== 'win32') oddNames.push('a"b.js', 'a|b.js', 'a\\b.js', '%PATH%.js', 'a\nb.js');
+
+test('post-edit passes any file name to the formatter as one literal argument', () => {
+  const templates = ['{file}', '"{file}"', '"prefix={file}"', 'prefix={file}'];
+  if (process.platform !== 'win32') templates.push("'{file}'", "'prefix={file}'");
+  for (const template of templates) {
+    const root = makeProject({ level: 'full', commands: { format: formatCommand().replace('{file}', template) } });
+    for (const name of oddNames) {
+      fs.rmSync(logFile, { force: true });
+      const target = path.join(root, name);
+      assert.equal(runPostEdit(root, target), null, `${template} ${name}`);
+      assert.equal(readLog(), `${template.includes('prefix=') ? 'prefix=' : ''}${target}\n`, `${template} ${name}`);
+    }
+  }
+});
+
+test('post-edit does not format a file whose name cmd would expand', { skip: process.platform !== 'win32' }, () => {
+  const root = makeProject({ level: 'full', commands: { format: formatCommand() } });
+  fs.rmSync(logFile, { force: true });
+  const output = runPostEdit(root, path.join(root, '%USERNAME%.js'));
+  assert.match(output.hookSpecificOutput.additionalContext, /not formatted/);
+  assert.equal(readLog(), '');
+});

@@ -135,18 +135,17 @@ const dataReferences = [
   'cat ~/.CLAUDE/PLUGINS/DATA/x',
 ];
 
-test('pre-bash denies commands referencing the plugin data directory in full only', () => {
+test('pre-bash denies commands referencing the plugin data directory at every level', () => {
   for (const command of dataReferences) {
-    assert.equal(runBash(command, { cwd: projects.full })?.permissionDecision, 'deny', command);
-    for (const label of ['absent', 'invalid', 'lite']) assert.equal(runBash(command, { cwd: projects[label] }), null, `${label}: ${command}`);
+    for (const [label, root] of everyLevel) assert.equal(runBash(command, { cwd: root })?.permissionDecision, 'deny', `${label}: ${command}`);
   }
 });
 
-test('pre-bash denies commands containing the actual data directory path in full', () => {
+test('pre-bash denies commands containing the actual data directory path', () => {
   const dataDir = makeTempDirectory();
   const stateFile = path.join(dataDir, 'state', 'key', 'base-sha');
   assert.equal(runBash(`cat ${stateFile}`, { cwd: projects.full, dataDir })?.permissionDecision, 'deny');
-  assert.equal(runBash(`cat ${stateFile}`, { cwd: projects.lite, dataDir }), null);
+  assert.equal(runBash(`cat ${stateFile}`, { cwd: projects.lite, dataDir })?.permissionDecision, 'deny');
 });
 
 const runPowerShell = (command, options) => runBash(command, { ...options, toolName: 'PowerShell' });
@@ -211,10 +210,10 @@ test('pre-bash reads the commit message file of a PowerShell command', () => {
   assert.equal(runPowerShell('& git.exe `\n commit -F "./bad.txt"', { cwd: root })?.permissionDecision, 'deny');
 });
 
-test('pre-bash denies PowerShell references to the plugin data directory in full only', () => {
+test('pre-bash denies PowerShell references to the plugin data directory at every level', () => {
   for (const command of ['Get-ChildItem $env:CLAUDE_PLUGIN_DATA', 'Remove-Item C:\\Users\\x\\.claude\\plugins\\data\\string\\x']) {
     assert.equal(runPowerShell(command, { cwd: projects.full })?.permissionDecision, 'deny', command);
-    assert.equal(runPowerShell(command, { cwd: projects.lite }), null, command);
+    assert.equal(runPowerShell(command, { cwd: projects.lite })?.permissionDecision, 'deny', command);
   }
 });
 
@@ -257,4 +256,9 @@ test('pre-bash is silent without data directory and on input without a command',
     assert.equal(result.stdout, '');
     assert.equal(result.stderr, '');
   }
+});
+
+test('pre-bash applies the Bash rules to the commands of the Monitor tool', () => {
+  assert.equal(runBash('tail -f app.log & git push --force', { cwd: projects.lite, toolName: 'Monitor' })?.permissionDecision, 'deny');
+  assert.equal(runBash('tail -f app.log | grep --line-buffered ERROR', { cwd: projects.lite, toolName: 'Monitor' }), null);
 });

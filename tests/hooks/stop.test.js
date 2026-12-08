@@ -191,16 +191,21 @@ test('stop does not rerun commands or evidence when the checks are cached green 
   assert.deepEqual(runs(project), []);
 });
 
-test('stop judges the pre-check hash and registers the post-check hash as validated with a warning', async () => {
+test('files changed while the checks run need checks and a review of their own', async () => {
   const project = makeProject({ modes: { test: 'touch' } });
   modify(project);
   const preHash = currentHash(project);
   const result = await runStop(project);
-  assert.equal(result.stdout, '');
-  assert.match(result.stderr, /checks changed files/);
+  assert.equal(result.output.decision, 'block');
+  assert.match(result.output.reason, /No verdict for the current diff/);
+  assert.match(result.output.reason, /checks change files every time/);
+  assert.equal(runs(project).length, 8);
   const postHash = currentHash(project);
   assert.notEqual(preHash, postHash);
-  assert.ok(state.isDiffValidated(project.stateDir, preHash));
+  assert.ok(!state.isDiffValidated(project.stateDir, preHash) && !state.isDiffValidated(project.stateDir, postHash));
+
+  assert.equal((await runStop(project)).stdout, '');
+  assert.equal(runs(project).length, 8);
   assert.ok(state.isDiffValidated(project.stateDir, postHash));
 });
 
@@ -208,7 +213,8 @@ test('stop with an unreachable baseSha treats the diff as non-empty, warns, and 
   const project = makeProject();
   state.writeBaseSha(project.stateDir, 'f'.repeat(40));
   const result = await runStop(project);
-  assert.equal(result.stdout, '');
+  assert.equal(result.output.decision, undefined);
+  assert.match(result.output.systemMessage, /starting point[\s\S]*NOT reviewed/);
   assert.match(result.stderr, /unreachable/);
   assert.equal(runs(project).length, 4);
   assert.equal(state.readBaseSha(project.stateDir), state.getHeadSha(project.root));
@@ -223,10 +229,17 @@ test('stop without baseSha diffs against HEAD with a warning', async () => {
   fs.rmSync(path.join(project.stateDir, 'base-sha'));
   modify(project);
   const result = await runStop(project);
-  assert.equal(result.stdout, '');
+  assert.match(result.output.systemMessage, /starting point[\s\S]*NOT reviewed/);
   assert.match(result.stderr, /baseSha is missing/);
   assert.equal(runs(project).length, 4);
   assert.equal(state.readBaseSha(project.stateDir), state.getHeadSha(project.root));
+
+  const committed = makeProject();
+  fs.rmSync(path.join(committed.stateDir, 'base-sha'));
+  modify(committed);
+  commitAll(committed.root, 'work');
+  assert.match((await runStop(committed)).output.systemMessage, /NOT reviewed/);
+  assert.equal(runs(committed).length, 4);
 });
 
 test('stop always runs the checks, with a warning, without CLAUDE_PLUGIN_DATA or outside git', async () => {
@@ -486,4 +499,56 @@ test('the review snapshot is never empty when git cannot list the changes', () =
   state.writeBaseSha(project.stateDir, 'f'.repeat(40));
   assert.equal(state.getReviewSnapshot(project.root, project.stateDir, []).isEmpty, false);
   assert.equal(state.getReviewSnapshot(makeTempDirectory(), project.stateDir, []).isEmpty, false);
+});
+
+test('changes that the diff text cannot show are never taken as already validated', async () => {
+  const changes = {
+    'binary content': (root, step) => fs.writeFileSync(path.join(root, 'image.bin'), Buffer.from([0xff, step, 0xfe, 0x80 + step])),
+    'sensitive file': (root, step) => fs.writeFileSync(path.join(root, '.env'), `VALUE=${step}`),
+  };
+  for (const [label, change] of Object.entries(changes)) {
+    const project = makeProject();
+    change(project.root, 1);
+    assert.equal((await runStop(project)).stdout, '', label);
+    assert.equal(runs(project).length, 4, label);
+    change(project.root, 2);
+    assert.equal((await runStop(project, { seed: false })).output?.decision, 'block', label);
+    assert.equal(runs(project).length, 8, label);
+  }
+});
+
+test('a diff that git cannot compute blocks, then releases as not validated', async () => {
+  const project = makeProject();
+  modify(project);
+  git(project.root, 'config', 'diff.algorithm', 'bogus');
+  const first = await runStop(project, { seed: false });
+  assert.equal(first.output.decision, 'block');
+  assert.match(first.output.reason, /git cannot compute the changes/);
+  const second = await runStop(project, { seed: false, stopHookActive: true });
+  assert.match(second.output.systemMessage, /NOT validated/);
+  git(project.root, 'config', '--unset', 'diff.algorithm');
+  assert.equal(state.isDiffValidated(project.stateDir, currentHash(project)), false);
+  assert.equal((await runStop(project, { seed: false })).output.decision, 'block');
+});
+
+test('a commit that differs from the checked files does not become the new starting point', async () => {
+  const project = makeProject();
+  const base = state.readBaseSha(project.stateDir);
+  modify(project, 'unchecked\n');
+  commitAll(project.root, 'unchecked');
+  fs.writeFileSync(path.join(project.root, 'a.txt'), 'checked\n');
+  assert.equal((await runStop(project)).stdout, '');
+  assert.equal(state.readBaseSha(project.stateDir), base);
+  assert.equal((await runStop(project, { seed: false })).stdout, '');
+  assert.equal(runs(project).length, 4);
+
+  git(project.root, 'checkout', '--', 'a.txt');
+  assert.equal((await runStop(project, { seed: false })).output?.decision, 'block');
+  assert.equal(runs(project).length, 8);
+
+  fs.writeFileSync(path.join(project.root, 'a.txt'), 'checked\n');
+  commitAll(project.root, 'checked');
+  fs.writeFileSync(path.join(project.root, 'b.txt'), 'b\n');
+  assert.equal((await runStop(project)).stdout, '');
+  assert.equal(state.readBaseSha(project.stateDir), state.getHeadSha(project.root));
 });

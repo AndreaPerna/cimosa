@@ -1,5 +1,4 @@
 'use strict';
-const path = require('node:path');
 const { runHookAsync, buildStopBlock } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
 const { runCommand, tailLines } = require('./lib/command-runner');
@@ -25,14 +24,35 @@ function openDiffTracking(gitState, warnings) {
   }
   const taken = state.takeDiffSnapshot(gitState.root, stateDir);
   if (taken.warning) warnings.push(taken.warning);
-  if (taken.isBaseMissing) warnings.push('baseSha is missing: the diff is taken against HEAD');
   return { root: gitState.root, stateDir, ...taken };
 }
 
+// False when the snapshot may leave changes out: then nothing recorded for it counts.
+const isTrusted = ({ snapshot, isBaseLost }) => snapshot.isReliable && !isBaseLost;
+
 function isAlreadyHandled(tracking) {
-  if (tracking.isBaseUnreachable) return false;
+  if (!isTrusted(tracking)) return false;
   const { hash, isEmpty } = tracking.snapshot;
   return isEmpty || state.isDiffValidated(tracking.stateDir, hash) || state.readEscapedHash(tracking.stateDir) === hash;
+}
+
+// True when the code is the same as when the turn started: checks would say nothing about this turn.
+function isTurnWithoutChanges({ stateDir }, sessionId, code) {
+  return Boolean(sessionId && code) && state.readTurn(stateDir, sessionId)?.hash === code.hash;
+}
+
+// The pending work stays unvalidated: the next turn that changes code checks all of it.
+function buildPendingWorkNotice({ stateDir }, code) {
+  if (code.isEmpty || state.isDiffValidated(stateDir, code.hash)) return null;
+  return { systemMessage: 'Earlier changes in this project are NOT validated yet. This turn changed no code, so the checks did not run; they run at the end of the next turn that does.' };
+}
+
+// A running subagent can still change files, so its turn stays open and keeps the snapshot taken at the start.
+function closeTurn({ root, stateDir }, input, testPaths) {
+  const tasks = Array.isArray(input.background_tasks) ? input.background_tasks : [];
+  if (!input.session_id || tasks.some((task) => task?.type === 'subagent' && task.status === 'running')) return;
+  const code = state.getCodeSnapshot(root, stateDir, testPaths);
+  state.writeTurn(stateDir, input.session_id, { hash: code?.hash ?? null, isOpen: false });
 }
 
 function hasTestEvidence(lastAssistantMessage, testCommand) {
@@ -88,12 +108,6 @@ function findFailedRoundReason(stateDir, reviewHash, escapableHash, failedAgentT
   return `The review round failed for the current diff: ${failedAgentTypes.join(', ')} returned CIMOSA-VERDICT: FAIL. Fix the findings, re-run the checks, then run all three review agents again.`;
 }
 
-// True when nothing reviewable changed, or exactly this was validated before. Taken after the checks ran, so a file they changed counts too.
-function isReviewSettled({ root, stateDir }, testPaths, hasFailedVerdict) {
-  const review = state.getReviewSnapshot(root, stateDir, testPaths);
-  return review.isEmpty || (!hasFailedVerdict && state.isReviewed(stateDir, review.hash));
-}
-
 // Running means listed by Claude Code as a running subagent and recorded at its start on this same review hash.
 function isReviewerRunning(agentType, { stateDir, review }, backgroundTasks) {
   return Array.isArray(backgroundTasks) && backgroundTasks.some((task) =>
@@ -102,15 +116,14 @@ function isReviewerRunning(agentType, { stateDir, review }, backgroundTasks) {
 }
 
 // Returns { reason, kind?, cause? }, or null when the three verdicts for the review hash are PASS, no review is needed or the gate cannot apply.
-// Every empty review has the same hash, so verdicts recorded for it say nothing about files the checks changed.
-function findGateBlockReason(tracking, testPaths, backgroundTasks) {
-  if (!tracking) return null;
+function findGateBlockReason(tracking, backgroundTasks) {
+  if (!tracking || tracking.review.isEmpty) return null;
   const { stateDir, review } = tracking;
-  const verdicts = REVIEW_AGENT_TYPES.map((agentType) => ({ agentType, record: review.isEmpty ? null : state.readVerdict(stateDir, review.hash, agentType) }));
+  const verdicts = REVIEW_AGENT_TYPES.map((agentType) => ({ agentType, record: state.readVerdict(stateDir, review.hash, agentType) }));
   const missing = verdicts.filter(({ record }) => !record).map(({ agentType }) => agentType);
   const failed = verdicts.filter(({ record }) => record && record.verdict !== 'PASS').map(({ agentType }) => agentType);
   if (missing.length === 0 && failed.length === 0) return null;
-  if (isReviewSettled(tracking, testPaths, failed.length > 0)) return null;
+  if (failed.length === 0 && state.isReviewed(stateDir, review.hash)) return null;
   if (missing.length > 0) {
     if (failed.length === 0 && missing.every((agentType) => isReviewerRunning(agentType, tracking, backgroundTasks))) {
       return { reason: `The review is in progress (${missing.join(', ')}): this work is NOT validated yet. The gate applies again when the reviewers finish.`, kind: REVIEW_RUNNING };
@@ -122,18 +135,14 @@ function findGateBlockReason(tracking, testPaths, backgroundTasks) {
   return { reason, kind: isPlainRoundFailure ? REVIEW_ROUND_FAILED : null, cause: `reviewers:${[...failed].sort().join(',')}` };
 }
 
-function recordValidation(tracking, validatedHash, testPaths, warnings) {
-  const { root, stateDir } = tracking;
-  state.markDiffValidated(stateDir, validatedHash);
+function recordValidation({ root, stateDir, snapshot }, testPaths) {
+  state.markDiffValidated(stateDir, snapshot.hash);
   state.writeFailedRounds(stateDir, 0);
-  const postChecks = state.takeDiffSnapshot(root, stateDir).snapshot;
-  if (postChecks.hash !== validatedHash) {
-    warnings.push('the checks changed files: the diff after the checks is registered as validated too');
-    state.markDiffValidated(stateDir, postChecks.hash);
-  }
   const newBaseSha = state.advanceBaseSha(root, stateDir);
   state.markDiffValidated(stateDir, state.getDiffSnapshot(root, newBaseSha).hash);
   state.markReviewed(stateDir, state.getReviewSnapshot(root, stateDir, testPaths).hash);
+  const code = state.getCodeSnapshot(root, stateDir, testPaths);
+  if (code) state.markDiffValidated(stateDir, code.hash);
   state.deleteDiffFiles(stateDir);
 }
 
@@ -168,38 +177,78 @@ function finish(output, warnings, isRelease = false) {
   return null;
 }
 
+const MAX_CHECK_RUNS = 2;
+
+// Files can change while the checks run (a fixer, a snapshot, a subagent): the checks run once more on the result, and the review applies to it.
+async function runChecksOnStableFiles(config, tracking, warnings) {
+  const root = tracking?.root || config.projectRoot;
+  for (let run = 1; ; run += 1) {
+    const result = await runChecks(config.commands, root);
+    if (result.blockReason || !tracking) return result;
+    const hashBeforeRun = tracking.snapshot.hash;
+    Object.assign(tracking, state.takeDiffSnapshot(root, tracking.stateDir), { review: state.getReviewSnapshot(root, tracking.stateDir, config.testPaths) });
+    if (tracking.snapshot.hash === hashBeforeRun) return result;
+    if (run === MAX_CHECK_RUNS) {
+      warnings.push('the checks change files every time they run, or the files were edited meanwhile: the last changes were not checked by them');
+      return result;
+    }
+  }
+}
+
 async function runStopChecks(input, config, tracking, warnings) {
-  const hash = tracking?.snapshot.hash;
-  const isGreenCached = tracking && !tracking.isBaseUnreachable && state.areChecksGreen(tracking.stateDir, hash);
-  if (!isGreenCached) {
-    const root = tracking?.root || config.projectRoot;
-    const { blockReason, blockKind, blockCause, testOutput } = await runChecks(config.commands, root);
+  if (tracking?.snapshot.isFailed) {
+    return { reason: 'git cannot compute the changes of this project, so they cannot be checked or reviewed. Run git diff to see the error and fix its cause.', kind: COMMAND_FAILED, cause: 'git diff' };
+  }
+  if (!tracking || !isTrusted(tracking) || !state.areChecksGreen(tracking.stateDir, tracking.snapshot.hash)) {
+    const { blockReason, blockKind, blockCause, testOutput } = await runChecksOnStableFiles(config, tracking, warnings);
     if (blockReason) return { reason: blockReason, kind: blockKind, cause: blockCause };
     const testCommand = config.commands.test;
     if (testCommand && !hasTestEvidence(input.last_assistant_message, testCommand)) {
       return { reason: buildMissingEvidenceReason(testCommand, testOutput) };
     }
-    if (tracking) state.markChecksGreen(tracking.stateDir, hash);
+    if (tracking) state.markChecksGreen(tracking.stateDir, tracking.snapshot.hash);
   }
-  const gateBlock = findGateBlockReason(tracking, config.testPaths, input.background_tasks);
+  const gateBlock = findGateBlockReason(tracking, input.background_tasks);
   if (gateBlock) return gateBlock;
-  if (tracking) recordValidation(tracking, hash, config.testPaths, warnings);
+  if (tracking) recordValidation(tracking, config.testPaths);
   return null;
 }
 
-async function handleStop(input) {
-  const workingDirectory = input.cwd || process.cwd();
-  const gitState = state.getGitState(workingDirectory);
-  const projectRoot = gitState.root || path.resolve(workingDirectory);
+const LOST_BASE_NOTICE = 'Cimosa lost the starting point of this project (the last validated commit), so it compared the files with the latest commit. Commits made since the last validated state were NOT reviewed.';
+
+async function decideStop(input, config, tracking, warnings) {
+  if (tracking && isAlreadyHandled(tracking)) return finish(null, warnings);
+  if (tracking) {
+    const code = state.getCodeSnapshot(tracking.root, tracking.stateDir, config.testPaths);
+    if (isTurnWithoutChanges(tracking, input.session_id, code)) return buildPendingWorkNotice(tracking, code);
+    tracking.review = state.getReviewSnapshot(tracking.root, tracking.stateDir, config.testPaths);
+  }
+  const output = await runStopChecks(input, config, tracking, warnings);
+  const decision = finish(output, warnings, isNoProgressRepeat(input, tracking, output));
+  return !output && tracking?.isBaseLost ? { systemMessage: LOST_BASE_NOTICE } : decision;
+}
+
+async function decideProject(input, projectRoot) {
   const config = { ...loadConfig(projectRoot), projectRoot };
   if (config.level !== 'full') return null;
-
   const warnings = [];
-  const tracking = openDiffTracking(gitState, warnings);
-  if (tracking && isAlreadyHandled(tracking)) return finish(null, warnings);
-  if (tracking) tracking.review = state.getReviewSnapshot(tracking.root, tracking.stateDir, config.testPaths);
-  const output = await runStopChecks(input, config, tracking, warnings);
-  return finish(output, warnings, isNoProgressRepeat(input, tracking, output));
+  const tracking = openDiffTracking(state.getGitState(projectRoot), warnings);
+  const decision = await decideStop(input, config, tracking, warnings);
+  if (tracking && decision?.decision !== 'block') closeTurn(tracking, input, config.testPaths);
+  return decision;
+}
+
+// Checks the projects where the session received a prompt, then the one of the current directory.
+async function handleStop(input) {
+  const currentRoot = state.getProjectRoot(input.cwd || process.cwd());
+  const messages = [];
+  for (const root of state.listSessionRoots(input.session_id, currentRoot)) {
+    const decision = await decideProject(input, root);
+    const location = root === currentRoot ? '' : `Project ${root} (go back to that directory before running commands or reviewers):\n`;
+    if (decision?.decision === 'block') return buildStopBlock(location + decision.reason);
+    if (decision) messages.push(location + decision.systemMessage);
+  }
+  return messages.length > 0 ? { systemMessage: messages.join('\n') } : null;
 }
 
 runHookAsync(handleStop);

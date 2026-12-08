@@ -22,8 +22,8 @@ function makeProject(config) {
 const pluginRoot = makeTempDirectory();
 const dataDir = makeTempDirectory();
 
-function runFileHook(toolName, toolInput, { cwd, agentType, withData = true } = {}) {
-  const env = { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot };
+function runFileHook(toolName, toolInput, { cwd, agentType, withData = true, env: extraEnv } = {}) {
+  const env = { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot, ...extraEnv };
   delete env.CLAUDE_PLUGIN_DATA;
   if (withData) env.CLAUDE_PLUGIN_DATA = dataDir;
   const payload = { cwd, tool_name: toolName, tool_input: toolInput };
@@ -81,7 +81,7 @@ test('pre-file denies Glob patterns and Grep globs that target sensitive files',
   assert.equal(runFileHook('Grep', { pattern: 'x', glob: '*.key' }, { cwd })?.permissionDecision, 'deny');
 });
 
-test('pre-file asks on config changes in full only, and never on reads', () => {
+test('pre-file asks on config changes at every level, and never on reads', () => {
   const configFile = path.join(projects.full, '.cimosa', 'config.json');
   for (const toolName of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
     const output = runFileHook(toolName, toolInputsFor(toolName, configFile), { cwd: projects.full });
@@ -91,7 +91,8 @@ test('pre-file asks on config changes in full only, and never on reads', () => {
   assert.equal(runFileHook('Read', { file_path: configFile }, { cwd: projects.full }), null);
   for (const label of ['absent', 'invalid', 'lite']) {
     const lowerLevelFile = path.join(projects[label], '.cimosa', 'config.json');
-    assert.equal(runFileHook('Write', { file_path: lowerLevelFile }, { cwd: projects[label] }), null, label);
+    assert.equal(runFileHook('Write', { file_path: lowerLevelFile }, { cwd: projects[label] })?.permissionDecision, 'ask', label);
+    assert.equal(runFileHook('Read', { file_path: lowerLevelFile }, { cwd: projects[label] }), null, label);
   }
 });
 
@@ -105,9 +106,9 @@ test('pre-file makes no decision on dependency manifests', () => {
   assert.equal(runFileHook('Edit', { file_path: path.join(projects.full, 'src', 'index.js') }, { cwd: projects.full }), null);
 });
 
-test('pre-file asks on writes under the plugin directory and Claude settings files in full only', () => {
+test('pre-file asks on writes under the plugin directory, Claude settings and agent files in full only', () => {
   const pluginFile = path.join(pluginRoot, 'hooks', 'scripts', 'pre-bash.js');
-  const settingsFiles = [path.join(projects.full, '.claude', 'settings.json'), path.join(projects.full, '.claude', 'settings.local.json')];
+  const settingsFiles = [path.join(projects.full, '.claude', 'settings.json'), path.join(projects.full, '.claude', 'settings.local.json'), path.join(projects.full, '.claude', 'agents', 'team', 'reviewer.md')];
   for (const file of [pluginFile, ...settingsFiles]) {
     for (const toolName of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
       assert.equal(runFileHook(toolName, toolInputsFor(toolName, file), { cwd: projects.full })?.permissionDecision, 'ask', `${toolName} ${file}`);
@@ -129,7 +130,7 @@ function getStateFiles(root) {
   };
 }
 
-test('pre-file denies every tool on the state directory in full only', () => {
+test('pre-file denies every tool on the state directory, from a project at any level', () => {
   const files = getStateFiles(projects.full);
   for (const file of [files.verdictFile, files.baseShaFile, files.diffFile, files.otherProjectFile]) {
     for (const toolName of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Grep', 'Glob']) {
@@ -141,8 +142,9 @@ test('pre-file denies every tool on the state directory in full only', () => {
   }
   assert.equal(runFileHook('Grep', { pattern: 'x', path: path.join(dataDir, 'state') }, { cwd: projects.full })?.permissionDecision, 'deny');
   for (const label of ['absent', 'invalid', 'lite']) {
-    const lowerLevel = getStateFiles(projects[label]);
-    assert.equal(runFileHook('Write', { file_path: lowerLevel.baseShaFile }, { cwd: projects[label] }), null, label);
+    for (const file of [getStateFiles(projects[label]).baseShaFile, files.baseShaFile, files.verdictFile]) {
+      assert.equal(runFileHook('Write', { file_path: file }, { cwd: projects[label] })?.permissionDecision, 'deny', `${label} ${file}`);
+    }
   }
   assert.equal(runFileHook('Write', { file_path: files.baseShaFile }, { cwd: projects.full, withData: false }), null);
 });
@@ -264,4 +266,40 @@ test('pre-file makes no decision on files matching testPaths, but still asks for
     }
   }
   assert.equal(runFileHook('Edit', { file_path: path.join(root, '.claude', 'settings.json') }, { cwd: root })?.permissionDecision, 'ask');
+});
+
+test('pre-file denies globs aimed at sensitive files, however they are written', () => {
+  const cwd = projects.lite;
+  const aimed = [
+    '.env*', '**/.env*', '.en?', '.e[n]v', '[.]env', '{.env,x}', '.{env,envrc}', '*.{pem,key}', '*.{js,{pem,ts}}', '*.pe[m]', '*.ke?', 'id_*', 'cred*', '**/cred*.json', 'src/**/*.PEM',
+    '*.js .env*', '*.js,*.pem', '!*.js .env', '.g?t/config', '.git/**', '**/.gi[t]/**',
+  ];
+  for (const glob of aimed) {
+    assert.equal(runFileHook('Grep', { pattern: 'x', glob }, { cwd })?.permissionDecision, 'deny', `Grep ${glob}`);
+    if (!/[ !]|s,/.test(glob)) assert.equal(runFileHook('Glob', { pattern: glob }, { cwd })?.permissionDecision, 'deny', `Glob ${glob}`);
+  }
+  const ordinary = [
+    '*', '**', '**/*', '*.*', '.*', '*.js', '*.{js,ts}', '*.[jt]s', '*.json', '**/*.json', '*.p*', 'c*', 'c*.json', 'i*', '[a-z]*', '.env.example', '.github/**', '.git*', 'src/*/index.?s', '!.env', '!*.pem', '!.env *.js', '*.md,*.txt', 'key*', '*key*.ts',
+  ];
+  for (const glob of ordinary) {
+    assert.equal(runFileHook('Grep', { pattern: 'x', glob }, { cwd }), null, `Grep ${glob}`);
+    if (!/[ !]/.test(glob)) assert.equal(runFileHook('Glob', { pattern: glob }, { cwd }), null, `Glob ${glob}`);
+  }
+});
+
+test('pre-file blocks a glob with too many alternatives to check', () => {
+  const payload = { cwd: projects.lite, tool_name: 'Grep', tool_input: { pattern: 'x', glob: '{a,b}'.repeat(30) } };
+  assert.equal(spawnSync('node', [scriptPath], { input: JSON.stringify(payload), encoding: 'utf8' }).status, 2);
+});
+
+test('pre-file reads a leading ~ as the home directory', () => {
+  const home = makeTempDirectory();
+  const options = { cwd: projects.full, env: { HOME: home, USERPROFILE: home } };
+  fs.mkdirSync(path.join(home, 'real', '.git'), { recursive: true });
+  linkDirectory(path.join(home, 'real', '.git'), path.join(home, 'linked'));
+  assert.equal(runFileHook('Read', { file_path: '~/linked/config' }, options)?.permissionDecision, 'deny');
+  assert.equal(runFileHook('Grep', { pattern: 'x', path: '~/linked' }, options)?.permissionDecision, 'deny');
+  linkDirectory(dataDir, path.join(home, 'data'));
+  assert.equal(runFileHook('Write', { file_path: '~/data/state/x/base-sha' }, options)?.permissionDecision, 'deny');
+  assert.equal(runFileHook('Read', { file_path: '~/notes.txt' }, options), null);
 });

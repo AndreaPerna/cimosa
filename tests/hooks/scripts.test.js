@@ -16,9 +16,9 @@ test('hooks.json registers the expected events, matchers and timeouts in exec fo
   const judgeMatcher = '^cimosa:(anti-cheat-judge|reviewer-(correctness|tests))$';
   assert.deepEqual(summary, [
     ['SessionStart', 'startup|resume|clear|compact|fork', 'session-start.js', 10],
-    ['PreToolUse', 'Bash|PowerShell', 'pre-bash.js', 10],
+    ['UserPromptSubmit', null, 'turn-start.js', 30],
+    ['PreToolUse', 'Bash|PowerShell|Monitor', 'pre-bash.js', 10],
     ['PreToolUse', 'Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob', 'pre-file.js', 10],
-    ['PreToolUse', '^mcp__plugin_cimosa_github__', 'pre-mcp.js', 10],
     ['PostToolUse', 'Edit|Write|MultiEdit', 'post-edit.js', 60],
     ['PostToolUse', 'SubagentHandback', 'post-handback.js', 10],
     ['SubagentStart', judgeMatcher, 'subagent-start.js', 30],
@@ -32,6 +32,12 @@ test('hooks.json registers the expected events, matchers and timeouts in exec fo
   }
 });
 
+test('the plugin adds no MCP server', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(pluginRoot, '.claude-plugin', 'plugin.json'), 'utf8'));
+  assert.equal(manifest.mcpServers, undefined);
+  assert.ok(!fs.existsSync(path.join(pluginRoot, '.mcp.json')));
+});
+
 test('only the PreToolUse security hooks block the action when they fail', () => {
   for (const { event, args, onFailure } of registered) {
     assert.equal(onFailure, event === 'PreToolUse' ? 'block' : undefined, args[0]);
@@ -40,7 +46,7 @@ test('only the PreToolUse security hooks block the action when they fail', () =>
 
 const sampleInputs = ['', 'not json', '{}', '{"cwd":"C:\\\\x","tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'];
 
-const implementedHooks = ['session-start.js', 'pre-bash.js', 'pre-file.js', 'pre-mcp.js'];
+const implementedHooks = ['session-start.js', 'pre-bash.js', 'pre-file.js'];
 const noOpHooks = registered.filter((hook) => !implementedHooks.some((name) => hook.args[0].endsWith(name)));
 for (const hook of noOpHooks) {
   const scriptPath = hook.args[0].replace('${CLAUDE_PLUGIN_ROOT}', pluginRoot);

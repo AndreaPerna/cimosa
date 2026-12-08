@@ -7,8 +7,13 @@ const { loadConfig } = require('./lib/config');
 const state = require('./lib/state');
 
 const MAX_CONTEXT_LENGTH = 1900;
-const PONYTAIL_WARNING =
-  'ponytail plugin not enabled: minimal-change guidance is missing (recommended, see README).';
+// Companion plugins, installed by the user. Those with isMcpServer also count when configured as an MCP server of that name.
+const RECOMMENDED_PLUGINS = [
+  { name: 'ponytail', purpose: 'keeps changes small', install: 'claude plugin marketplace add DietrichGebert/ponytail, then claude plugin install ponytail@ponytail' },
+  { name: 'context7', purpose: 'up-to-date library docs', install: 'claude plugin install context7@claude-plugins-official', isMcpServer: true },
+  { name: 'playwright', purpose: 'real browser for end-to-end tests', install: 'claude plugin install playwright@claude-plugins-official', isMcpServer: true },
+];
+const CONTINUED_SESSION_SOURCES = new Set(['resume', 'compact', 'fork']);
 
 const CORE_RULES = [
   'Core rules: minimal change (ponytail); research, plan, then implement for non-trivial work;',
@@ -16,25 +21,40 @@ const CORE_RULES = [
   'done = checks green with the test command and its output reported. Skills: /cimosa:level to switch.',
 ].join(' ');
 
-function getSettingsFiles(projectRoot) {
-  return [
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')) || {};
+  } catch {
+    return {};
+  }
+}
+
+function listEnabledPluginNames(projectRoot) {
+  const settingsFiles = [
     path.join(os.homedir(), '.claude', 'settings.json'),
     path.join(projectRoot, '.claude', 'settings.json'),
     path.join(projectRoot, '.claude', 'settings.local.json'),
   ];
+  return settingsFiles.flatMap((file) => Object.entries(readJson(file).enabledPlugins || {}))
+    .filter(([, enabled]) => enabled !== false)
+    .map(([key]) => key.split('@')[0]);
 }
 
-function hasPonytailEnabled(settingsFile) {
-  try {
-    const { enabledPlugins } = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
-    return Object.entries(enabledPlugins || {}).some(([key, enabled]) => key.startsWith('ponytail@') && enabled !== false);
-  } catch {
-    return false;
-  }
+function listMcpServerNames(projectRoot) {
+  const userConfig = readJson(path.join(os.homedir(), '.claude.json'));
+  const localConfig = Object.entries(userConfig.projects || {}).find(([directory]) => state.getProjectKey(directory) === state.getProjectKey(projectRoot))?.[1];
+  return [userConfig, localConfig, readJson(path.join(projectRoot, '.mcp.json'))].flatMap((config) => Object.keys(config?.mcpServers || {}));
 }
 
-function isPonytailEnabled(projectRoot) {
-  return getSettingsFiles(projectRoot).some(hasPonytailEnabled);
+function buildRecommendation(projectRoot) {
+  const pluginNames = listEnabledPluginNames(projectRoot);
+  const serverNames = listMcpServerNames(projectRoot);
+  const missing = RECOMMENDED_PLUGINS.filter(({ name, isMcpServer }) => !pluginNames.includes(name) && !(isMcpServer && serverNames.includes(name)));
+  if (missing.length === 0) return [];
+  return [
+    'Cimosa works best with these plugins, which are not enabled. In your first reply, briefly tell the user and offer to install them; install nothing without a yes:',
+    ...missing.map(({ name, purpose, install }) => `- ${name} (${purpose}): ${install}`),
+  ];
 }
 
 // Sets baseSha only when none exists; returns the warnings that apply to the git/state setup.
@@ -57,8 +77,8 @@ function initializeBaseShaSafely(workingDirectory) {
   }
 }
 
-function buildContext(level, warnings) {
-  const lines = [`cimosa plugin active, level: ${level}.`, CORE_RULES, ...warnings.map((warning) => `Warning: ${warning}`)];
+function buildContext(level, warnings, recommendation) {
+  const lines = [`cimosa plugin active, level: ${level}.`, CORE_RULES, ...recommendation, ...warnings.map((warning) => `Warning: ${warning}`)];
   return lines.join('\n').slice(0, MAX_CONTEXT_LENGTH);
 }
 
@@ -69,8 +89,8 @@ function handleSessionStart(input) {
   const warnings = [...config.warnings];
   const setupWarnings = initializeBaseShaSafely(workingDirectory);
   if (config.level === 'full') warnings.push(...setupWarnings);
-  if (!isPonytailEnabled(projectRoot)) warnings.push(PONYTAIL_WARNING);
-  return buildAdditionalContext('SessionStart', buildContext(config.level, warnings));
+  const recommendation = CONTINUED_SESSION_SOURCES.has(input.source) ? [] : buildRecommendation(projectRoot);
+  return buildAdditionalContext('SessionStart', buildContext(config.level, warnings, recommendation));
 }
 
 runHook(handleSessionStart);
