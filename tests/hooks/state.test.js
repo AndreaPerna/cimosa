@@ -90,7 +90,8 @@ test('missing CLAUDE_PLUGIN_DATA disables state with a warning', () => {
 test('project key is identical for backslash cwd and forward-slash git toplevel', () => {
   const root = makeRepository({ withCommit: true });
   const gitToplevel = state.getGitState(root).root.replace(/\\/g, '/');
-  assert.equal(state.getProjectKey(root.replace(/\//g, '\\')),state.getProjectKey(gitToplevel));
+  // Elsewhere a backslash is an ordinary character of the name, not a separator.
+  if (process.platform === 'win32') assert.equal(state.getProjectKey(root.replace(/\//g, '\\')), state.getProjectKey(gitToplevel));
   assert.equal(state.getProjectKey(root), state.getProjectKey(state.getProjectRoot(root)));
 });
 
