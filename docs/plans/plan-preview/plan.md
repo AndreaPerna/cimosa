@@ -34,7 +34,7 @@ Before approving a plan, the user sees it as a page of isometric blocks and rere
 - [x] **S1 Read the plan** (logic): Turns `plan.md` into data, or stops with the line to fix.
   `parsePlan(text)` in `skills/plan-workflow/preview.js`, following the format and the errors in the design.
   Tests in `tests/hooks/plan-preview.test.js`: a full plan, headings with other names, indented text, Windows line endings, unknown sections kept, and one case for each error. Run it by hand on this `plan.md` too.
-- [ ] **S2 The page** (ui): The approved draft becomes the template that the script fills.
+- [x] **S2 The page** (ui): The approved draft becomes the template that the script fills.
   Copy `docs/plans/plan-preview/mockup.html` to `skills/plan-workflow/preview.html`, replace the example data with a placeholder, and add `renderPage(plan)` with the security policy and the basic Markdown formatting. All its own text is in English.
   Tests: `</script>` and `$&` in a plan stay plain text, the policy is the one in the design, and no `src` or `href` points outside the page.
 - [ ] **S3 Readable at every size** (ui): The drawing works with few or many steps, in any theme and from the keyboard.

@@ -1,4 +1,6 @@
 'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
 
 const CODED_ITEM = /^\s*[-*+] (?:\[[ xX]\] )?\*\*([DRS]\d+) /;
 const ITEM = /^[-*+] (?:\[[ xX]\] )?\*\*([DRS]\d+) (.+?)\*\*(?: \(([^)]*)\))?: *(.*)$/;
@@ -116,4 +118,11 @@ function parsePlan(source) {
   };
 }
 
-module.exports = { parsePlan };
+// "<" is escaped because plan text such as </script> would end the data block.
+function renderPage(plan) {
+  const template = fs.readFileSync(path.join(__dirname, 'preview.html'), 'utf8');
+  const data = JSON.stringify(plan).replaceAll('<', '\\u003c');
+  return template.replace('__PLAN__', () => data);
+}
+
+module.exports = { parsePlan, renderPage };

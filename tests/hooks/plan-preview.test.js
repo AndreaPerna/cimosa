@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parsePlan } = require('../../skills/plan-workflow/preview');
+const { parsePlan, renderPage } = require('../../skills/plan-workflow/preview');
 
 const fullPlan = `# Sign in with Google
 
@@ -9,11 +9,11 @@ Status: approved (2026-12-08)
 
 Existing users can use \`Google\` too.
 
-## Scelte
+## Choices
 
 - **D1 Link by password** (S1, S2): ask for it once. Instead: a second account.
 
-## Rischi
+## Dangers
 
 - **R1 Account theft** (S2): linking by email alone opens accounts.
 - **R2 No step**: it has no linked step.
@@ -24,7 +24,7 @@ Existing users can use \`Google\` too.
 - An old user
   keeps one account.
 
-## Passi
+## Work
 
 Keys come first.
 
@@ -59,7 +59,7 @@ test('a plan becomes steps, decisions, risks and the other sections', () => {
     ],
     sections: [
       { title: 'Acceptance criteria', body: [{ items: ['A new user signs in.', 'An old user\nkeeps one account.'] }] },
-      { title: 'Passi', body: [{ text: 'Keys come first.' }] },
+      { title: 'Work', body: [{ text: 'Keys come first.' }] },
       { title: 'Later', body: [{ items: ['[ ] Other providers'] }] },
     ],
   });
@@ -84,3 +84,29 @@ for (const [name, lines, message] of [
     assert.throws(() => parsePlan(lines.join('\n')), (error) => message.test(error.message) || assert.fail(error.message));
   });
 }
+
+const embeddedPlan = (page) => JSON.parse(/<script type="application\/json" id="plan">(.*?)<\/script>/s.exec(page)[1]);
+
+test('the page holds the whole plan', () => {
+  const plan = parsePlan(fullPlan);
+  assert.deepEqual(embeddedPlan(renderPage(plan)), plan);
+});
+
+test('text in a plan cannot close the data block or change the template', () => {
+  const hostile = '</script><script>alert(1)</script> <!-- $& $1 $` __PLAN__';
+  const plan = parsePlan(`# ${hostile}\n- [ ] **S1 ${hostile}** (ui): ${hostile}`);
+  const page = renderPage(plan);
+  assert.deepEqual(embeddedPlan(page), plan);
+  assert.equal(page.includes('alert(1)</script>'), false);
+  assert.equal(page.match(/<\/script>/g).length, renderPage(parsePlan(fullPlan)).match(/<\/script>/g).length);
+});
+
+test('the page shows plan text only as text and loads nothing', () => {
+  const page = renderPage(parsePlan(fullPlan));
+  const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(page);
+  assert.equal(policy[1], "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+  assert.ok(policy.index < page.indexOf('<style'));
+  assert.doesNotMatch(page, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\b|@import/);
+  assert.doesNotMatch(page, /\b(src|href)\s*=|url\((?!#)/);
+  assert.deepEqual(page.match(/https?:[^'"\s]*/g), ['http://www.w3.org/2000/svg']);
+});
