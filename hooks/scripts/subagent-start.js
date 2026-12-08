@@ -31,9 +31,14 @@ function handleSubagentStart(input) {
   const workingDirectory = input.cwd || process.cwd();
   const gitState = state.getGitState(workingDirectory);
   const { level, testPaths } = loadConfig(gitState.root || workingDirectory);
-  if (level !== 'full' || !gitState.isRepository) return null;
+  if (!gitState.isRepository) return null;
   const { dir: stateDir } = state.resolveStateDir(gitState.root);
   if (!stateDir) return null;
+  if (level !== 'full') {
+    const snapshot = state.takeBranchSnapshot(gitState.root);
+    state.deleteDiffFiles(stateDir, snapshot.hash); // in full the Stop hook deletes them
+    return buildAdditionalContext('SubagentStart', buildContext(snapshot, snapshot.warning, stateDir));
+  }
   const { snapshot, warning } = state.takeDiffSnapshot(gitState.root, stateDir);
   state.writeAgentHash(stateDir, input.agent_id, state.getReviewSnapshot(gitState.root, stateDir, testPaths).hash);
   return buildAdditionalContext('SubagentStart', buildContext(snapshot, warning, stateDir));

@@ -65,7 +65,7 @@ Skills (`/cimosa:<name>`; those marked "user-only" cannot be invoked by the mode
 - `test-first`: a reproducing test before the code, for bug fixes and behavior changes.
 - `property-testing`: property-based tests with Hypothesis or fast-check.
 - `e2e-playwright`: end-to-end browser tests with Playwright.
-- `review`: the review gate, with the judge and the two reviewers.
+- `review`: the review gate, with the judge and the two reviewers. In `lite` it runs only on request, records no verdict and blocks nothing; the reviewers read the work since the main branch (`origin/HEAD`, else `main` or `master`), committed or not. On the main branch that is what is not pushed, or not committed when there is no remote or no main branch is found.
 - `level` (user-only): set the level.
 - `plan-preview` (user-only): turn the visual preview of plans on or off.
 - `release` (user-only): prepare a release commit.

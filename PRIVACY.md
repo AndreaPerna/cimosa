@@ -15,7 +15,7 @@ To know which changes were already checked and reviewed, Cimosa keeps a small st
 - session and agent identifiers assigned by Claude Code, and the folders of the projects each session worked in;
 - when a change is large, a copy of it for the reviewers to read. It can contain your source code. Files that Cimosa recognizes as sensitive, such as `.env`, are left out.
 
-The copies of large changes are deleted when the work is validated. The rest stays until you delete it. The folder is in the Claude Code plugin data directory, normally `~/.claude/plugins/data/`, and you can delete Cimosa's folder there at any time: Cimosa then starts from scratch.
+The copies of large changes are deleted when the work is validated in `full`, or at the next review in `lite`. The rest stays until you delete it. The folder is in the Claude Code plugin data directory, normally `~/.claude/plugins/data/`, and you can delete Cimosa's folder there at any time: Cimosa then starts from scratch.
 
 Three features write more files, only when you use them:
 

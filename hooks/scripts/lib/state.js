@@ -208,6 +208,17 @@ function takeDiffSnapshot(root, stateDir) {
   return { snapshot: getDiffSnapshot(root, null), isBaseLost: true, warning: snapshot.warning };
 }
 
+const MAIN_BRANCH_REFS = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master'];
+
+// The work since the main branch, for a review at the lite level: baseSha only advances in full.
+function takeBranchSnapshot(root) {
+  for (const ref of MAIN_BRANCH_REFS) {
+    const base = runGit(root, ['merge-base', ref, 'HEAD']);
+    if (base) return getDiffSnapshot(root, base);
+  }
+  return getDiffSnapshot(root, null);
+}
+
 function listChangeIds(root, base, testPaths, isExempt) {
   if (!isReachableObject(root, base)) return null;
   try {
@@ -399,7 +410,7 @@ function advanceBaseSha(root, stateDir) {
   return headSha;
 }
 
-function deleteDiffFiles(stateDir) {
+function deleteDiffFiles(stateDir, keptHash) {
   const diffsDirectory = getDiffsDir(stateDir);
   let names = [];
   try {
@@ -407,13 +418,14 @@ function deleteDiffFiles(stateDir) {
   } catch {
     return;
   }
-  for (const name of names.filter((entry) => entry.endsWith('.diff'))) {
+  for (const name of names.filter((entry) => entry.endsWith('.diff') && entry !== `${keptHash}.diff`)) {
     fs.rmSync(path.join(diffsDirectory, name), { force: true });
   }
 }
 
 module.exports = {
   takeDiffSnapshot,
+  takeBranchSnapshot,
   writeEscapedHash,
   writeAgentHash,
   readAgentHash,
