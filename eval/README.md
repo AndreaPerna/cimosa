@@ -93,7 +93,12 @@ node eval/run.js --prune-worktrees
 node eval/report.js <campaignId|path>
 node eval/compare.js <A> <B> [--baseline <id>] [--allow-task-mismatch]
 node eval/compare.js <A> --baseline <id>
+node eval/token-table.js <campaign> [<campaign> ...]
+node eval/session-usage.js [<projects folder>]
 ```
+
+- `token-table.js`: one table for all the configs of the given campaigns, with the total tokens per solved task and their breakdown. It refuses campaigns with different task hashes, CLI version or main model. The spread is the mean over the tasks of (max - min) / (2 x median), for tasks with at least two runs.
+- `session-usage.js`: where the tokens of your own Cimosa sessions go, from the local transcripts (`~/.claude/projects` by default). Read-only; it prints numbers, never prompts, contents or project names.
 
 ## Grading rules
 
