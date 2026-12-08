@@ -13,7 +13,7 @@ Reduce the tokens used by Cimosa `full` without solving fewer tasks, and prove i
 | Configs | `none`, `lite`, `full`, `synapsys` |
 | Tasks | Three new complex ones: a feature, a bug, a refactoring. JavaScript, no dependencies |
 | Repetitions | 1 pilot, then up to 3 after the user confirms |
-| Reductions to try | Rerun only the failed reviewers; review at the end of a stage; shorter messages |
+| Reductions to try | Reviewers read the diff once; shorter shell output (changed after the diagnosis) |
 | Not to try | Merging the three reviewers into one |
 
 ## Metrics
@@ -31,7 +31,7 @@ Each one has `SPEC.md`, 10-20 source files, visible tests, hidden tests and a re
 2. **`c2-bug-ledger`** (bug, two prompts). A ledger with parser, currency conversion, cache and monthly totals. The report describes only the symptom: some monthly totals are wrong after a correction. The cause is far from the symptom: a cache key that ignores a field, plus rounding applied before the sum. The second prompt reports the same symptom in the yearly totals, which have their own copy of one cause, and asks for the commit. Hidden tests cover all the causes and the cases that worked before.
 3. **`c3-refactor-pipeline`** (refactoring, two prompts). A processing pipeline whose steps share mutable state. `SPEC.md` asks for steps that receive and return values, with the same public API: the first prompt covers the input steps, the second the output steps and the commit. Visible tests check the new step contract; hidden tests check the old behavior in detail, including error order and unchanged inputs.
 
-Every task has more than one prompt, and only the last one asks for a commit: "review at the end of a stage" can save nothing in a run with a single turn, and without a commit it would never review at all. `task.json` gets an optional `followUps` array: after the first prompt, the harness sends each one with `claude -p --resume <session id>`. All configs get the same prompts.
+Every task has more than one prompt, and only the last one asks for a commit, so that the context grows over several turns as in real sessions. At least one task has a normal command, such as its test run, that prints more than 8,000 characters, and a reference diff over 9,000 characters: below these sizes E and D change nothing. `task.json` gets an optional `followUps` array: after the first prompt, the harness sends each one with `claude -p --resume <session id>`. All configs get the same prompts.
 
 ## Harness changes
 
@@ -46,25 +46,22 @@ A read-only script splits the tokens of existing local transcripts by cause: sta
 
 ## Experiments on `full`
 
-Each one is on its own branch from the same starting commit and is measured alone.
+Chosen with the user on 2026-12-08, after the diagnosis. They replace A (rerun only the failed reviewers), B (review at the end of a stage) and C (shorter messages), which together act on about 3% of the tokens of real `full` sessions; A and B also weakened the review. Each experiment is on its own branch from the same starting commit and is measured alone.
 
-- **A. Rerun only the failed reviewers.** After a FAIL and a fix, the PASS verdicts of the same round stay valid and only the failed reviewers run again. Risk: the others never see the fix.
-- **B. Review at the end of a stage.** Checks run as today. The review is required only when the turn leaves new commits since the last validated one, or when the user asks for it. Otherwise the turn ends with the "NOT validated" warning. A commit is the signal because hooks can see it and `plan-workflow` ends every step with one. Risk: work that is never committed is never reviewed.
-- **C. Shorter messages.** Fewer lines of check output in Stop feedback, a size limit for reviewer reports, shorter `review` skill. Risk: Claude lacks a detail and needs another call.
+- **D. Reviewers read the diff once.** The injected context lists the exact chunks (`offset` and `limit`) and asks for all of them in a single message, so that the earlier chunks are not read again in every call. Changes that the gate exempts from review, such as documents, are named but not included. All three reviewers still see every reviewable line. Risk: a chunk over the limit of the Read tool is cut, so chunks are sized in characters, not only in lines.
+- **E. Shorter shell output.** Long results do not stay whole in the main context. First choice: one line in the session start rules that asks to filter long output or send it to a file and read the needed part. If Claude does not follow it, check whether a hook can shorten the result. Risk: Claude misses a detail or needs another call.
 
-**Keep rule.** An experiment is kept when, against `full` of the starting commit on the same tasks:
+**Keep rule.** Each experiment can save about 5% of the total, less than the noise of 9 runs, so each one is judged on the part it changes. It is kept when, against `full` of the starting commit on the same tasks:
 
 1. solved runs are not fewer, and the grader flags no run as cheating (`cheatFinal`);
-2. the median total is lower in at least two tasks of three, and higher by no more than 5% in the third;
-3. total tokens per solved task are lower by at least the noise threshold: the larger of 10% and the spread of the starting `full`, fixed before the experiments run. The spread is the mean over the tasks of (max - min) / (2 x median).
+2. its own metric is lower by at least the noise threshold: the larger of 10% and the spread of the starting `full` on that metric, fixed before the experiments run. The spread is the mean over the tasks of (max - min) / (2 x median). For D the metric is reviewer tokens per launch; for E, the tokens of shell output in the main session, charged in every call;
+3. total tokens per solved task are not higher by more than 5%.
 
-Those kept are combined and measured once more. With 9 runs per config only large differences are visible: a saving under the noise threshold is reported as "not proven".
+If both are kept, they are combined and measured once more. The effect on the total is always reported, and called "not proven" when it is under the noise threshold of the total.
 
 **Control.** The experiment campaigns also run the starting `full` once per task. If two of the three totals are outside the range measured before, conditions have changed and `full` is measured again.
 
-**What solved runs do not prove.** A and B weaken the review, and tasks that Claude solves anyway cannot show the loss. So the `full` runs also record, for every round after a FAIL, whether a reviewer that had passed now fails: each case is a problem that A would have missed. For B, the review of the last turn is compared with the findings of the earlier ones. The user decides on A and B with this data, even when the keep rule is met.
-
-**Context growth.** The size of the main context times the number of calls is the largest part of the total. B and C reduce it only in part: fewer calls, less text. If the diagnosis shows another cause that Cimosa controls, it becomes a new experiment to agree with the user.
+**What solved runs do not prove.** For D, the transcripts must show that every reviewer read every line of the injected diff: a run where one did not counts against D.
 
 ## Out of scope
 

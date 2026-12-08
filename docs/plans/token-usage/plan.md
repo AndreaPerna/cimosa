@@ -14,15 +14,15 @@ Read `research.md` and `design.md` first. Start from commit f45438e or later. Ru
 ## 1. Diagnosis of existing sessions
 
 - [x] 1.1 `eval/session-usage.js`: tokens by cause from local transcripts, deduplicated by message id, with a small fixture test. Numbers only in the output.
-- [ ] 1.2 Run it on the Cimosa sessions and add the totals to `research.md`, without project names. If the causes that A, B and C act on are under 10% of the tokens, or a larger cause that Cimosa controls is not covered, discuss the experiments with the user before going on.
+- [x] 1.2 Run it on the Cimosa sessions and add the totals to `research.md`, without project names. If the causes that A, B and C act on are under 10% of the tokens, or a larger cause that Cimosa controls is not covered, discuss the experiments with the user before going on. Result: A, B and C covered about 3%; the user replaced them with D and E.
 
 ## 2. Harness
 
-- [ ] 2.1 RUNS (up to 4, Haiku). Go/no-go: does `--resume` keep the session id and the plugin state, and can `claude -p` wait for background subagents? Record both in `eval/README.md`. If `--resume` does not work, experiment B cannot be measured; if waiting does not work, neither can Synapsys. In both cases ask the user before going on.
+- [ ] 2.1 RUNS (up to 4, Haiku). Go/no-go: does `--resume` keep the session id and the plugin state, and can `claude -p` wait for background subagents? Record both in `eval/README.md`. If `--resume` does not work, the tasks need a single prompt; if waiting does not work, Synapsys cannot be measured. In both cases ask the user before going on.
 - [ ] 2.2 `followUps` in `task.json`: validation, `--resume` calls, tokens and blocks summed over the prompts. Test with the fake `claude`, including several `result` events.
 - [ ] 2.3 Apply the waiting method to every config, or mark runs that end with running subagents as `invalid`.
 - [ ] 2.4 `synapsys` config with `--plugin-path`: own campaign, recorded commit, refusal of uncommitted changes, isolation check. Tests for each refusal.
-- [ ] 2.5 Record in `result.json` the refused tool calls (`permission_denials`), main calls, largest main context (input + cache read + cache creation of one call) and, per review round, the verdict of each reviewer.
+- [ ] 2.5 Record in `result.json` the refused tool calls (`permission_denials`), main calls, largest main context (input + cache read + cache creation of one call) the tokens and calls of each reviewer launch, and the tokens of shell output in the main session (`analyzeSession`).
 - [ ] 2.6 `eval/token-table.js`: one table for several campaigns, with the compatibility checks and "n/a" when nothing is solved.
 
 ## 3. Tasks
@@ -55,15 +55,14 @@ For each: `node eval/validate-tasks.js <id>` passes, the hidden tests use only w
 
 Same start commit, tasks, model and CLI version as step 5. If the CLI was updated, measure `full` again first. Each experiment starts from failing hook tests and updates `docs/reference.md`, accepted risks included.
 
-- [ ] 6.1 A, rerun only the failed reviewers: implementation on branch `tokens-a`.
-- [ ] 6.2 B, review at the end of a stage: implementation on branch `tokens-b`.
-- [ ] 6.3 C, shorter messages: implementation on branch `tokens-c`.
-- [ ] 6.4 RUNS (30: 9 per experiment plus 3 of control). Apply the keep rule of `design.md` and record every result in `results.md`.
-- [ ] 6.5 If at least two are kept, combine them (A and C both touch the review texts). RUNS (9) and apply the keep rule again.
+- [ ] 6.1 D, reviewers read the diff once: implementation on branch `tokens-d`.
+- [ ] 6.2 E, shorter shell output: implementation on branch `tokens-e`.
+- [ ] 6.3 RUNS (21: 9 per experiment plus 3 of control). Apply the keep rule of `design.md` and record every result in `results.md`.
+- [ ] 6.4 If both are kept, combine them. RUNS (9) and apply the keep rule again.
 
 ## 7. Close
 
-- [ ] 7.1 Show the results to the user, who decides what to merge, above all for A and B, which weaken the review.
+- [ ] 7.1 Show the results to the user, who decides what to merge.
 - [ ] 7.2 Merge what was approved. The release is separate, with `/cimosa:release`.
 
-Runs on complex tasks: 36 for the comparison, up to 39 for the experiments.
+Runs on complex tasks: 36 for the comparison, up to 30 for the experiments.
