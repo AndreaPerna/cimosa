@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 (2026-12-08)
+
+### Changed
+
+- `/cimosa:plan-workflow` keeps the research, the design and the plan of a feature together in `docs/plans/<topic>/`, unless your project already has a place for plans.
+- The plan records your approval and which steps are done, so a new session can pick up the work where it stopped.
+
 ## 0.3.0 (2026-12-08)
 
 First public release under the name Cimosa.
