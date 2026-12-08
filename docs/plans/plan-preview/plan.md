@@ -44,7 +44,7 @@ Before approving a plan, the user sees it as a page of isometric blocks and rere
   `planPreview` in `hooks/scripts/lib/config.js` and `schema/config.schema.json`, with a warning when it is not true or false.
   Command line of `preview.js`: find the config, clean old folders, create the new one, write, open, print one line. First check on Windows that `explorer.exe` opens the page in the browser.
   Tests: on by default, off, invalid value, broken config, `--no-open`, cleanup, no file left in the project, and the open command chosen for each system.
-- [ ] **S5 Planning skill** (docs): The skill writes plans in the new format and shows the page before approval.
+- [x] **S5 Planning skill** (docs): The skill writes plans in the new format and shows the page before approval.
   Update steps 3 and 5 of `skills/plan-workflow/SKILL.md` and add `allowed-tools` for this one command. Measure its growth against the limit.
   In a real session, check that the page opens before the approval, without a permission prompt, and that pasted corrections reach the plan.
 - [ ] **S6 On and off command** (config): `/cimosa:plan-preview on|off` changes the setting of the project.

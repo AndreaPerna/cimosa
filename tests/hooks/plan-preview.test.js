@@ -189,3 +189,13 @@ test('the page opens with the system program, and only where there is a screen',
   assert.equal(openerFor('linux', {}), null);
   for (const platform of ['win32', 'darwin', 'linux']) assert.equal(openerFor(platform, { DISPLAY: ':0', SSH_CONNECTION: '1 2 3 4' }), null);
 });
+
+test('the plan format shown in the skill can be read by the script', () => {
+  const skill = fs.readFileSync(path.join(path.dirname(script), 'SKILL.md'), 'utf8');
+  const example = /```markdown\r?\n(.*?)```/s.exec(skill)[1].replace(/^ {3}/gm, '');
+  const plan = parsePlan(`${example}\n- [ ] **S2 Second** (ui): text`);
+  assert.deepEqual([plan.decisions.length, plan.risks.length, plan.steps.length, plan.steps[0].body.length], [1, 1, 2, 1]);
+  const kinds = plan.steps[0].kind.split('|');
+  const drawings = /const drawings = \{(.*?)\n\};/s.exec(renderPage(plan))[1];
+  assert.deepEqual([...drawings.matchAll(/^ {2}(\w+): \(\) =>/gm)].map((match) => match[1]).sort(), kinds.sort());
+});
