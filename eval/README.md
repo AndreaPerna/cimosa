@@ -28,7 +28,7 @@ Consequences to know:
 - `~/.claude.json` is rewritten by any running Claude Code instance: the hash comparison is meaningful only when no other session is running.
 - There was no user `CLAUDE.md` in `~/.claude/` on the verification machine. If one exists, `--setting-sources` is not guaranteed to exclude it (not verifiable without touching the real config). The binary has a `CLAUDE_CODE_DISABLE_CLAUDE_MDS` variable, not used because it would also disable project `CLAUDE.md` files.
 
-### Results of checks V1-V14
+### Results of checks V1-V16
 
 | V | Result |
 |---|--------|
@@ -42,10 +42,12 @@ Consequences to know:
 | V8 | Verified: init has `claude_code_version`, `model`, `plugins` (`name`, `path`, `source`, `version`), `agents`, `skills`, `mcp_servers`, `permissionMode`, `apiKeySource`, `memory_paths`; `agent` is absent when not forced. Result has `subtype`, `is_error`, `num_turns`, `duration_ms`, `duration_api_ms`, `total_cost_usd`, `usage`, `modelUsage`, `permission_denials`, `terminal_reason`, `subagent_stats`. Whether the cost includes subagents is not conclusively proven (the `modelUsage` tokens exceed those of the main agent alone); fallback: sum the transcripts in `subagents/`. |
 | V9 | Verified: hooks inherit the env of `claude` (the telemetry variable is visible). |
 | V10 | Verified: `CLAUDE_PLUGIN_DATA` = `<config dir>/plugins/data/<name>-inline` (no per-run override without an isolated `CLAUDE_CONFIG_DIR`). |
-| V11 | Verified: `-p` does not wait for background subagents. The `result` event comes out after a few seconds while the subagent is still running, several `result` events can appear (take the last one), and the process exits by ending the task. `stop_hook_active` and `background_tasks` are in the Stop input. |
+| V11 | Corrected on 2026-12-08: `-p` waits for background subagents, but only up to a limit, then it stops them. `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` removes the limit, according to the message of the CLI. Checked with a subagent of 45 seconds, with and without the variable: the main agent received the report and continued. The length of the default limit was not measured. `stop_hook_active` and `background_tasks` are in the Stop input. |
 | V12 | Verified: a Stop block appears in the stream as a synthetic `user` message `Stop hook feedback:`, and in the transcript as `system/stop_hook_summary` with `hookErrors` and as a `hook_blocking_error` attachment. |
 | V13 | Verified: a hook `ask` in `-p` with `acceptEdits` is denied (error tool_result with the reason, `system/permission_denied`, entry in `permission_denials`); the session continues. `--allowedTools "Bash(node *)"` allows `node`. |
 | V14 | Verified: Node v26.13.1; `node --test` prints the summary `ℹ tests N`, `ℹ pass N`, `ℹ fail N` (default spec reporter). |
+| V15 | Verified on 2026-12-08: `-p --resume <session id>` keeps the session id, the transcript file, the memory of the conversation and the plugin state (base commit and turn record), with `full` and a change to a document only. |
+| V16 | Verified on 2026-12-08: a run that waits for a subagent has several `result` events. The `usage` of each one covers only its own part of the main session and must be added up. `modelUsage` is cumulative, subagents and earlier `--resume` calls included: take the last one. |
 
 ## Preflight
 

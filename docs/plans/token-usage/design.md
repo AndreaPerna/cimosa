@@ -36,7 +36,7 @@ Every task has more than one prompt, and only the last one asks for a commit, so
 ## Harness changes
 
 - **Synapsys config.** A separate campaign, like `none`: `--configs synapsys --plugin-path <folder>`. The harness loads that folder, records the commit of its repository and refuses uncommitted changes in it. The isolation check expects exactly the `synapsys` plugin and Cortex as main agent. Nothing is written in the Synapsys repository.
-- **Background subagents.** Find a way to make every config wait for its subagents, and apply it to all four. Without one, Synapsys cannot be measured fairly and the user decides whether to drop it. A run that still ends with running subagents is `invalid`, not failed.
+- **Background subagents.** Every config runs with `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, so that `claude -p` waits for its subagents; the timeout of the task is the only limit. A run that still ends with running subagents is `invalid`, not failed.
 - **Multi-turn runs.** Tokens, transcripts and Stop blocks are summed over all the prompts of a run. The total is checked against the transcripts.
 - **One token table** for several campaigns, with the metrics above. It refuses campaigns with different task hashes, CLI version or main model.
 

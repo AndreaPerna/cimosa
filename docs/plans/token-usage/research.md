@@ -63,6 +63,6 @@ The script also splits main calls by phase. Those numbers are upper limits, beca
 ## Limits of the harness for this work
 
 - `checkIsolation` in `eval/preflight.js` accepts only the `cimosa` plugin and rejects a forced main agent. Synapsys forces `cortex` through its plugin `settings.json`.
-- `claude -p` does not wait for background subagents (check V11 in `eval/README.md`). Synapsys delegates all writing, so a background Neuron would be cut off.
+- `claude -p` waits for background subagents only up to a limit; `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` removes it (check V11 in `eval/README.md`). `summarizeCost` reads the `usage` of the last `result` event only, so it counts too few main tokens when there are several (V16).
 - Allowed shell commands are `node` and a few `git` ones. One `full` run failed its review because appending a test through the shell was refused. Refusals must be counted, or they are mistaken for plugin behavior.
 - Synapsys is at `C:\JobAP\Synapsys`, plugin folder `src/claude`, commit 7af29b7 and clean when checked. Cortex, Lobe and Dendrite are pinned to Opus, Neuron, Axon and Myelin to Sonnet, Fasciculus and Nexus to Haiku.
