@@ -1,0 +1,29 @@
+{
+  "level": "lite",
+  "commands": {
+    "test": "node --test tests/hooks"
+  },
+  "testPaths": ["tests/**", "eval/tests/**"],
+  "release": {
+    "checks": [
+      "node --test eval/tests",
+      "claude plugin validate .",
+      "node eval/smoke.js"
+    ],
+    "steps": [
+      "If the current branch is main, create the branch release-<version> before editing",
+      "Set the version in .claude-plugin/plugin.json: minor when behavior changes, patch for fixes only",
+      "Add the version to CHANGELOG.md, written for users, from the commits since the last cimosa--v* tag (with no tag, since the last \"Version x.y.z\" commit)",
+      "If PRIVACY.md, README.md or docs/reference.md no longer match what the plugin stores, sends or does, stop: they are fixed before the release, not in it"
+    ],
+    "publish": [
+      "Push the current branch and open a pull request to main with gh pr create",
+      "Wait for the Tests workflow on the pull request with gh pr checks --watch; it must pass on Windows, Linux and macOS",
+      "Merge with gh pr merge --merge, then git switch main and git pull --ff-only. From here the version is available to everyone",
+      "claude plugin tag --push",
+      "Create the GitHub release on the new tag with gh release create --verify-tag, using the CHANGELOG.md entry as notes",
+      "claude plugin marketplace update cimosa",
+      "claude plugin update cimosa@cimosa, then remind the user to restart Claude Code"
+    ]
+  }
+}

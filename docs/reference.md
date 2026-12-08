@@ -6,7 +6,7 @@ Developed and tested on Windows 11; macOS and Linux have not been tested.
 
 ## Prerequisites
 
-- Node.js: the enforcement hooks run on Node. Without it the plugin checks nothing, and shell, file and GitHub MCP calls are blocked (see Levels). Tested with v26.13.1; no minimum version has been established.
+- Node.js: the enforcement hooks run on Node. Without it the plugin checks nothing, and shell and file calls are blocked (see Levels). Tested with v26.13.1; no minimum version has been established.
 - git: needed for diff tracking and the review gate. Outside a git repository the Stop checks always run in `full` and the review gate is off.
 - Recommended: the `ponytail` plugin for minimal-change discipline. It is not a hard dependency; a warning appears at session start when it is not enabled.
 - Recommended: the official LSP plugins from `claude-plugins-official` for code navigation (`typescript-lsp`, `pyright-lsp`, `rust-analyzer-lsp`, `gopls-lsp`, ...).
@@ -22,8 +22,8 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
 
 - Shell commands (`Bash` and `PowerShell` tools): recursive deletion of a root, home or working directory; `git push` with force or deleting a remote branch, `git reset --hard`, forced `git clean`, forced branch deletion; publish, deploy and production migration commands; reading sensitive files with common commands. For PowerShell this includes cmdlet aliases and abbreviated parameters, `Get-ChildItem ... | Remove-Item`, `Select-String`, `Copy-Item`, `[IO.File]` reads, the call operator, here-strings and `-Command` of a nested shell.
 - Sensitive files through the file tools: `.env` and `.env.*` (except names ending in `.example` or `.sample`), `*.pem`, `*.key`, `id_rsa*`, `credentials*` and anything under `.git`, also when reached through a symbolic link or a junction.
-- Commits whose message contains `Co-Authored-By` or AI attribution.
-- Destructive calls to the plugin's GitHub MCP server (see MCP servers).
+- Commits whose message contains `Co-Authored-By` or AI attribution, also when `gh pr merge` or `gh api` writes them.
+- GitHub through the `gh` CLI: deleting repositories, releases, issues, secrets and other resources, `gh repo sync --force`, and `gh api` calls that delete or set `force=true`. Merging a pull request with `--delete-branch` is allowed.
 
 ## Configuration
 
@@ -42,13 +42,14 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
   "testPaths": ["tests/**", "**/*.test.ts", "**/*.spec.ts"],
   "release": {
     "checks": ["npm run e2e"],
-    "steps": ["Bump the version in package.json", "Add a CHANGELOG.md entry from the commits since the last tag"]
+    "steps": ["Bump the version in package.json", "Add a CHANGELOG.md entry from the commits since the last tag"],
+    "publish": ["git push", "Tag the version and push the tag", "Create the GitHub release from the CHANGELOG.md entry"]
   }
 }
 ```
 
 - `{file}` in `format` is replaced with the edited path. A missing command disables its rule with a warning.
-- `release` (optional, read only by `/cimosa:release`): `checks` are extra commands run after the standard ones, `steps` are the release edits to apply. Hooks ignore it.
+- `release` (optional, read only by `/cimosa:release`): `checks` are extra commands run after the standard ones, `steps` are the release edits to apply, `publish` is what makes the release public, as commands or sentences in order. Hooks ignore it.
 - `testPaths` marks the test files: in `full` a change to one is always reviewed, even when it has a document extension. Cimosa does not ask before test files or dependency manifests are edited, or packages installed: only Claude Code's own permissions apply.
 - Not configurable: sensitive files, destructive and publish/deploy commands.
 
@@ -77,7 +78,7 @@ Agents, all read-only:
 
 Both commands are user-only: the model cannot invoke them.
 
-- `/cimosa:release`: preflight, checks (`commands` plus `release.checks`), dependency audit with tools already installed, an optional security audit (it always asks), the `release.steps` edits and one release commit. It never tags, pushes or publishes: it prints the commands for you to run.
+- `/cimosa:release`: preflight, checks (`commands` plus `release.checks`), dependency audit with tools already installed, an optional security audit (it always asks), the `release.steps` edits and one release commit. Then, if `release.publish` is set, it shows the exact commands and runs them only after you confirm; without it, or without your confirmation, it stops and prints what is left to do. Publish commands that the security hooks block, such as `npm publish`, are always left to you. In `full` the review runs before publishing.
 - `/cimosa:security-audit [quick|standard|deep]`: Cloudflare's security-audit skill, vendored from `cloudflare/security-audit-skill` (MIT). Optional profile argument (`quick|standard|deep`), otherwise the upstream planning rules apply; the report is written outside the repository. Origin, pinned commit and local edits are in [UPSTREAM.md](../skills/security-audit/UPSTREAM.md).
 
 ## Stop checks
@@ -101,9 +102,8 @@ At the end of a turn that changed code, in `full`, the Stop hook runs lint, type
 
 ## MCP servers
 
-Installing the plugin adds three MCP servers, started in every project: `github`, `context7` and `playwright`. Disable any of them with `/mcp`.
+Installing the plugin adds two MCP servers, started in every project: `context7` and `playwright`. Disable either of them with `/mcp`. For GitHub, Claude can use the `gh` CLI with your own login.
 
-- `github`: remote `https://api.githubcopilot.com/mcp/`. The token comes from the `GITHUB_PERSONAL_ACCESS_TOKEN` environment variable and is never stored in the repository; when it is unset the server fails to connect and the others are unaffected. `${VAR}` expansion in `.mcp.json` headers is confirmed on Windows. The header `X-MCP-Exclude-Tools: delete_file,delete_repository` hides the two delete tools, and a hook also denies any `delete_*` tool, any tool with `force` in its name, any input with `force: true`, and commit messages with AI attribution. Merges and normal writes are allowed.
 - `context7` and `playwright` are started with `npx`, without a pinned version.
 - `context7`: documentation lookup.
 - `playwright`: `--isolated` and `--allowed-origins` limited to localhost and 127.0.0.1 on any port. Playwright documents this list as not being a security boundary.
@@ -126,7 +126,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - An agent can end the work after one unproductive retry: a repeated failure on an unchanged diff is released with an explicit not-validated warning instead of blocking until the native cap.
 - After three consecutive failed review rounds and one block asking to rethink, the work can close on that same diff without validation.
 - Cimosa does not check MCP tools of other servers, including those that write or delete: only Claude Code's own permissions apply.
-- Delete-branch and force-push tools of the GitHub server are not verified by name: they are blocked by regex on `delete_*`, `force` in the name and `force: true`.
+- The `gh` rules know the common destructive commands: aliases, extensions, `gh api --input` files and GraphQL queries read from a file are not inspected.
 - The main agent can still steer reviewers through the task prompt. Mitigated: the diff is injected by a hook, the agents ignore verdict instructions, only the last exactly matching verdict line counts and verdicts are recorded by hooks under the diff hash given to the agent.
 - Tampering with the plugin state through the shell with obfuscated paths is only denied best effort.
 - When Claude stops to ask a free-form question after changing code, the Stop gate runs; approvals asked with the built-in question tool do not trigger it.
@@ -140,14 +140,13 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - A turn can end while the reviewers are still running; until the next stop the work is not validated.
 - `full` is heavy: three review subagents at every closing with changes (skipped when the diff is empty, already validated or has no reviewable change).
 - An agent lowering the level: the skill cannot be invoked by the model and editing the config asks for confirmation in `full`.
-- Tagging and pushing are not blocked by the hooks; `/cimosa:release` never does them, but you can.
-- `release.steps` are guidance for the model, not enforced.
+- Tagging, normal pushes and `gh release create` are not blocked by the hooks: the confirmation in `/cimosa:release` is an instruction to the model, backed only by Claude Code's own permissions.
+- `release.steps` and `release.publish` are guidance for the model, not enforced.
 - Security audit results vary between runs; `quick` and scoped runs are partial coverage.
 - Without an OS-enforced sandbox (always the case on native Windows) the audit is analysis-only: target code is never executed and leads stay `needs_validation`.
 - The vendored validators (`validate-*.cjs`) are third-party code that runs when the audit calls them; they were read at vendoring time, re-read them on every sync.
 - Without Node the security hooks block every call they cover; the other rules (Stop checks, review gate) are not active. On Claude Code older than 2.1.295 no rule is active.
 - Hard links to sensitive files are not detected, and shell commands that read a sensitive file through a link are not either.
-- GitHub tool names may change: the header exclusion and the regex are both kept.
 - Without `CLAUDE_PLUGIN_DATA` the review gate and the skip logic are disabled with a warning, and the Stop checks always run.
 
 ## Development
@@ -157,6 +156,10 @@ Run the hook tests from the repository root:
 ```
 node --test tests/hooks
 ```
+
+## Releasing Cimosa
+
+Run `/cimosa:release` in this repository. The whole procedure is in the `release` section of [.cimosa/config.json](../.cimosa/config.json): tests, plugin validation, a smoke test in real Claude Code sessions (`node eval/smoke.js`, Windows only, uses your Claude login), version and changelog, then pull request, tests on the three systems, merge, tag and GitHub release.
 
 ## Evaluation
 

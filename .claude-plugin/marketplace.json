@@ -1,5 +1,6 @@
 {
   "name": "cimosa",
+  "description": "The Cimosa plugin: planning, testing, independent review and safety guardrails for Claude Code.",
   "owner": { "name": "Andrea Perna" },
   "plugins": [
     {

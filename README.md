@@ -1,5 +1,10 @@
 <div align="center">
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+  <img src="assets/logo.svg" alt="" width="120">
+</picture>
+
 # Cimosa
 
 **Build fast with Claude. Keep it from unraveling.**
@@ -99,12 +104,12 @@ Start with `lite` for everyday safety. Switch to `full` when the code matters: i
 | `/cimosa:property-testing` | Finds the edge cases you did not think of |
 | `/cimosa:e2e-playwright` | Tests your app in a real browser |
 | `/cimosa:review` | Runs the three reviewers on the current change |
-| `/cimosa:release` | Prepares a release commit; tagging, pushing and publishing stay with you |
+| `/cimosa:release` | Takes a release from checks to changelog, then publishes it if you configured how and say yes |
 | `/cimosa:security-audit` | Looks for vulnerabilities in your codebase, with Cloudflare's audit skill |
 
 Claude also picks up the planning, testing and review skills on its own when they fit. Switching level, releases and audits start only when you ask.
 
-**Also included:** the GitHub, Context7 (up-to-date library docs) and Playwright (browser) MCP servers. GitHub needs a [token](docs/reference.md#mcp-servers); you can turn any of them off with `/mcp`.
+**Also included:** the Context7 (up-to-date library docs) and Playwright (browser) MCP servers. You can turn either of them off with `/mcp`.
 
 **Works well with:** the `ponytail` plugin, which keeps changes small. Cimosa suggests it at the start of a session if it is missing.
 
@@ -116,8 +121,11 @@ In `lite`, barely. In `full`, each code change takes as long as your checks plus
 **Does it make Claude safe to leave alone?**
 No. Cimosa is a set of guardrails, not a sandbox: it catches common mistakes, not every possible one, and in some cases work can close with a "not validated" warning. The [accepted risks](docs/reference.md#accepted-risks) are listed openly; read them before relying on it.
 
+**Does it collect my data?**
+No. Cimosa sends nothing to its maintainer. It includes two optional tools that use the internet, Context7 and Playwright, which you can turn off: see the [privacy policy](PRIVACY.md).
+
 **Does it publish or deploy anything?**
-No. It blocks the publish and deploy commands it recognizes, and `/cimosa:release` only prints the final commands for you to run.
+Not on its own. It blocks the publish and deploy commands it recognizes. `/cimosa:release` follows the publish steps you configured, and is told to show them and wait for your yes first.
 
 **Which systems does it run on?**
 It is developed and tested on Windows 11. macOS and Linux have not been tested yet.

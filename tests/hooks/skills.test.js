@@ -22,6 +22,20 @@ test('vendored security-audit carries its license and a pinned upstream commit',
   assert.match(readSkillFile('security-audit', 'UPSTREAM.md'), /[0-9a-f]{40}/);
 });
 
+test('release skill publishes only the configured steps and only after a confirmation', () => {
+  const text = readSkillFile('release', 'SKILL.md');
+  const publishStep = text.split('\n').find((line) => line.includes('Publish, only if'));
+  assert.match(publishStep, /release\.publish/);
+  assert.match(publishStep, /AskUserQuestion/);
+});
+
+test('every release key of this project config is in the schema', () => {
+  const root = path.join(skillsDirectory, '..');
+  const readJson = (...segments) => JSON.parse(fs.readFileSync(path.join(root, ...segments), 'utf8'));
+  const allowed = Object.keys(readJson('schema', 'config.schema.json').properties.release.properties);
+  for (const key of Object.keys(readJson('.cimosa', 'config.json').release)) assert.ok(allowed.includes(key), key);
+});
+
 test('release skill points to the security-audit skill', () => {
   assert.ok(readSkillFile('release', 'SKILL.md').includes('security-audit/SKILL.md'));
 });

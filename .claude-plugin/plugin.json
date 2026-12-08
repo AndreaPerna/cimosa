@@ -6,5 +6,6 @@
   "homepage": "https://github.com/AndreaPerna/cimosa",
   "repository": "https://github.com/AndreaPerna/cimosa",
   "license": "MIT",
+  "privacyPolicyUrl": "https://github.com/AndreaPerna/cimosa/blob/main/PRIVACY.md",
   "keywords": ["rules", "hooks", "review", "testing"]
 }
