@@ -31,7 +31,7 @@ Before approving a plan, the user sees it as a page of isometric blocks and rere
 
 ## Steps
 
-- [ ] **S1 Read the plan** (logic): Turns `plan.md` into data, or stops with the line to fix.
+- [x] **S1 Read the plan** (logic): Turns `plan.md` into data, or stops with the line to fix.
   `parsePlan(text)` in `skills/plan-workflow/preview.js`, following the format and the errors in the design.
   Tests in `tests/hooks/plan-preview.test.js`: a full plan, headings with other names, indented text, Windows line endings, unknown sections kept, and one case for each error. Run it by hand on this `plan.md` too.
 - [ ] **S2 The page** (ui): The approved draft becomes the template that the script fills.
