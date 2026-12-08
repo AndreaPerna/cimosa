@@ -37,7 +37,7 @@ Before approving a plan, the user sees it as a page of isometric blocks and rere
 - [x] **S2 The page** (ui): The approved draft becomes the template that the script fills.
   Copy `docs/plans/plan-preview/mockup.html` to `skills/plan-workflow/preview.html`, replace the example data with a placeholder, and add `renderPage(plan)` with the security policy and the basic Markdown formatting. All its own text is in English.
   Tests: `</script>` and `$&` in a plan stay plain text, the policy is the one in the design, and no `src` or `href` points outside the page.
-- [ ] **S3 Readable at every size** (ui): The drawing works with few or many steps, in any theme and from the keyboard.
+- [x] **S3 Readable at every size** (ui): The drawing works with few or many steps, in any theme and from the keyboard.
   Scrolling map for long plans, and pins kept away from the labels of nearby blocks.
   Check in a real browser with 1, 7 and 20 steps, light and dark, narrow window, reduced motion and keyboard only. Then delete `mockup.html`.
 - [ ] **S4 Command and setting** (config): One command makes and opens the page, unless the project turned it off.

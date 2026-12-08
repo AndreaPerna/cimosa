@@ -225,6 +225,7 @@ const tones = {
 };
 const GAP = 206; // ground distance between two steps
 const CELL = GAP / 6;
+const MIN_SCALE = .75; // below this the labels are hard to read, so the map scrolls
 const map = byId('map');
 const stepNodes = new Map();
 const corrections = new Map();
@@ -244,7 +245,7 @@ function drawDefinitions() {
 }
 
 function drawPins(stepId) {
-  const linked = [...linkedTo(plan.decisions, stepId), ...linkedTo(plan.risks, stepId)].map((item) => item.id);
+  const linked = [...linkedTo(plan.risks, stepId), ...linkedTo(plan.decisions, stepId)].map((item) => item.id);
   const shown = linked.length > 4 ? [...linked.slice(0, 3), `+${linked.length - 3}`] : linked;
   return shown.map((text, i) => svg('g', { transform: `translate(70,${-12 - i * 23})` },
     svg('rect', { x: -16, y: -10.5, width: 32, height: 21, rx: 7, stroke: INK, 'stroke-width': 1.5, style: `fill:var(--${isRisk(text) ? 'warn' : 'ink'})` }),
@@ -293,6 +294,8 @@ function drawMap() {
   const width = Math.max(...xs) + 118 - left;
   const height = Math.max(...ys) + 120 - top;
   map.setAttribute('viewBox', [left, top, width, height].join(' '));
+  map.style.minWidth = `${width * MIN_SCALE}px`;
+  map.style.minHeight = `${height * MIN_SCALE}px`;
 
   const arrows = spots.slice(1).map(([x, y], i) => {
     const dx = Math.sign(x - spots[i][0]);
@@ -308,6 +311,9 @@ function drawMap() {
     stepNodes.set(step.id, drawStep(step, centers[i]));
     map.append(stepNodes.get(step.id));
   });
+  const stage = byId('stage');
+  stage.scrollLeft = (centers[0][0] - left) / width * stage.scrollWidth - stage.clientWidth / 2;
+  stage.onscroll = hideTip;
 }
 
 function pick(stepId) {

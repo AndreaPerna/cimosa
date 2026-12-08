@@ -37,7 +37,7 @@ Repository facts read from GitHub on 2026-12-08. None of the tools was installed
 
 - Cimosa makes its own preview. Emphasis on a graphic view made of blocks: isometric SVG drawings in the spirit of [designed-to-scale](https://designed-to-scale.vercel.app/).
 - First column: one block per step with its code and title, and a short preview on hover. Second column: decisions, risks and other information, or the full step when its block is clicked.
-- The look and the way to write corrections were approved on `mockup.html`. Its drawings are original, nothing is copied from the site.
+- The look and the way to write corrections were approved on a draft, now `skills/plan-workflow/preview.html`. Its drawings are original, nothing is copied from the site.
 - On by default, turned off per project with a Cimosa command.
 - Negligible token use.
 - Everything is written in English.

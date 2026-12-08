@@ -1,6 +1,6 @@
 # Plan preview: design
 
-Decisions and risks are in `plan.md`, with their codes. The approved look is `mockup.html`.
+Decisions and risks are in `plan.md`, with their codes. The approved look became `skills/plan-workflow/preview.html`.
 
 ## Flow
 
