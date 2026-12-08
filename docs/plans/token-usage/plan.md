@@ -22,7 +22,7 @@ Read `research.md` and `design.md` first. Start from commit f45438e or later. Ru
 - [x] 2.2 `followUps` in `task.json`: validation, `--resume` calls, tokens and blocks summed over the prompts. Test with the fake `claude`, including several `result` events.
 - [x] 2.3 Apply the waiting method to every config, or mark runs that end with running subagents as `invalid`.
 - [x] 2.4 `synapsys` config with `--plugin-path`: own campaign, recorded commit, refusal of uncommitted changes, isolation check. Tests for each refusal.
-- [ ] 2.5 Record in `result.json` the refused tool calls (`permission_denials`), main calls, largest main context (input + cache read + cache creation of one call) the tokens and calls of each reviewer launch, and the tokens of shell output in the main session (`analyzeSession`).
+- [x] 2.5 Record in `result.json` the refused tool calls (`permission_denials`), main calls, largest main context (input + cache read + cache creation of one call) the tokens and calls of each reviewer launch, and the tokens of shell output in the main session (`analyzeSession`).
 - [ ] 2.6 `eval/token-table.js`: one table for several campaigns, with the compatibility checks and "n/a" when nothing is solved.
 
 ## 3. Tasks

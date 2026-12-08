@@ -156,6 +156,14 @@ function analyzeSession(events, seenMessageIds = new Set()) {
   return result;
 }
 
+// The main session of one eval run; subagents are in subfolders. Null without transcripts.
+function summarizeMainTranscripts(transcriptsDirectory) {
+  const events = listDirectory(transcriptsDirectory).filter((name) => name.endsWith('.jsonl')).flatMap((name) => parseJsonLines(readFileOrEmpty(path.join(transcriptsDirectory, name))));
+  if (events.length === 0) return null;
+  const { calls, largestContext, content, tokens } = analyzeSession(events);
+  return { calls, largestContext, shellOutputTokens: Math.round(content['shell output'] || 0), totalTokens: sumTokenFields(tokens) };
+}
+
 function readSubagent(file, seenMessageIds) {
   const events = parseJsonLines(readFileOrEmpty(file));
   const { tokens, calls } = analyzeSession(events, seenMessageIds);
@@ -273,4 +281,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { analyzeSession, summarizeReviewRounds, readSessions, summarizeGroup, formatGroup };
+module.exports = { analyzeSession, summarizeMainTranscripts, summarizeReviewRounds, readSessions, summarizeGroup, formatGroup };

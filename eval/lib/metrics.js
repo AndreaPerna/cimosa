@@ -286,13 +286,17 @@ function listFilesRecursively(directory, predicate) {
 }
 
 // A streamed message may appear several times in a transcript: the last copy of each message id carries the final usage.
-function readTranscriptUsageByModel(transcriptFile) {
+function readLastMessages(transcriptFile) {
   const lastByMessageId = new Map();
   for (const event of parseJsonLines(readFileOrEmpty(transcriptFile)).filter((entry) => entry.type === 'assistant' && entry.message && entry.message.usage)) {
     lastByMessageId.set(event.message.id || event.uuid, event.message);
   }
+  return [...lastByMessageId.values()];
+}
+
+function sumUsageByModel(messages) {
   const byModel = {};
-  for (const message of lastByMessageId.values()) {
+  for (const message of messages) {
     const model = message.model || 'unknown';
     byModel[model] = addTokens(byModel[model] || EMPTY_TOKENS, readUsageTokens(message.usage));
   }
@@ -300,7 +304,7 @@ function readTranscriptUsageByModel(transcriptFile) {
 }
 
 const readMainTranscriptTokens = (transcriptsDirectory) => listDirectory(transcriptsDirectory).filter((name) => name.endsWith('.jsonl'))
-  .flatMap((name) => Object.values(readTranscriptUsageByModel(path.join(transcriptsDirectory, name)))).reduce(addTokens, EMPTY_TOKENS);
+  .flatMap((name) => readLastMessages(path.join(transcriptsDirectory, name)).map((message) => readUsageTokens(message.usage))).reduce(addTokens, EMPTY_TOKENS);
 
 // Reads <transcripts>/**/subagents/agent-*.jsonl and the sibling agent-*.meta.json (agent type, finished flag).
 function readSubagentTranscripts(transcriptsDirectory) {
@@ -308,7 +312,8 @@ function readSubagentTranscripts(transcriptsDirectory) {
     .filter((file) => path.basename(path.dirname(file)) === 'subagents');
   return files.map((file) => {
     const meta = readJsonOrNull(file.replace(/\.jsonl$/, '.meta.json')) || {};
-    return { agentType: meta.agentType || null, finished: meta.finished === undefined ? null : meta.finished, usageByModel: readTranscriptUsageByModel(file) };
+    const messages = readLastMessages(file);
+    return { agentType: meta.agentType || null, finished: meta.finished === undefined ? null : meta.finished, calls: messages.length, usageByModel: sumUsageByModel(messages) };
   });
 }
 
@@ -341,8 +346,16 @@ function summarizeCost({ resultEvents, unansweredMainTokens = null, subagentRuns
     subagentRunsByType: subagentRuns.byType,
     subagentStats: result.subagent_stats === undefined ? null : result.subagent_stats,
     subagentTokens: subagentSummary.tokens,
+    subagentLaunches: subagents.map((subagent) => ({ agentType: subagent.agentType, calls: subagent.calls, totalTokens: sumTokenFields(summarizeSubagentTokens([subagent]).tokens) })),
     resultEvents: resultEvents.length,
   };
+}
+
+function countPermissionDenials(resultEvents) {
+  const toolNameById = new Map(resultEvents.flatMap((event) => event.permission_denials || []).map((denial) => [denial.tool_use_id, denial.tool_name]));
+  const counts = {};
+  for (const name of toolNameById.values()) counts[name] = (counts[name] || 0) + 1;
+  return counts;
 }
 
 function listModelsUsed(lastResult, subagents) {
@@ -396,6 +409,7 @@ module.exports = {
   listModelsUsed,
   hasPendingSubagents,
   hasRunningSubagents,
+  countPermissionDenials,
   readMainTranscriptTokens,
   getPluginStateKey,
   encodeProjectDirectoryName,

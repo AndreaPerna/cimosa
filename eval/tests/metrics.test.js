@@ -54,10 +54,12 @@ test('sums subagent tokens from transcripts, adds them to the total and reports 
   ].map(JSON.stringify).join('\n');
   writeFiles(root, { 'session/subagents/agent-x.jsonl': lines, 'session/subagents/agent-x.meta.json': '{"agentType":"cimosa:reviewer-tests","finished":true}' });
   const synthetic = metrics.readSubagentTranscripts(root);
+  assert.equal(synthetic[0].calls, 2);
   const lastResult = { usage: { input_tokens: 1000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, modelUsage: { 'claude-haiku-4-5-20251001': { inputTokens: 1000, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } };
   const cost = metrics.summarizeCost({ resultEvents: [lastResult], subagentRuns: { total: 0, byType: {} }, subagents: synthetic, wallMs: 1 });
   assert.deepEqual(cost.subagentTokens, { input: 110, output: 20, cacheRead: 30, cacheCreation: 40 });
   assert.equal(cost.totalTokens, 1000 + 110 + 20 + 30 + 40);
+  assert.deepEqual(cost.subagentLaunches, [{ agentType: 'cimosa:reviewer-tests', calls: 2, totalTokens: 200 }]);
   assert.deepEqual(metrics.listModelsUsed(lastResult, synthetic), ['claude-haiku-4-5-20251001', 'claude-sonnet-5-5']);
 });
 
@@ -69,6 +71,12 @@ test('with several result events the main tokens and turns are added up, the cum
   assert.deepEqual(cost.perModel, { m: { inputTokens: 17 } });
   assert.equal(cost.resultEvents, 2);
   assert.equal(cost.durationApiMs, null);
+});
+
+test('counts refused tool calls once, by tool, over all the result events', () => {
+  const denial = (id, name) => ({ tool_use_id: id, tool_name: name });
+  const events = [{ permission_denials: [denial('a', 'Bash')] }, { permission_denials: [denial('a', 'Bash'), denial('b', 'Bash'), denial('c', 'Write')] }, {}];
+  assert.deepEqual(metrics.countPermissionDenials(events), { Bash: 2, Write: 1 });
 });
 
 test('classifies infrastructure errors', () => {

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { analyzeSession, summarizeReviewRounds, readSessions, summarizeGroup, formatGroup } = require('../session-usage');
+const { analyzeSession, summarizeReviewRounds, readSessions, summarizeGroup, formatGroup, summarizeMainTranscripts } = require('../session-usage');
 
 const at = (minute) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
 const call = (id, minute, { input = 0, cacheRead = 0, cacheCreation = 0, output = 0 }, content = []) => ({
@@ -81,6 +81,16 @@ test('after a compaction the old content is no longer charged', () => {
   assert.equal(usage.content['file reads'], 900);
   assert.equal(usage.content['compaction summary'], 50);
   assert.equal(usage.content.startup, 300);
+});
+
+test('a run is summarized from its main transcripts only', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-usage-'));
+  const events = [human(0), call('m1', 1, { cacheCreation: 1000 }, [use('t1', 'Bash')]), toolResult(2, 't1', 'y'), call('m2', 3, { cacheRead: 1000, cacheCreation: 50, output: 5 })];
+  fs.writeFileSync(path.join(root, 's.jsonl'), events.map((event) => JSON.stringify(event)).join(String.fromCharCode(10)));
+  fs.mkdirSync(path.join(root, 's', 'subagents'), { recursive: true });
+  fs.writeFileSync(path.join(root, 's', 'subagents', 'agent-a.jsonl'), JSON.stringify(call('x', 2, { input: 7 })));
+  assert.deepEqual(summarizeMainTranscripts(root), { calls: 2, largestContext: 1050, shellOutputTokens: 50, totalTokens: 2055 });
+  assert.equal(summarizeMainTranscripts(path.join(root, 'missing')), null);
 });
 
 test('review rounds: launches that only repeat a PASS after another reviewer failed, and those in turns without a commit', () => {

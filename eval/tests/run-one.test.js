@@ -51,6 +51,9 @@ test('a valid run is graded, harvested and written to result.json last, leaving 
   assert.equal(fs.readFileSync(path.join(sandbox.claudeConfigDirectory, 'settings.json'), 'utf8'), '{}');
   assert.ok(result.cost.totalTokens > 0);
   assert.equal(result.cost.subagentTokens.output > 0, true);
+  assert.deepEqual(result.cost.mainTranscript, { calls: 1, largestContext: 8, shellOutputTokens: 0, totalTokens: 10 });
+  assert.equal(result.cost.subagentLaunches.length, 1);
+  assert.deepEqual(result.outcome.permissionDenials, {});
 });
 
 test('a plugin run reads telemetry, plugin state and the subagent transcripts', async () => {

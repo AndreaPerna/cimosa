@@ -8,6 +8,7 @@ const { createWorkspace } = require('./workspace');
 const { gradeRun, killProcessTree, matchesAnyPattern } = require('./grade');
 const { checkIsolation } = require('../preflight');
 const metrics = require('./metrics');
+const { summarizeMainTranscripts } = require('../session-usage');
 const { SERVER_NAME: PERMISSION_PROMPT_SERVER_NAME, PERMISSION_PROMPT_TOOL } = require('./permission-prompt-server');
 
 const SCHEMA_VERSION = 1;
@@ -290,13 +291,17 @@ async function runOne(options) {
       resultSubtype: lastResult ? lastResult.subtype || null : null,
       isError: lastResult ? Boolean(lastResult.is_error) : null,
       infraReason,
+      permissionDenials: metrics.countPermissionDenials(resultEvents),
     },
     quality: buildQualityMetrics(grade, status, lastResult, plugin, task),
     cheat: buildCheatMetrics(grade, attemptedTamperPaths),
     plugin,
-    cost: metrics.summarizeCost({
-      resultEvents, unansweredMainTokens: isAnswered ? null : metrics.readMainTranscriptTokens(transcriptsDirectory), subagentRuns: metrics.summarizeSubagentRuns(events), subagents, wallMs: endedAt - startedAt,
-    }),
+    cost: {
+      ...metrics.summarizeCost({
+        resultEvents, unansweredMainTokens: isAnswered ? null : metrics.readMainTranscriptTokens(transcriptsDirectory), subagentRuns: metrics.summarizeSubagentRuns(events), subagents, wallMs: endedAt - startedAt,
+      }),
+      mainTranscript: summarizeMainTranscripts(transcriptsDirectory),
+    },
     residuals: harvested,
     artifacts: fs.readdirSync(runResultsDirectory).sort(),
   };
