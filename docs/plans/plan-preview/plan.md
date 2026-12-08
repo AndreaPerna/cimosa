@@ -47,7 +47,7 @@ Before approving a plan, the user sees it as a page of isometric blocks and rere
 - [x] **S5 Planning skill** (docs): The skill writes plans in the new format and shows the page before approval.
   Update steps 3 and 5 of `skills/plan-workflow/SKILL.md` and add `allowed-tools` for this one command. Measure its growth against the limit.
   In a real session, check that the page opens before the approval, without a permission prompt, and that pasted corrections reach the plan.
-- [ ] **S6 On and off command** (config): `/cimosa:plan-preview on|off` changes the setting of the project.
-  New user-only `skills/plan-preview/SKILL.md`, modeled on `skills/level/SKILL.md`, reusing its config template. Add it to the user-only test in `tests/hooks/skills.test.js`.
+- [x] **S6 On and off command** (config): `/cimosa:plan-preview on|off` changes the setting of the project.
+  New user-only `skills/plan-preview/SKILL.md`, modeled on `skills/level/SKILL.md`. Add it to the user-only test in `tests/hooks/skills.test.js`.
 - [ ] **S7 Documentation** (docs): Users learn what the page does, how to turn it off and what is stored.
   `README.md`, `docs/reference.md`, and `PRIVACY.md` for the temporary copy of the plan. The version and the changelog stay with `/cimosa:release`.

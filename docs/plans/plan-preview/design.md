@@ -65,7 +65,7 @@ The folder comes from `fs.mkdtemp`, so only the current user can read it on macO
 
 `planPreview` in `.cimosa/config.json`, `true` when missing. `/cimosa:plan-preview on|off` changes it the way `/cimosa:level` changes the level. It is user-only, so its description does not take up context. The script uses the first `.cimosa/config.json` found from the folder of the plan upwards, read with `hooks/scripts/lib/config.js` from the same plugin. With no file, invalid JSON or a value that is not true or false, the preview stays on. When it is off the script prints `Plan preview is off` and makes nothing. The skill does not need to read the config.
 
-In a project without a config, the command creates the file from the same template as `/cimosa:level`, so the usual notices about missing commands appear at session start.
+In a project without a config, the command creates the file with the default level and this field only. Copying the template of `/cimosa:level` would ask for one more permission. As with any config without commands, the usual notices about missing commands appear at session start.
 
 ## Left out
 

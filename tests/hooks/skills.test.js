@@ -10,7 +10,7 @@ const frontmatterOf = (text) => text.split('---')[1];
 const runOutputFiles = new Set(['run-metadata.json', 'architecture.md', 'coverage-ledger.json', 'findings.json', 'REPORT.md', 'FINDINGS-DETAIL.md', 'NEEDS-VALIDATION.md']);
 
 test('user-only skills disable model invocation', () => {
-  for (const name of ['level', 'release', 'security-audit']) {
+  for (const name of ['level', 'plan-preview', 'release', 'security-audit']) {
     assert.match(frontmatterOf(readSkillFile(name, 'SKILL.md')), /^disable-model-invocation: true$/m, name);
   }
 });
