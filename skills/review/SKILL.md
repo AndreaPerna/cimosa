@@ -26,7 +26,7 @@ Do not launch them again either when only exempt files changed since the three P
 
 ## Verdict
 
-Each agent ends its report with exactly one line, always the last: `CIMOSA-VERDICT: PASS` or `CIMOSA-VERDICT: FAIL`. A missing or malformed line records nothing, and the gate keeps blocking. In `full` all three must PASS on the current reviewable changes; any later edit of a reviewable file requires a new round, an edit of an exempt file does not.
+Each agent ends its report with exactly one line, always the last: `CIMOSA-VERDICT: PASS` or `CIMOSA-VERDICT: FAIL`. A missing or malformed line records nothing, and the gate blocks. In `full` all three must PASS on the current reviewable changes; any later edit of a reviewable file requires a new round, an edit of an exempt file does not.
 
 While the reviewers run in the background, end your turn: the gate lets it end, marked as not validated, and applies again when they finish. Do not edit reviewable files meanwhile; that requires a new round.
 

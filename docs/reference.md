@@ -101,20 +101,20 @@ At the end of a turn that changed code, in `full`, the Stop hook runs lint, type
   - Everything else is reviewed, including `.mdx`, `.html`, `.svg`, notebooks, `.gitignore`, `.vscode/settings.json` and `.prettierrc` (it can load plugins).
 - Documents next to code: verdicts, running reviewers and failed rounds belong to the reviewable part. Writing a document does not ask for a new review of code that already passed, committed or not; any change to a reviewable file does. The reviewers still see the whole diff. If the changes cannot be listed, the review is required.
 - Verdicts: recorded from the report a reviewer delivers with the `SubagentHandback` tool, or from its final message. A later message without a verdict line changes nothing, and a FAIL is never replaced by a PASS from the same agent: run a new one.
-- Reviewers still running: when no verdict is FAIL and every missing reviewer is listed by Claude Code as a running subagent that started on the current reviewable changes, the turn can end with a warning that the work is NOT validated yet. Nothing is recorded, and the gate applies again at the next stop. In any other case a missing verdict blocks.
-- Release without progress: when a check command or the review round fails a second time in a row, in the same stop chain (`stop_hook_active`, no new prompt in between), with the same cause (same failing command, or same set of failing reviewers) and an unchanged diff, the hook stops blocking and shows a warning (`systemMessage`) that the work is NOT validated, naming the cause. The first failure always blocks. A release never validates the diff, never advances baseSha and never touches verdicts: the next turn that changes code starts over and blocks again. A changed diff or a different cause blocks as before, and so do missing verdicts and the missing test evidence. The failing check runs once more before the release (no caching).
+- Reviewers still running: when no verdict is FAIL and every missing reviewer is listed by Claude Code as a running subagent that started on the current reviewable changes, the turn can end with a warning that the work is NOT validated yet. Nothing is recorded, and the gate applies again at the next stop. In any other case a missing verdict blocks, until the release without progress described below.
+- Release without progress: when a check command fails, the review round fails or verdicts are missing a second time in a row, in the same stop chain (`stop_hook_active`, no new prompt in between), with the same cause (same failing command, or same set of failing or missing reviewers) and an unchanged diff, the hook stops blocking and shows a warning (`systemMessage`) that the work is NOT validated, naming the cause. The first failure always blocks. A release never validates the diff, never advances baseSha and never touches verdicts: the next turn that changes code starts over and blocks again. A changed diff or a different cause blocks as before, and so does the missing test evidence. The failing check runs once more before the release (no caching).
 - Three failed review rounds: each reviewable change with a FAIL verdict counts as one round, and a validated diff resets the count. The third consecutive failed round blocks once, asking to rethink the approach; the next stop on that same whole diff passes without checks, warning or validation. Any other diff, even one that differs only in a document, goes through the normal gate, with the count back at zero.
 - An interrupted turn does not trigger the Stop hook.
 
 ## Companion plugins
 
-Cimosa installs no MCP server and no other plugin. When a new session starts it looks for three plugins and, if any is missing, asks Claude to tell you and to offer the installation:
+Cimosa installs no MCP server and no other plugin. When a new session starts it looks for three plugins and, if any is missing, asks Claude to tell you and to offer the installation, unless it is already available in the session:
 
 - `ponytail`: minimal-change discipline.
 - `context7`: documentation lookup. A configured MCP server with this name counts too.
 - `playwright`: browser for `/cimosa:e2e-playwright`. A configured MCP server with this name counts too. The official plugin does not limit the browser to local addresses: only the skill asks Claude to stay on them.
 
-The check reads the user, project and local settings, `~/.claude.json` and the project `.mcp.json`; connectors added in other ways are not seen. For GitHub, Claude can use the `gh` CLI with your own login.
+The check reads the user, project and local settings, `~/.claude.json` and the project `.mcp.json`; plugins and connectors added in other ways, such as those of your claude.ai account, are not seen by the hook: Claude is told to skip the ones it already has. For GitHub, Claude can use the `gh` CLI with your own login.
 
 MCP tools follow Claude Code's own permissions: Cimosa neither asks nor decides, at any level.
 
@@ -133,7 +133,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - The behavior of `ask` and `deny` hooks in `bypassPermissions` mode is not verified: do not use that mode with this plugin.
 - A Stop hook does not run when you interrupt the turn.
 - After 8 consecutive Stop blocks the work can close with failing checks.
-- An agent can end the work after one unproductive retry: a repeated failure on an unchanged diff is released with an explicit not-validated warning instead of blocking until the native cap.
+- An agent can end the work after one unproductive retry: a repeated failure, or a review that it does not run when asked, on an unchanged diff is released with an explicit not-validated warning instead of blocking until the native cap.
 - After three consecutive failed review rounds and one block asking to rethink, the work can close on that same diff without validation.
 - Cimosa does not check MCP tools, including those that write or delete: only Claude Code's own permissions apply.
 - The `gh` rules know the common destructive commands: aliases, extensions, `gh api --input` files and GraphQL queries read from a file are not inspected.

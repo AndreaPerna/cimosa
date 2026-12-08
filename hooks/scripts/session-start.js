@@ -15,9 +15,10 @@ const RECOMMENDED_PLUGINS = [
 ];
 const CONTINUED_SESSION_SOURCES = new Set(['resume', 'compact', 'fork']);
 
+// Names the skills because Claude Code drops the descriptions of rarely used ones when many are installed.
 const CORE_RULES = [
-  'Core rules: minimal change (ponytail); research, plan, then implement for non-trivial work;',
-  'failing test first; one writer, subagents are read-only; no AI attribution in commits;',
+  'Core rules: minimal change (ponytail); research, plan, then implement for non-trivial work (skill cimosa:plan-workflow);',
+  'failing test first (cimosa:test-first), property tests for logic with many inputs (cimosa:property-testing), browser tests for web flows (cimosa:e2e-playwright); one writer, subagents are read-only; no AI attribution in commits;',
   'done = checks green with the test command and its output reported. Skills: /cimosa:level to switch.',
 ].join(' ');
 
@@ -52,7 +53,7 @@ function buildRecommendation(projectRoot) {
   const missing = RECOMMENDED_PLUGINS.filter(({ name, isMcpServer }) => !pluginNames.includes(name) && !(isMcpServer && serverNames.includes(name)));
   if (missing.length === 0) return [];
   return [
-    'Cimosa works best with these plugins, which are not enabled. In your first reply, briefly tell the user and offer to install them; install nothing without a yes:',
+    'Cimosa works best with these plugins, which are not in the local settings. Skip any whose skills, tools or MCP server (even still connecting) you already have. If any is left, in your first reply briefly tell the user and offer to install it; install nothing without a yes:',
     ...missing.map(({ name, purpose, install }) => `- ${name} (${purpose}): ${install}`),
   ];
 }
