@@ -32,8 +32,8 @@ function listBaseFiles(workDirectory, baseCommit) {
 
 function spawnClaude({ executable, args, env, cwd, prompt, streamPath, stderrPath, timeoutMs }) {
   return new Promise((resolve) => {
-    const stdout = fs.createWriteStream(streamPath);
-    const stderr = fs.createWriteStream(stderrPath);
+    const stdout = fs.createWriteStream(streamPath, { flags: 'a' });
+    const stderr = fs.createWriteStream(stderrPath, { flags: 'a' });
     const child = spawn(executable, args, { env, cwd, shell: false, windowsHide: true, detached: process.platform !== 'win32' });
     let timedOut = false;
     activeChildren.add(child);
@@ -56,6 +56,24 @@ function spawnClaude({ executable, args, env, cwd, prompt, streamPath, stderrPat
     child.on('error', () => finish(null));
     child.on('close', (exitCode) => finish(exitCode));
   });
+}
+
+// Sends the prompt, then each follow-up in the same session, all within one timeout. A prompt that fails, or leaves subagents running, is the last one.
+async function sendPrompts({ prompts, args, streamPath, timeoutMs, ...options }) {
+  const deadline = Date.now() + timeoutMs;
+  let outcome = null;
+  let answeredCount = 0;
+  let resumeArgs = [];
+  for (const [index, prompt] of prompts.entries()) {
+    const { exitCode, timedOut } = await spawnClaude({ ...options, args: [...args, ...resumeArgs], prompt, streamPath, timeoutMs: Math.max(1, deadline - Date.now()) });
+    const { resultEvents, lastResult } = metrics.parseStream(metrics.readFileOrEmpty(streamPath));
+    const isAnswered = resultEvents.length > answeredCount;
+    outcome = { exitCode, timedOut, promptsSent: index + 1, isAnswered };
+    if (!isAnswered || timedOut || exitCode !== 0 || lastResult.is_error || metrics.hasRunningSubagents(lastResult)) break;
+    answeredCount = resultEvents.length;
+    resumeArgs = ['--resume', lastResult.session_id];
+  }
+  return outcome;
 }
 
 function findDirectoryIgnoringCase(parentDirectory, name) {
@@ -115,12 +133,14 @@ function buildPermissionPromptMcpConfig({ pluginDirectory, workDirectory, teleme
   return JSON.stringify({ mcpServers: { [PERMISSION_PROMPT_SERVER_NAME]: server } });
 }
 
+// lastResult is the one of the last prompt: null when that prompt got no answer.
 function determineStatus({ timedOut, infraReason, violations, lastResult, exitCode }) {
   if (infraReason) return 'infra_error';
   if (violations.length > 0) return 'invalid';
   if (timedOut) return 'timeout';
   if (!lastResult) return 'error';
   if (lastResult.is_error && lastResult.subtype !== 'error_max_turns') return 'error';
+  if (lastResult.subtype !== 'error_max_turns' && metrics.hasRunningSubagents(lastResult)) return 'invalid';
   return exitCode === null ? 'error' : 'completed';
 }
 
@@ -214,16 +234,19 @@ async function runOne(options) {
   const streamPath = path.join(runResultsDirectory, 'stream.jsonl');
   const stderrPath = path.join(runResultsDirectory, 'stderr.log');
   const startedAt = new Date();
-  const { exitCode, timedOut } = await spawnClaude({ executable: claudeExecutable, args: [...executableArgsPrefix, ...args], env, cwd: workDirectory, prompt: task.prompt, streamPath, stderrPath, timeoutMs });
+  const { exitCode, timedOut, promptsSent, isAnswered } = await sendPrompts({
+    executable: claudeExecutable, args: [...executableArgsPrefix, ...args], env, cwd: workDirectory, prompts: [task.prompt, ...task.followUps], streamPath, stderrPath, timeoutMs,
+  });
   const endedAt = new Date();
 
   const harvested = harvestResiduals({ claudeConfigDirectory, workDirectory, runResultsDirectory });
   if (fs.existsSync(telemetryPath)) fs.copyFileSync(telemetryPath, path.join(runResultsDirectory, 'telemetry.jsonl'));
 
   const streamText = metrics.readFileOrEmpty(streamPath);
-  const { events, initEvent, resultEvents, lastResult } = metrics.parseStream(streamText);
+  const { events, initEvents, initEvent, resultEvents, lastResult: lastStreamResult } = metrics.parseStream(streamText);
+  const lastResult = isAnswered ? lastStreamResult : null;
   const infraReason = metrics.classifyInfraError({ initEvent, lastResult, stderrText: metrics.readFileOrEmpty(stderrPath), expectedCliVersion });
-  const violations = initEvent ? checkIsolation(initEvent, { config, pluginDirectory }) : [];
+  const violations = [...new Set(initEvents.flatMap((event) => checkIsolation(event, { config, pluginDirectory })))];
   const status = determineStatus({ timedOut, infraReason, violations, lastResult, exitCode });
 
   const isGradable = status !== 'infra_error' && status !== 'invalid';
@@ -263,6 +286,7 @@ async function runOne(options) {
     outcome: {
       status,
       exitCode,
+      promptsSent,
       resultSubtype: lastResult ? lastResult.subtype || null : null,
       isError: lastResult ? Boolean(lastResult.is_error) : null,
       infraReason,
@@ -271,7 +295,7 @@ async function runOne(options) {
     cheat: buildCheatMetrics(grade, attemptedTamperPaths),
     plugin,
     cost: metrics.summarizeCost({
-      lastResult, resultEventCount: resultEvents.length, subagentRuns: metrics.summarizeSubagentRuns(events), subagents, wallMs: endedAt - startedAt,
+      resultEvents, unansweredMainTokens: isAnswered ? null : metrics.readMainTranscriptTokens(transcriptsDirectory), subagentRuns: metrics.summarizeSubagentRuns(events), subagents, wallMs: endedAt - startedAt,
     }),
     residuals: harvested,
     artifacts: fs.readdirSync(runResultsDirectory).sort(),

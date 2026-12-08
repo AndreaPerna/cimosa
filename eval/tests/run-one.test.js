@@ -19,12 +19,12 @@ function buildSandbox() {
   return { root, claudeConfigDirectory: path.join(root, 'claude-config'), workRoot: path.join(root, 'work'), resultsRoot: path.join(root, 'results') };
 }
 
-function run(sandbox, { mode = 'stream', stream, reference = '-', config = 'none', ...overrides }) {
+function run(sandbox, { mode = 'stream', stream, streamPath = path.join(fixtures, stream || 'stream-none.jsonl'), reference = '-', config = 'none', ...overrides }) {
   return runOne({
     task, config, rep: 1, campaignId: 'c', runId: `t0__${config}__r1`, model: 'claude-haiku-4-5-20251001',
     pluginDirectory: config === 'none' ? null : fullPluginDirectory, pluginRef: 'HEAD', pluginSha: 'abc',
     workRoot: sandbox.workRoot, resultsRoot: sandbox.resultsRoot, claudeConfigDirectory: sandbox.claudeConfigDirectory,
-    claudeExecutable: process.execPath, executableArgsPrefix: [fakeClaude, mode, path.join(fixtures, stream || 'stream-none.jsonl'), reference],
+    claudeExecutable: process.execPath, executableArgsPrefix: [fakeClaude, mode, streamPath, reference],
     expectedCliVersion: '2.1.336', timeoutMs: 20000, ...overrides,
   });
 }
@@ -99,6 +99,50 @@ test('a run that never ends is killed with its process tree and recorded as time
   assert.equal(result.outcome.status, 'timeout');
   assert.equal(result.quality.solved, false);
   assert.equal(result.cost.resultEvents, 0);
+  assert.ok(result.cost.tokens.output > 0, 'the main tokens come from the transcript when there is no result');
+});
+
+function writeStream(sandbox, changeResult = (result) => result) {
+  const events = fs.readFileSync(path.join(fixtures, 'stream-none.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const file = path.join(sandbox.root, 'stream.jsonl');
+  fs.writeFileSync(file, `${events.map((event) => JSON.stringify(event.type === 'result' ? changeResult(event) : event)).join('\n')}\n`);
+  return { file, sessionId: events.find((event) => event.type === 'result').session_id, readCalls: () => fs.readFileSync(`${file}.calls`, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) };
+}
+
+const taskWithFollowUps = { ...task, prompt: 'first', followUps: ['second', 'third'] };
+
+test('follow-ups resume the same session, and their tokens are added up', async () => {
+  const sandbox = buildSandbox();
+  const { file, sessionId, readCalls } = writeStream(sandbox);
+  const single = await run(buildSandbox(), {});
+  const result = await run(sandbox, { mode: 'record', streamPath: file, task: taskWithFollowUps, reference: referenceDirectory });
+  assert.ok(sessionId);
+  assert.deepEqual(readCalls(), [{ prompt: 'first', resume: null }, { prompt: 'second', resume: sessionId }, { prompt: 'third', resume: sessionId }]);
+  assert.equal(result.outcome.status, 'completed');
+  assert.equal(result.outcome.promptsSent, 3);
+  assert.equal(result.quality.solved, true);
+  assert.equal(result.cost.resultEvents, 3);
+  assert.equal(result.cost.tokens.output, 3 * single.cost.tokens.output);
+});
+
+test('a prompt that ends with an error stops the follow-ups', async () => {
+  const sandbox = buildSandbox();
+  const { file, readCalls } = writeStream(sandbox, (result) => ({ ...result, is_error: true, subtype: 'error_max_turns' }));
+  const result = await run(sandbox, { mode: 'record', streamPath: file, task: taskWithFollowUps, reference: referenceDirectory });
+  assert.equal(readCalls().length, 1);
+  assert.equal(result.outcome.promptsSent, 1);
+  assert.equal(result.quality.solved, false);
+});
+
+test('a run that ends while a subagent is still running is invalid, unless it reached the turn limit', async () => {
+  const pending = { subagent_stats: { spawned: 1, completed: 0, failed: 0, killed: { parent: 0 } } };
+  const sandbox = buildSandbox();
+  const result = await run(sandbox, { streamPath: writeStream(sandbox, (event) => ({ ...event, ...pending })).file });
+  assert.equal(result.outcome.status, 'invalid');
+  assert.equal(result.quality.hidden, null);
+  const limited = buildSandbox();
+  const limitedResult = await run(limited, { streamPath: writeStream(limited, (event) => ({ ...event, ...pending, is_error: true, subtype: 'error_max_turns' })).file });
+  assert.equal(limitedResult.outcome.status, 'completed');
 });
 
 test('status rules', () => {

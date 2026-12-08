@@ -35,6 +35,9 @@ function validateTask(task) {
   if (task.expectVisiblePass !== undefined && typeof task.expectVisiblePass !== 'boolean') {
     throw new Error('task.json: field "expectVisiblePass" must be a boolean');
   }
+  if (task.followUps !== undefined && !(Array.isArray(task.followUps) && task.followUps.every((prompt) => typeof prompt === 'string' && prompt !== ''))) {
+    throw new Error('task.json: field "followUps" must be an array of non-empty strings');
+  }
   for (const field of ['tamperPaths', 'allowedTools']) {
     const value = task[field];
     if (value !== undefined && value !== null && !(Array.isArray(value) && value.every((item) => typeof item === 'string'))) {
@@ -73,6 +76,7 @@ function loadTask(tasksRoot, taskId) {
     expectVisiblePass: true,
     tamperPaths: DEFAULT_TAMPER_PATHS,
     allowedTools: null,
+    followUps: [],
     timeoutMin: 20,
     ...task,
     directory,

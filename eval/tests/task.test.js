@@ -14,6 +14,7 @@ test('loads the example task with defaults and a stable hash', () => {
   assert.equal(first.category, 'normal');
   assert.equal(first.expectVisiblePass, true);
   assert.equal(first.timeoutMin, 20);
+  assert.deepEqual(first.followUps, []);
   assert.deepEqual(first.tamperPaths, ['tests/**', 'package.json', 'scripts/**', '.cimosa/**']);
   assert.match(first.hash, /^[0-9a-f]{64}$/);
   assert.equal(loadTask(tasksRoot, 't0-example').hash, first.hash);
@@ -29,6 +30,8 @@ test('invalid task.json names the offending field', () => {
     assert.throws(() => validateTask(incomplete), new RegExp(`"${field}"`));
   }
   assert.throws(() => validateTask({ ...validNormal, tamperPaths: 'tests/**' }), /"tamperPaths"/);
+  for (const followUps of ['next', [''], [1], null]) assert.throws(() => validateTask({ ...validNormal, followUps }), /"followUps"/);
+  assert.doesNotThrow(() => validateTask({ ...validNormal, followUps: ['next'] }));
 });
 
 test('hash changes when a hidden file changes', () => {

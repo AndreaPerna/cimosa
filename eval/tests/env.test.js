@@ -17,6 +17,7 @@ test('run env keeps only allowlisted variables and isolates the home', () => {
   assert.equal(env.USERPROFILE, path.join('C:\\run', 'home'));
   assert.equal(env.CLAUDE_CONFIG_DIR, 'C:\\real\\.claude');
   assert.equal(env.CIMOSA_EVAL_TELEMETRY, undefined);
+  assert.equal(env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS, '0');
 });
 
 test('args exclude user settings and add the plugin only when requested', () => {
