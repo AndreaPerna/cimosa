@@ -1,4 +1,5 @@
 # Needle: plan
+Status: approved (2026-12-09)
 
 Read `research.md` and `design.md` first. Steps marked RUNS need a yes from the user right before, with the number of runs.
 
@@ -11,7 +12,7 @@ Read `research.md` and `design.md` first. Steps marked RUNS need a yes from the 
 
 ## Steps
 
-- [ ] 1. `pre-file.js`: deny the main session's edits of project files except the review-exempt ones and files outside the project root; subagents unchanged. Failing tests first in `tests/hooks/pre-file.test.js`, covering: Edit, Write, MultiEdit and NotebookEdit by the main session on code, a test file, `package.json` and `SKILL.md` (denied); a document, `.cimosa/config.json` (ask kept) and a file outside the root (allowed); `..` and a link that leads into the project (denied); `cimosa:needle` and another subagent type (allowed as today). Commit.
+- [x] 1. `pre-file.js`: deny the main session's edits of project files except the review-exempt ones and files outside the project root; subagents unchanged. Failing tests first in `tests/hooks/pre-file.test.js`, covering: Edit, Write, MultiEdit and NotebookEdit by the main session on code, a test file, `package.json` and `SKILL.md` (denied); a document, `.cimosa/config.json` (ask kept) and a file outside the root (allowed); `..` and a link that leads into the project (denied); `cimosa:needle` and another subagent type (allowed as today). Commit.
 - [ ] 2. `agents/needle.md` as in the design. Test in `tests/hooks/skills.test.js` (or the agents test, if there is one) that it exists with `model: sonnet`, its write tools and no Agent tool. Commit.
 - [ ] 3. Rules and skills: `cimosa-rules`, `CORE_RULES`, `test-first`, `plan-workflow`, `review`; `docs/reference.md` with the needle and the accepted risks; changelog entry. Update the tests that check these texts. Commit.
 - [ ] 4. Check the eval harness with the needle: the isolation check accepts `cimosa:needle`, the permission prompt server approves the needle's test edits in `full` as it does for the main session, dry run of `--configs full --tasks c2-bug-ledger`. Fix and test what breaks. Commit.

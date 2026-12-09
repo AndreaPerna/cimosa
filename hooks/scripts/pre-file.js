@@ -6,12 +6,14 @@ const { runSecurityHook, buildPreToolUseDeny, buildPreToolUseAsk } = require('./
 const { loadConfig } = require('./lib/config');
 const { getProjectRoot, resolveStateDir, getDiffsDir } = require('./lib/state');
 const { normalizePath, isSensitivePath, isSensitiveGlob } = require('./lib/match');
+const { isReviewExempt } = require('./lib/review-exemption');
 
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const DIFF_READER_AGENT_TYPE = /^cimosa:(anti-cheat-judge|reviewer-(correctness|tests))$/;
 const CONFIG_FILE_SUFFIX = '/.cimosa/config.json';
 const CLAUDE_SETTINGS_FILE = /\/\.claude\/settings[^/]*\.json$/;
 const CLAUDE_AGENT_FILE = /\/\.claude\/agents\//;
+const MAIN_SESSION_WRITE_REASON = 'Cimosa: the main session does not edit code. Launch the cimosa:needle subagent with a brief.';
 
 // Grep's pattern is a content regex, not a path: only Glob's pattern is a path-like input.
 function collectInputs(toolName, toolInput) {
@@ -80,6 +82,16 @@ function isAllowedDiffRead(input, targets, workingDirectory) {
   return input.tool_name === 'Read' && targets.length === 1 && isDiffFileOfProject(targets[0], workingDirectory) && isAllowedDiffReader(input);
 }
 
+// The main session (no agent_type) edits only documents, exempt config files and files outside the project: the needle writes the rest.
+function isMainSessionWriteDenied(input, writtenPaths, workingDirectory) {
+  if (typeof input.agent_type === 'string') return false;
+  const projectRoot = getProjectRoot(workingDirectory);
+  const root = toComparablePath(workingDirectory, projectRoot);
+  const { testPaths } = loadConfig(projectRoot);
+  return writtenPaths.some((target) => isInside(root, target)
+    && !isReviewExempt({ file: target.slice(root.length + 1), oldMode: '100644', newMode: '100644' }, testPaths));
+}
+
 function findFullLevelAskReason(targets) {
   const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT;
   for (const target of targets) {
@@ -111,6 +123,7 @@ function decideFileAccess(input) {
   if (writtenPaths.some((target) => target.endsWith(CONFIG_FILE_SUFFIX))) {
     return buildPreToolUseAsk('This changes the cimosa plugin configuration (.cimosa/config.json): the rule level and the commands that Cimosa runs.');
   }
+  if (isMainSessionWriteDenied(input, writtenPaths, workingDirectory)) return buildPreToolUseDeny(MAIN_SESSION_WRITE_REASON);
   const askReason = isFullLevel(workingDirectory) ? findFullLevelAskReason(writtenPaths) : null;
   return askReason ? buildPreToolUseAsk(askReason) : null;
 }
