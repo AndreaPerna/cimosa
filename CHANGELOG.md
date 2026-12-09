@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The code is written by a Sonnet subagent.** The main session plans, briefs the new `cimosa:needle` agent and checks its work; the needle writes the code and the tests, runs the commands and commits. The main session can still edit documents, exempt config files and files outside the project; its other edits are denied. The reviewers are unchanged. This uses fewer tokens of the main model.
+
 ## 0.3.1 (2026-12-08)
 
 ### Changed

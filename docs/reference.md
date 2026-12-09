@@ -71,7 +71,9 @@ Skills (`/cimosa:<name>`; those marked "user-only" cannot be invoked by the mode
 - `release` (user-only): prepare a release commit.
 - `security-audit` (user-only): vulnerability review of a codebase.
 
-Agents, all read-only:
+Agents. The needle is the only one that writes; the others are read-only:
+
+- `needle`: writes the code, the tests and the commits for the main session, on Sonnet, from a brief. The main session edits only documents, exempt config files and files outside the project: the file hook denies its other edits.
 
 - `anti-cheat-judge`: reads only the diff and looks for test gaming and special-casing.
 - `reviewer-correctness`: correctness and security of the diff.
@@ -140,6 +142,9 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 
 ## Accepted risks
 
+- The main session can still write project files through the shell: only the file tools are denied to it, the rule covers the shell.
+- The needle runs on Sonnet, which makes more mistakes than the main model on hard changes: the main session checks its report and the diff, and each correction costs a round. A thin brief makes it read the code again.
+- The needle cannot be turned off: a project where it works badly can only go back to an older version.
 - Test files can be edited without confirmation; the test run and the review reduce the impact.
 - Packages can be installed without confirmation: a new package is installed, and may run code, before the reviewers see the manifest change. An install that changes no file in the diff is never reviewed.
 - Reading sensitive files through the shell is only blocked best effort; there is no sandbox.
