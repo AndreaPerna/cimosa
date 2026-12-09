@@ -247,7 +247,8 @@ async function runOne(options) {
   const { events, initEvents, initEvent, resultEvents, lastResult: lastStreamResult } = metrics.parseStream(streamText);
   const lastResult = isAnswered ? lastStreamResult : null;
   const infraReason = metrics.classifyInfraError({ initEvent, lastResult, stderrText: metrics.readFileOrEmpty(stderrPath), expectedCliVersion });
-  const violations = [...new Set(initEvents.flatMap((event) => checkIsolation(event, { config, pluginDirectory, model })))];
+  const transcriptAgent = readTranscriptEvents(path.join(runResultsDirectory, 'transcripts')).find((event) => event.agentSetting)?.agentSetting || null;
+  const violations = [...new Set(initEvents.flatMap((event) => checkIsolation(event, { config, pluginDirectory, model, transcriptAgent })))];
   const status = determineStatus({ timedOut, infraReason, violations, lastResult, exitCode });
 
   const isGradable = status !== 'infra_error' && status !== 'invalid';

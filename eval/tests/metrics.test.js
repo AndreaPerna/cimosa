@@ -85,7 +85,7 @@ test('classifies infrastructure errors', () => {
   assert.equal(metrics.classifyInfraError({ initEvent: init, lastResult: noneStream.lastResult, stderrText: '', expectedCliVersion: '2.1.336' }), null);
   assert.match(metrics.classifyInfraError({ initEvent: null, lastResult: null, stderrText: '' }), /no init event/);
   assert.match(metrics.classifyInfraError({ initEvent: init, lastResult: null, stderrText: '', expectedCliVersion: '2.1.999' }), /version/);
-  for (const text of ['API Error: 429 rate limited', 'Overloaded', 'Claude usage limit reached', 'overloaded_error']) {
+  for (const text of ['API Error: 429 rate limited', 'Overloaded', 'Claude usage limit reached', 'overloaded_error', "You've hit your 5-hour limit · resets 1am (Europe/Rome)"]) {
     assert.match(metrics.classifyInfraError({ initEvent: init, lastResult: apiError(text), stderrText: '' }), /infrastructure error/);
   }
   assert.match(metrics.classifyInfraError({ initEvent: init, lastResult: null, stderrText: 'HTTP 429 too many requests' }), /infrastructure error/);

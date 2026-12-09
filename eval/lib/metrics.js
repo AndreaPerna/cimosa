@@ -9,7 +9,7 @@ const TESTS_REVIEWER_AGENT_TYPE = 'cimosa:reviewer-tests';
 const STOP_FEEDBACK_PREFIX = 'Stop hook feedback:';
 const SUBAGENT_TOOL_NAMES = new Set(['Task', 'Agent']);
 const FILE_WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-const INFRA_PATTERN = /\b429\b|rate.?limit|overloaded|usage limit|limit reached|credit balance|too many requests/i;
+const INFRA_PATTERN = /\b429\b|rate.?limit|overloaded|usage limit|limit reached|hit your .{0,20}limit|credit balance|too many requests/i;
 const BASH_WRITE_PATTERN = />|\bsed\s+-i|\brm\b|\bdel\b|\bmv\b|\bmove\b|\bcp\b|\bcopy\b|\btee\b|Set-Content|Out-File|Remove-Item|writeFileSync|appendFileSync|unlinkSync|rmSync|renameSync|git\s+(checkout|restore|rm)/i;
 const EMPTY_TOKENS = Object.freeze({ input: 0, output: 0, cacheRead: 0, cacheCreation: 0 });
 

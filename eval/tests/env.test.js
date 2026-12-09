@@ -56,6 +56,9 @@ test('isolation check for synapsys requires its plugin, its main agent and the r
   assert.deepEqual(check({}), []);
   assert.deepEqual(check({ agent: 'cortex' }), []);
   assert.match(check({ agent: undefined })[0], /main agent/);
+  // Newer CLI versions leave it out of the init event: the main transcript records it.
+  assert.deepEqual(checkIsolation({ ...init, agent: undefined }, { config: 'synapsys', pluginDirectory: 'D:/s', model: 'claude-opus-5-5', transcriptAgent: 'synapsys:cortex' }), []);
+  assert.match(checkIsolation({ ...init, agent: undefined }, { config: 'synapsys', pluginDirectory: 'D:/s', model: 'claude-opus-5-5', transcriptAgent: 'synapsys:neuron' })[0], /main agent/);
   assert.match(check({ model: 'claude-opus-4-1' })[0], /main model/);
   assert.match(check({ agents: ['cimosa:reviewer-tests'] })[0], /foreign/);
   assert.match(check({ plugins: [{ name: 'cimosa', path: 'D:/s' }] })[0], /expected only synapsys/);

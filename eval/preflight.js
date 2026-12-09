@@ -25,7 +25,9 @@ function parseOptions(argv) {
 
 const sameDirectory = (left, right) => path.resolve(left).toLowerCase() === path.resolve(right).toLowerCase();
 
-function checkIsolation(initEvent, { config, pluginDirectory, model = null }) {
+function checkIsolation(initEvent, { config, pluginDirectory, model = null, transcriptAgent = null }) {
+  // Newer CLI versions leave the main agent out of the init event; the main transcript records it as agentSetting.
+  const mainAgent = initEvent.agent || transcriptAgent;
   const violations = [];
   const pluginName = config === 'synapsys' ? 'synapsys' : 'cimosa';
   const loadedPlugins = (initEvent.plugins || []).filter((plugin) => plugin.path !== 'builtin');
@@ -43,10 +45,10 @@ function checkIsolation(initEvent, { config, pluginDirectory, model = null }) {
   if (foreignNames.length > 0) violations.push(`foreign agents or skills: ${foreignNames.join(', ')}`);
   if ((initEvent.mcp_servers || []).some((server) => server.name !== PERMISSION_PROMPT_SERVER_NAME)) violations.push('MCP servers loaded');
   if (config === 'synapsys') {
-    if (!['cortex', 'synapsys:cortex'].includes(initEvent.agent)) violations.push(`main agent is not cortex: ${initEvent.agent}`);
+    if (!['cortex', 'synapsys:cortex'].includes(mainAgent)) violations.push(`main agent is not cortex: ${mainAgent}`);
     // Cortex has its own model setting: --model must win, or the comparison is between two main models.
     if (initEvent.model !== model) violations.push(`main model is ${initEvent.model}, not ${model}`);
-  } else if (initEvent.agent) violations.push(`main agent overridden: ${initEvent.agent}`);
+  } else if (mainAgent) violations.push(`main agent overridden: ${mainAgent}`);
   return violations;
 }
 
