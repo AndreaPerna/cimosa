@@ -52,9 +52,20 @@ function readTargetPath(toolInput) {
   return [input.file_path, input.notebook_path].find((value) => typeof value === 'string' && value !== '') || null;
 }
 
+// The diff file that the plugin writes for the reviewers of this project when the diff is too long to inject: <data>/state/<project key>/diffs/<hash>.diff.
+function isDiffReadApproved({ toolName, toolInput }, { pluginDirectory, workingDirectory }) {
+  const targetPath = readTargetPath(toolInput);
+  if (toolName !== 'Read' || !targetPath) return false;
+  const libraries = loadPluginLibraries(pluginDirectory);
+  const diffsDirectory = path.dirname(path.resolve(targetPath));
+  return /^[0-9a-f]{40,64}\.diff$/.test(path.basename(targetPath))
+    && path.basename(diffsDirectory) === 'diffs'
+    && path.basename(path.dirname(diffsDirectory)) === libraries.getProjectKey(libraries.getProjectRoot(workingDirectory));
+}
+
 /**
- * Stands in for a user who approves exactly one kind of permission prompt: an edit of a file that matches
- * the project's testPaths at the full level. Every other prompt is refused.
+ * Stands in for a user who approves an edit of a file that matches the project's testPaths at the full level.
+ * Besides this and the reviewers' diff reads, every prompt is refused.
  */
 function isTestEditApproved({ toolName, toolInput }, { pluginDirectory, workingDirectory }) {
   const targetPath = readTargetPath(toolInput);
@@ -71,7 +82,8 @@ function isTestEditApproved({ toolName, toolInput }, { pluginDirectory, workingD
 
 function buildPromptAnswer(promptArguments, context) {
   const input = promptArguments.input || {};
-  const isApproved = isTestEditApproved({ toolName: promptArguments.tool_name, toolInput: input }, context);
+  const request = { toolName: promptArguments.tool_name, toolInput: input };
+  const isApproved = isTestEditApproved(request, context) || isDiffReadApproved(request, context);
   return isApproved ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: DENY_MESSAGE };
 }
 

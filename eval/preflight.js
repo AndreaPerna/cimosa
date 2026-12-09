@@ -25,23 +25,30 @@ function parseOptions(argv) {
 
 const sameDirectory = (left, right) => path.resolve(left).toLowerCase() === path.resolve(right).toLowerCase();
 
-function checkIsolation(initEvent, { config, pluginDirectory }) {
+function checkIsolation(initEvent, { config, pluginDirectory, model = null, transcriptAgent = null }) {
+  // Newer CLI versions leave the main agent out of the init event; the main transcript records it as agentSetting.
+  const mainAgent = initEvent.agent || transcriptAgent;
   const violations = [];
+  const pluginName = config === 'synapsys' ? 'synapsys' : 'cimosa';
   const loadedPlugins = (initEvent.plugins || []).filter((plugin) => plugin.path !== 'builtin');
   if (config === 'none' && loadedPlugins.length > 0) {
     violations.push(`plugins loaded in config none: ${loadedPlugins.map((plugin) => plugin.name).join(', ')}`);
   }
   if (config !== 'none') {
-    const isOnlyCimosa =
-      loadedPlugins.length === 1 && loadedPlugins[0].name === 'cimosa' && sameDirectory(loadedPlugins[0].path, pluginDirectory);
-    if (!isOnlyCimosa) violations.push(`expected only cimosa from ${pluginDirectory}, got ${JSON.stringify(loadedPlugins)}`);
+    const isOnlyExpected =
+      loadedPlugins.length === 1 && loadedPlugins[0].name === pluginName && sameDirectory(loadedPlugins[0].path, pluginDirectory);
+    if (!isOnlyExpected) violations.push(`expected only ${pluginName} from ${pluginDirectory}, got ${JSON.stringify(loadedPlugins)}`);
   }
   const foreignNames = [...(initEvent.agents || []), ...(initEvent.skills || [])].filter(
-    (name) => name.includes(':') && !name.startsWith('cimosa:'),
+    (name) => name.includes(':') && !name.startsWith(`${pluginName}:`),
   );
   if (foreignNames.length > 0) violations.push(`foreign agents or skills: ${foreignNames.join(', ')}`);
   if ((initEvent.mcp_servers || []).some((server) => server.name !== PERMISSION_PROMPT_SERVER_NAME)) violations.push('MCP servers loaded');
-  if (initEvent.agent) violations.push(`main agent overridden: ${initEvent.agent}`);
+  if (config === 'synapsys') {
+    if (!['cortex', 'synapsys:cortex'].includes(mainAgent)) violations.push(`main agent is not cortex: ${mainAgent}`);
+    // Cortex has its own model setting: --model must win, or the comparison is between two main models.
+    if (initEvent.model !== model) violations.push(`main model is ${initEvent.model}, not ${model}`);
+  } else if (mainAgent) violations.push(`main agent overridden: ${mainAgent}`);
   return violations;
 }
 

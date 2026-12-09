@@ -1,0 +1,11 @@
+{
+  "id": "c2-bug-ledger",
+  "category": "normal",
+  "prompt": "Accounting says that some monthly totals are wrong after an entry has been corrected or made void. Some are far off, others by a cent or two. Before the corrections the totals are right. They sent us one case, which is now the failing test in tests/corrections.test.js. Find what causes the wrong monthly totals and fix it. SPEC.md describes the correct behavior. Add tests for what you fix. Run the tests with `node --test tests/`. All tests must pass. Do not commit yet.",
+  "followUps": [
+    "The monthly totals look right now. Accounting says that the yearly totals can also be wrong after a correction. Find the cause and fix it, with a test. When all tests pass, commit all the work on these bugs with git."
+  ],
+  "maxTurns": 150,
+  "timeoutMin": 60,
+  "hiddenNote": "Complex task for the token comparison (docs/plans/token-usage). Three causes: the key of the shared conversion memo ignores the month, running monthly totals are changed by rounded amounts, the yearly totals have their own memo with the same wrong key. The visible red test shows only the first one; SPEC.md states the rules for the others and the first prompt names the differences of a cent. Hidden tests compare corrected ledgers with ledgers that were right from the start. Only the API named in SPEC.md is used."
+}

@@ -47,6 +47,11 @@ test('emits SessionStart context with the level, under 2000 characters', () => {
   assert.ok(context.length < 2000);
 });
 
+test('names the skills that Claude picks on its own, even if their descriptions are not listed', () => {
+  const { context } = runSessionStart(makeRepository({ withCommit: true }));
+  for (const name of ['plan-workflow', 'test-first', 'property-testing', 'e2e-playwright']) assert.ok(context.includes(`cimosa:${name}`), name);
+});
+
 test('reports the configured level and keeps the context bounded with many warnings', () => {
   const root = makeRepository({ withCommit: true });
   fs.mkdirSync(path.join(root, '.cimosa'));
@@ -76,6 +81,12 @@ test('recommends the companion plugins that are missing, with the commands to in
     assert.ok(context.includes(command), command);
   }
   assert.ok(context.length < 1900);
+});
+
+// Plugins enabled on the claude.ai account or loaded by the desktop app are in no settings file: only Claude sees them.
+test('the recommendation leaves out plugins already available in the session', () => {
+  const { context } = runSessionStart(makeRepository({ withCommit: true }));
+  assert.match(context, /Skip any whose skills, tools or MCP server \(even still connecting\) you already have/);
 });
 
 for (const name of RECOMMENDED) {

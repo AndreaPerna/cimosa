@@ -9,8 +9,9 @@ const CHECK_NAMES = ['lint', 'typecheck', 'architecture', 'test'];
 const OUTPUT_TAIL_LINES = 30;
 const COMMAND_FAILED = 'commandFailed';
 const REVIEW_ROUND_FAILED = 'reviewRoundFailed';
+const VERDICT_MISSING = 'verdictMissing';
 const REVIEW_RUNNING = 'reviewRunning';
-const RELEASABLE_KINDS = [COMMAND_FAILED, REVIEW_ROUND_FAILED];
+const RELEASABLE_KINDS = [COMMAND_FAILED, REVIEW_ROUND_FAILED, VERDICT_MISSING];
 
 function openDiffTracking(gitState, warnings) {
   if (!gitState.isRepository) {
@@ -128,7 +129,11 @@ function findGateBlockReason(tracking, backgroundTasks) {
     if (failed.length === 0 && missing.every((agentType) => isReviewerRunning(agentType, tracking, backgroundTasks))) {
       return { reason: `The review is in progress (${missing.join(', ')}): this work is NOT validated yet. The gate applies again when the reviewers finish.`, kind: REVIEW_RUNNING };
     }
-    return { reason: `No verdict for the current diff from: ${missing.join(', ')}. Run them now (each receives the diff from a hook) and end with the verdict line; a verdict for an earlier diff does not count.` };
+    return {
+      reason: `No verdict for the current diff from: ${missing.join(', ')}. Run them now (each receives the diff from a hook) and end with the verdict line; a verdict for an earlier diff does not count.`,
+      kind: VERDICT_MISSING,
+      cause: `missing:${missing.join(',')}`,
+    };
   }
   const reason = findFailedRoundReason(stateDir, review.hash, tracking.snapshot.hash, failed);
   const isPlainRoundFailure = reason.startsWith('The review round failed');

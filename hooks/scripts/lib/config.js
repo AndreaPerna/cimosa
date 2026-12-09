@@ -55,10 +55,17 @@ function pickLevel(rawLevel, warnings) {
   return DEFAULT_LEVEL;
 }
 
+function pickPlanPreview(rawPlanPreview, warnings) {
+  if (rawPlanPreview !== undefined && typeof rawPlanPreview !== 'boolean') {
+    warnings.push(`planPreview ${JSON.stringify(rawPlanPreview)} is invalid (expected true or false): the preview stays on`);
+  }
+  return rawPlanPreview !== false;
+}
+
 // Absent config is the normal lite default and stays silent; anything present is validated.
 function loadConfig(projectRoot) {
   const file = readConfigFile(getConfigPath(projectRoot));
-  const emptyConfig = { level: DEFAULT_LEVEL, commands: {}, testPaths: [] };
+  const emptyConfig = { level: DEFAULT_LEVEL, commands: {}, testPaths: [], planPreview: true };
   if (file.absent) return { ...emptyConfig, warnings: [] };
   if (file.error) return { ...emptyConfig, warnings: [`${file.error}: using ${DEFAULT_LEVEL}`] };
 
@@ -67,6 +74,7 @@ function loadConfig(projectRoot) {
     level: pickLevel(file.raw.level, warnings),
     commands: pickCommands(file.raw.commands, warnings),
     testPaths: pickTestPaths(file.raw.testPaths, warnings),
+    planPreview: pickPlanPreview(file.raw.planPreview, warnings),
     warnings,
   };
 }

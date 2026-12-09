@@ -12,7 +12,7 @@ Levels: `lite` = guidance plus security blocks; `full` = also formatter, lint/ty
 - Minimal change: follow the ponytail plugin. Do not restate its rules here.
 - Non-trivial feature: research, plan, implement (`cimosa:plan-workflow`). Small fixes skip the plan.
 - Bug or behavior change: a failing test first (`cimosa:test-first`).
-- One writer. Subagents only research and review; they never edit.
+- One writer: the `cimosa:needle` subagent writes the code, the tests and every project file that is not a document. You plan, brief it (goal, files to read or change, constraints, tests that must pass, whether to commit, what not to touch), launch it and the reviewers, and check its report and the diff. You edit only documents and exempt config files; the hook denies the rest. For a correction, continue the same needle with a message; launch a new one with a full brief only if you cannot. Other subagents only research and review.
 - Never add `Co-Authored-By` or any AI attribution to commits or PRs. Use the user's git identity.
 - Hooks block destructive commands, sensitive files (`.env`, keys, credentials, `.git/`), publish/deploy and destructive `gh` commands. Do not look for ways around a block; report it.
 - A skill from outside this plugin is read in full before it is installed or followed.

@@ -96,14 +96,14 @@ test('pre-file asks on config changes at every level, and never on reads', () =>
   }
 });
 
-test('pre-file makes no decision on dependency manifests', () => {
+test('pre-file makes no decision on dependency manifests written by the needle', () => {
   for (const name of ['package.json', 'sub/pyproject.toml', 'Cargo.toml', 'requirements.txt', 'requirements-dev.txt', 'go.mod', 'src/Raggy/Raggy.csproj']) {
     for (const label of ['lite', 'full']) {
       const file = path.join(projects[label], name);
-      for (const toolName of ['Edit', 'Write', 'MultiEdit', 'Read']) assert.equal(runFileHook(toolName, { file_path: file }, { cwd: projects[label] }), null, `${label} ${toolName} ${name}`);
+      for (const toolName of ['Edit', 'Write', 'MultiEdit', 'Read']) assert.equal(runFileHook(toolName, { file_path: file }, { cwd: projects[label], agentType: 'cimosa:needle' }), null, `${label} ${toolName} ${name}`);
     }
   }
-  assert.equal(runFileHook('Edit', { file_path: path.join(projects.full, 'src', 'index.js') }, { cwd: projects.full }), null);
+  assert.equal(runFileHook('Edit', { file_path: path.join(projects.full, 'src', 'index.js') }, { cwd: projects.full, agentType: 'cimosa:needle' }), null);
 });
 
 test('pre-file asks on writes under the plugin directory, Claude settings and agent files in full only', () => {
@@ -111,13 +111,14 @@ test('pre-file asks on writes under the plugin directory, Claude settings and ag
   const settingsFiles = [path.join(projects.full, '.claude', 'settings.json'), path.join(projects.full, '.claude', 'settings.local.json'), path.join(projects.full, '.claude', 'agents', 'team', 'reviewer.md')];
   for (const file of [pluginFile, ...settingsFiles]) {
     for (const toolName of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
-      assert.equal(runFileHook(toolName, toolInputsFor(toolName, file), { cwd: projects.full })?.permissionDecision, 'ask', `${toolName} ${file}`);
+      assert.equal(runFileHook(toolName, toolInputsFor(toolName, file), { cwd: projects.full, agentType: 'cimosa:needle' })?.permissionDecision, 'ask', `${toolName} ${file}`);
     }
     assert.equal(runFileHook('Read', { file_path: file }, { cwd: projects.full }), null, `read ${file}`);
     assert.equal(runFileHook('Grep', { pattern: 'x', path: file }, { cwd: projects.full }), null, `grep ${file}`);
-    assert.equal(runFileHook('Write', { file_path: file }, { cwd: projects.lite }), null, `lite ${file}`);
+    assert.equal(runFileHook('Write', { file_path: file }, { cwd: projects.lite, agentType: 'cimosa:needle' }), null, `lite ${file}`);
   }
-  assert.equal(runFileHook('Write', { file_path: path.join(projects.full, '.claude', 'commands', 'x.md') }, { cwd: projects.full }), null);
+  assert.equal(runFileHook('Write', { file_path: path.join(projects.full, '.claude', 'commands', 'x.md') }, { cwd: projects.full, agentType: 'cimosa:needle' }), null);
+  assert.equal(runFileHook('Edit', { file_path: pluginFile }, { cwd: projects.full })?.permissionDecision, 'ask');
 });
 
 function getStateFiles(root) {
@@ -241,7 +242,7 @@ test('pre-file applies the full level protections through links, in both directi
   const dotfiles = makeTempDirectory();
   fs.writeFileSync(path.join(dotfiles, 'settings.json'), '{}');
   linkDirectory(dotfiles, path.join(root, '.claude'));
-  assert.equal(runFileHook('Edit', { file_path: path.join(root, '.claude', 'settings.json') }, { cwd: root })?.permissionDecision, 'ask');
+  assert.equal(runFileHook('Edit', { file_path: path.join(root, '.claude', 'settings.json') }, { cwd: root, agentType: 'cimosa:needle' })?.permissionDecision, 'ask');
 
   const { baseShaFile } = getStateFiles(root);
   fs.mkdirSync(path.dirname(baseShaFile), { recursive: true });
@@ -262,10 +263,10 @@ test('pre-file makes no decision on files matching testPaths, but still asks for
   const root = makeProject({ level: 'full', commands: {}, testPaths: ['tests/**', '**/*.test.ts', '.claude/**'] });
   for (const toolName of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Read']) {
     for (const file of ['tests/unit/a.js', 'src/deep/b.test.ts', 'c.test.ts']) {
-      assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(root, file)), { cwd: root }), null, `${toolName} ${file}`);
+      assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(root, file)), { cwd: root, agentType: 'cimosa:needle' }), null, `${toolName} ${file}`);
     }
   }
-  assert.equal(runFileHook('Edit', { file_path: path.join(root, '.claude', 'settings.json') }, { cwd: root })?.permissionDecision, 'ask');
+  assert.equal(runFileHook('Edit', { file_path: path.join(root, '.claude', 'settings.json') }, { cwd: root, agentType: 'cimosa:needle' })?.permissionDecision, 'ask');
 });
 
 test('pre-file denies globs aimed at sensitive files, however they are written', () => {
@@ -302,4 +303,30 @@ test('pre-file reads a leading ~ as the home directory', () => {
   linkDirectory(dataDir, path.join(home, 'data'));
   assert.equal(runFileHook('Write', { file_path: '~/data/state/x/base-sha' }, options)?.permissionDecision, 'deny');
   assert.equal(runFileHook('Read', { file_path: '~/notes.txt' }, options), null);
+});
+
+test('the main session cannot edit project files except documents and exempt config files; subagents can', () => {
+  for (const level of ['lite', 'full']) {
+    const root = makeProject({ level, testPaths: ['tests/**'] });
+    const outside = makeTempDirectory();
+    fs.mkdirSync(path.join(root, 'src'));
+    linkDirectory(path.join(root, 'src'), path.join(outside, 'into-project'));
+    const denied = ['src/index.js', 'tests/a.test.js', 'package.json', '.gitignore', 'skills/x/SKILL.md', 'CLAUDE.md', 'tests/notes.md', 'docs/../src/a.js'];
+    for (const toolName of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
+      for (const file of denied) {
+        const output = runFileHook(toolName, toolInputsFor(toolName, path.join(root, file)), { cwd: root });
+        assert.equal(output?.permissionDecision, 'deny', `${level} ${toolName} ${file}`);
+        assert.match(output.permissionDecisionReason, /cimosa:needle/);
+      }
+      assert.equal(runFileHook(toolName, toolInputsFor(toolName, 'src/relative.js'), { cwd: root })?.permissionDecision, 'deny', `${level} ${toolName} relative`);
+      assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(outside, 'into-project', 'a.js')), { cwd: root })?.permissionDecision, 'deny', `${level} ${toolName} link`);
+      for (const file of ['README.md', 'docs/plans/x/plan.md', 'CHANGELOG.md']) assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(root, file)), { cwd: root }), null, `${level} ${toolName} ${file}`);
+      assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(outside, 'scratch.js')), { cwd: root }), null, `${level} ${toolName} outside`);
+      assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(root, '.cimosa', 'config.json')), { cwd: root })?.permissionDecision, 'ask', `${level} ${toolName} config`);
+      for (const agentType of ['cimosa:needle', 'general-purpose']) {
+        assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(root, 'src', 'index.js')), { cwd: root, agentType }), null, `${level} ${toolName} ${agentType}`);
+      }
+    }
+    assert.equal(runFileHook('Read', { file_path: path.join(root, 'src', 'index.js') }, { cwd: root }), null);
+  }
 });

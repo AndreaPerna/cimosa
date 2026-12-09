@@ -41,6 +41,25 @@ test('an edit of a test path is approved with the input unchanged, for every wri
   assert.equal(ask(project, 'Edit', 'src/b.test.js').behavior, 'allow');
 });
 
+test('a reviewer may read the diff files that the plugin writes for this project, and nothing else', () => {
+  const project = buildProject({ ...fullConfig, level: 'lite' });
+  const { getProjectKey, getProjectRoot } = require(path.join(pluginDirectory, 'hooks', 'scripts', 'lib', 'state.js'));
+  const diffs = path.join(os.tmpdir(), 'data', 'state', getProjectKey(getProjectRoot(project)), 'diffs');
+  const diffFile = path.join(diffs, `${'a1'.repeat(32)}.diff`);
+  assert.deepEqual(ask(project, 'Read', diffFile), { behavior: 'allow', updatedInput: { file_path: diffFile } });
+  assert.equal(ask(project, 'Read', diffFile.split(path.sep).join('/')).behavior, 'allow');
+  const denied = [
+    ['Edit', diffFile],
+    ['Write', diffFile],
+    ['Grep', diffFile],
+    ['Read', path.join(diffs, 'notes.txt')],
+    ['Read', path.join(diffs, '..', 'base-sha')],
+    ['Read', path.join(os.tmpdir(), 'data', 'state', 'f'.repeat(64), 'diffs', `${'a1'.repeat(32)}.diff`)],
+    ['Read', path.join(diffs, 'x', `${'a1'.repeat(32)}.diff`)],
+  ];
+  for (const [toolName, filePath] of denied) assert.equal(ask(project, toolName, filePath).behavior, 'deny', `${toolName} ${filePath}`);
+});
+
 test('every other prompt is denied: non-test files, manifests, plugin config, settings, plugin directory, other tools', () => {
   const project = buildProject(fullConfig);
   const denied = [

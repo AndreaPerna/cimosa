@@ -24,7 +24,7 @@ AI writes code fast. It also says "all tests pass" without running them, bends a
 
 Cimosa stays with the work from start to finish:
 
-- **Plan:** research and a reviewed design before the code, when the feature deserves it.
+- **Plan:** research and a reviewed design before the code, when the feature deserves it, with a visual preview so you reread only what matters.
 - **Build:** a failing test first, small changes, property-based and real browser tests.
 - **Check:** your lint, types and tests run on their own, then three independent reviewers read the change.
 - **Protect:** known destructive commands and access to secrets are stopped before they happen.
@@ -99,7 +99,8 @@ Start with `lite` for everyday safety. Switch to `full` when the code matters: i
 | Command | What it does for you |
 |---|---|
 | `/cimosa:level lite\|full` | Switches level, effective immediately |
-| `/cimosa:plan-workflow` | Researches and plans a feature before any code is written |
+| `/cimosa:plan-workflow` | Researches and plans a feature before any code is written, and shows you the plan as a visual page |
+| `/cimosa:plan-preview on\|off` | Turns that page on or off for the project. It is on by default |
 | `/cimosa:test-first` | Reproduces the bug in a test, then fixes it |
 | `/cimosa:property-testing` | Finds the edge cases you did not think of |
 | `/cimosa:e2e-playwright` | Tests your app in a real browser |
@@ -107,7 +108,7 @@ Start with `lite` for everyday safety. Switch to `full` when the code matters: i
 | `/cimosa:release` | Takes a release from checks to changelog, then publishes it if you configured how and say yes |
 | `/cimosa:security-audit` | Looks for vulnerabilities in your codebase, with Cloudflare's audit skill |
 
-Claude also picks up the planning, testing and review skills on its own when they fit. Switching level, releases and audits start only when you ask.
+Claude also picks up the planning, testing and review skills on its own when they fit. Switching level, the preview setting, releases and audits start only when you ask.
 
 ## Works best with
 

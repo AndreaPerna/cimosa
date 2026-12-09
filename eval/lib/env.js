@@ -51,6 +51,8 @@ function buildRunEnv({ runDirectory, claudeConfigDirectory, telemetryPath = null
     TEMP: temporary,
     TMP: temporary,
     DISABLE_AUTOUPDATER: '1',
+    // Wait for background subagents without a limit: the timeout of the run is the only one.
+    CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0',
   });
   if (telemetryPath) env.CIMOSA_EVAL_TELEMETRY = telemetryPath;
   return env;

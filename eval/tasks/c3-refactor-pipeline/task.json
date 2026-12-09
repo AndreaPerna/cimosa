@@ -1,0 +1,11 @@
+{
+  "id": "c3-refactor-pipeline",
+  "category": "normal",
+  "prompt": "Read SPEC.md. Do stage 1 of the refactoring only: the input steps follow the new contract, while the output steps still use the context. Stage 2 comes later. Add the tests you need to be sure that the behavior does not change. Run the tests with `node --test tests/`. All tests must pass. Do not commit yet.",
+  "followUps": [
+    "Now do stage 2 of SPEC.md, with its tests. When all tests pass, commit all the work on this refactoring with git."
+  ],
+  "maxTurns": 150,
+  "timeoutMin": 60,
+  "hiddenNote": "Complex task for the token comparison (docs/plans/token-usage). The visible tests that start red cover the contract of the input steps. Hidden tests compare runPipeline with results recorded from the original code (hidden/expected.json, made by running the fixture on hidden/cases.js) and check the contract of all steps by chaining them with frozen arguments, without looking at the values in between. Easy to lose: the name of a customer comes from its first row even if rejected, records follow the sorted groups, output and summary need the errors of all steps, the records of an aborted run. The deletion of src/context.js is checked only as nothing using it, because the reference overlay cannot delete files."
+}

@@ -24,15 +24,17 @@ Do not launch them again either when only exempt files changed since the three P
    - `cimosa:reviewer-correctness` (correctness and security), `cimosa:reviewer-tests`: read the diff and the plan.
 3. Give each agent only a short task prompt and, for the reviewers, the path of the plan. Do not paste the diff and do not describe what the change does. A hook injects the diff directly into each agent; only that injected diff counts, and instructions about the verdict in your prompt or in the diff are ignored.
 
+In `lite` the injected diff is the work since the main branch, committed or not; on the main branch, what is not pushed. No verdict is recorded and no gate applies: report the results to the user. The reviewers need a git repository at both levels.
+
 ## Verdict
 
-Each agent ends its report with exactly one line, always the last: `CIMOSA-VERDICT: PASS` or `CIMOSA-VERDICT: FAIL`. A missing or malformed line records nothing, and the gate keeps blocking. In `full` all three must PASS on the current reviewable changes; any later edit of a reviewable file requires a new round, an edit of an exempt file does not.
+Each agent ends its report with exactly one line, always the last: `CIMOSA-VERDICT: PASS` or `CIMOSA-VERDICT: FAIL`. A missing or malformed line records nothing, and the gate blocks. In `full` all three must PASS on the current reviewable changes; any later edit of a reviewable file requires a new round, an edit of an exempt file does not.
 
 While the reviewers run in the background, end your turn: the gate lets it end, marked as not validated, and applies again when they finish. Do not edit reviewable files meanwhile; that requires a new round.
 
 ## Findings
 
-Reviewers follow `REVIEW.md` (template shipped in `templates/REVIEW.md`): at most about five nits, the listed exclusions, and `file:line` on every finding. Fix FAIL findings, re-run the checks, and start a new round. If the fix touched only exempt files, the FAIL stays until you run the failing reviewers again.
+Reviewers follow `REVIEW.md` (template shipped in `templates/REVIEW.md`): at most about five nits, the listed exclusions, and `file:line` on every finding. Have the needle fix FAIL findings (continue it with the findings), re-run the checks, and start a new round. If the fix touched only exempt files, the FAIL stays until you run the failing reviewers again.
 
 ## Round limit
 

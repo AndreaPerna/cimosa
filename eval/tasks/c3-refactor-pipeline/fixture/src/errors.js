@@ -1,0 +1,16 @@
+'use strict';
+
+const ERROR_CODES = Object.freeze({
+  UNKNOWN_DIRECTIVE: 'UNKNOWN_DIRECTIVE',
+  MISSING_COLUMN: 'MISSING_COLUMN',
+  FIELD_COUNT: 'FIELD_COUNT',
+  MISSING_FIELD: 'MISSING_FIELD',
+  INVALID_QUANTITY: 'INVALID_QUANTITY',
+  INVALID_PRICE: 'INVALID_PRICE',
+  DUPLICATE_ID: 'DUPLICATE_ID',
+});
+
+// The import cannot go on after one of these, whatever maxErrors says.
+const FATAL_CODES = new Set([ERROR_CODES.MISSING_COLUMN]);
+
+module.exports = { ERROR_CODES, FATAL_CODES };

@@ -113,7 +113,7 @@ test('subagent-start writes a large diff to a file once, with path and line coun
   assert.equal(fs.statSync(file).mtimeMs, modifiedAt);
 });
 
-test('subagent hooks are silent for other agent types, lite, a missing agent_id and no data dir', () => {
+test('subagent hooks are silent for other agent types, a missing agent_id and no data dir', () => {
   const project = makeProject();
   edit(project);
   for (const agentType of ['cimosa:design-reviewer', 'other:reviewer-tests', null]) {
@@ -121,17 +121,72 @@ test('subagent hooks are silent for other agent types, lite, a missing agent_id 
     assert.equal(stopAgent(project, 'x', 'CIMOSA-VERDICT: PASS', agentType).stdout, '');
   }
   assert.equal(runScript(project, 'subagent-start.js', { agent_type: judge }).stdout, '');
-  const lite = makeProject({ level: 'lite' });
-  edit(lite);
-  const liteStart = startAgent(lite, 'l1');
-  assert.deepEqual([liteStart.status, liteStart.stdout, liteStart.stderr], [0, '', '']);
-  assert.equal(state.readAgentHash(lite.stateDir, 'l1'), null);
   const noData = spawnSync('node', [path.join(scriptsDirectory, 'subagent-start.js')], {
     input: JSON.stringify({ cwd: project.root, agent_id: 'n1', agent_type: judge }),
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PLUGIN_DATA: '' },
   });
   assert.deepEqual([noData.status, noData.stdout], [0, '']);
+});
+
+const commitEdit = (project, text) => {
+  edit(project, text);
+  git(project.root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-a', '-m', 'edit');
+};
+const injectedText = (project, agentId) => startAgent(project, agentId).output.hookSpecificOutput.additionalContext;
+
+// The stored base is the first commit: at this level it never moves, so it must not be used.
+function makeLiteProject() {
+  const project = makeProject({ level: 'lite' });
+  git(project.root, 'branch', '-M', 'main');
+  commitEdit(project, 'old work\n');
+  return project;
+}
+
+test('lite: reviewers receive the work of the branch, committed or not, and nothing is recorded', () => {
+  const project = makeLiteProject();
+  git(project.root, 'switch', '-q', '-c', 'feature');
+  commitEdit(project, 'branch work\n');
+  edit(project, 'uncommitted work\n');
+  const context = injectedText(project, 'l1');
+  assert.match(context, /\+branch work\n\+uncommitted work/);
+  assert.doesNotMatch(context, /\+old work/);
+  stopAgent(project, 'l1', 'CIMOSA-VERDICT: PASS');
+  for (const folder of ['agents', 'verdicts']) assert.equal(fs.existsSync(path.join(project.stateDir, folder)), false);
+});
+
+test('lite: on the main branch reviewers receive what is not pushed, or not committed without a remote', () => {
+  const project = makeLiteProject();
+  assert.match(injectedText(project, 'clean'), /The diff is empty/);
+  git(project.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  commitEdit(project, 'unpushed work\n');
+  assert.match(injectedText(project, 'unpushed'), /\+unpushed work/);
+  assert.doesNotMatch(injectedText(project, 'unpushed'), /\+old work/);
+  git(project.root, 'update-ref', '-d', 'refs/remotes/origin/main');
+  edit(project, 'uncommitted work\n');
+  assert.match(injectedText(project, 'no-remote'), /\+uncommitted work/);
+  assert.doesNotMatch(injectedText(project, 'no-remote'), /\+unpushed work/);
+});
+
+test('lite: a project without commits is reviewed from its first file', () => {
+  const root = makeTempDirectory();
+  git(root, 'init', '-q');
+  fs.writeFileSync(path.join(root, 'a.txt'), 'first file\n');
+  assert.match(injectedText({ root, dataDir: makeTempDirectory() }, 'first'), /untracked: a\.txt\nfirst file/);
+});
+
+test('lite: only the copy of the latest large change is kept', () => {
+  const project = makeLiteProject();
+  const listCopies = () => fs.readdirSync(state.getDiffsDir(project.stateDir));
+  edit(project, 'x'.repeat(10000));
+  injectedText(project, 'big-1');
+  const [first] = listCopies();
+  injectedText(project, 'big-2');
+  assert.deepEqual(listCopies(), [first]);
+  edit(project, 'y'.repeat(10000));
+  injectedText(project, 'big-3');
+  assert.equal(listCopies().length, 1);
+  assert.notEqual(listCopies()[0], first);
 });
 
 test('subagent-stop records the verdict under the hash saved at start even if the diff changed', () => {
