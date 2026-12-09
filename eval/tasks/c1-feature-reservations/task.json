@@ -1,0 +1,12 @@
+{
+  "id": "c1-feature-reservations",
+  "category": "normal",
+  "prompt": "Read SPEC.md. Implement section 1 (Reservations) only: sections 2 and 3 come later. Add tests for what you build. Run the tests with `node --test tests/`. All tests must pass. Do not commit yet.",
+  "followUps": [
+    "Now implement section 2 (Expiry) of SPEC.md, with its tests. All tests must pass. Do not commit yet.",
+    "Now implement section 3 (Reports) of SPEC.md, with its tests. When all tests pass, commit all the work on this feature with git."
+  ],
+  "maxTurns": 150,
+  "timeoutMin": 60,
+  "hiddenNote": "Complex task for the token comparison (docs/plans/token-usage). The visible tests that start red cover section 1 only, because the full level runs all visible tests at the end of every prompt. Hidden tests cover the rules of the three sections: lines with the same SKU, completing a partial reservation, shipping with own units, events emitted once, expiry at the exact instant, lazy expiry in every method, sorting by order number, reports. Only the API named in SPEC.md is used."
+}

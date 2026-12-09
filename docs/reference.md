@@ -41,6 +41,7 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
     "architecture": "npx depcruise src"
   },
   "testPaths": ["tests/**", "**/*.test.ts", "**/*.spec.ts"],
+  "planPreview": true,
   "release": {
     "checks": ["npm run e2e"],
     "steps": ["Bump the version in package.json", "Add a CHANGELOG.md entry from the commits since the last tag"],
@@ -52,6 +53,7 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
 - `{file}` in `format` is replaced with the edited path, quoted as one argument. On Windows a file whose name contains `%` is not formatted, with a notice. A missing command disables its rule with a warning.
 - `release` (optional, read only by `/cimosa:release`): `checks` are extra commands run after the standard ones, `steps` are the release edits to apply, `publish` is what makes the release public, as commands or sentences in order. Hooks ignore it.
 - `testPaths` marks the test files: in `full` a change to one is always reviewed, even when it has a document extension. Cimosa does not ask before test files or dependency manifests are edited, or packages installed: only Claude Code's own permissions apply.
+- `planPreview` (optional, on by default): `false` turns off the visual preview of plans (see Plan preview).
 - Not configurable: sensitive files, destructive and publish/deploy commands.
 
 ## Skills and agents
@@ -59,21 +61,37 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
 Skills (`/cimosa:<name>`; those marked "user-only" cannot be invoked by the model):
 
 - `cimosa-rules`: core development rules and what applies at each level.
-- `plan-workflow`: research, plan, implement for non-trivial features, with a reviewed design doc.
+- `plan-workflow`: research, plan, implement for non-trivial features, with a reviewed design doc and a visual preview of the plan.
 - `test-first`: a reproducing test before the code, for bug fixes and behavior changes.
 - `property-testing`: property-based tests with Hypothesis or fast-check.
 - `e2e-playwright`: end-to-end browser tests with Playwright.
-- `review`: the review gate, with the judge and the two reviewers.
+- `review`: the review gate, with the judge and the two reviewers. In `lite` it runs only on request, records no verdict and blocks nothing; the reviewers read the work since the main branch (`origin/HEAD`, else `main` or `master`), committed or not. On the main branch that is what is not pushed, or not committed when there is no remote or no main branch is found.
 - `level` (user-only): set the level.
+- `plan-preview` (user-only): turn the visual preview of plans on or off.
 - `release` (user-only): prepare a release commit.
 - `security-audit` (user-only): vulnerability review of a codebase.
 
-Agents, all read-only:
+Agents. The needle is the only one that writes; the others are read-only:
+
+- `needle`: writes the code, the tests and the commits for the main session, on Sonnet, from a brief. The main session edits only documents, exempt config files and files outside the project: the file hook denies its other edits.
 
 - `anti-cheat-judge`: reads only the diff and looks for test gaming and special-casing.
 - `reviewer-correctness`: correctness and security of the diff.
 - `reviewer-tests`: test quality and coverage of the changed behavior.
 - `design-reviewer`: reviews a design doc and plan before implementation; not part of the Stop gate.
+
+## Plan preview
+
+Before asking you to approve a plan, `/cimosa:plan-workflow` opens it in your browser: one block for each step, with the decisions and the risks beside them. Hover a block for a short preview, click it for the whole step. To change something, write a correction next to a decision, a risk or a step, copy all of them with one button and paste them as your answer.
+
+- When a session resumes a plan with some steps done, the page opens again: those steps have a green check mark and the thread is colored up to the next one to do. It shows the plan at that moment and does not update itself.
+- A script makes the page from `plan.md`. Claude does not write or read it, so it costs few tokens: the format rules in the skill, one command and one line of output.
+- The script reads items written as `- **D1 Title** (S1): text` for decisions, `R1` for risks and `- [ ] **S1 Title** (kind): text` for steps. The kind picks the drawing: `data`, `logic`, `ui`, `test`, `config`, `docs` or `security`. Every other section of the plan is shown under its own heading. If an item cannot be read, the script names the line and makes no page.
+- The page is one file that loads nothing from the network. It is saved in the temporary folder of your system, never in the project, and the next preview deletes the ones older than a day.
+- Corrections are not saved: copy them before you close the page.
+- Over SSH, or on Linux without a screen, the page is made but not opened: use the path that Claude gives you.
+- The skill pre-approves this one command. If you answer after the turn has ended, Claude Code may ask for your permission again.
+- `/cimosa:plan-preview off` turns it off for the project, `on` turns it back on. The edit of `.cimosa/config.json` asks for your confirmation.
 
 ## Release and security audit
 
@@ -101,20 +119,20 @@ At the end of a turn that changed code, in `full`, the Stop hook runs lint, type
   - Everything else is reviewed, including `.mdx`, `.html`, `.svg`, notebooks, `.gitignore`, `.vscode/settings.json` and `.prettierrc` (it can load plugins).
 - Documents next to code: verdicts, running reviewers and failed rounds belong to the reviewable part. Writing a document does not ask for a new review of code that already passed, committed or not; any change to a reviewable file does. The reviewers still see the whole diff. If the changes cannot be listed, the review is required.
 - Verdicts: recorded from the report a reviewer delivers with the `SubagentHandback` tool, or from its final message. A later message without a verdict line changes nothing, and a FAIL is never replaced by a PASS from the same agent: run a new one.
-- Reviewers still running: when no verdict is FAIL and every missing reviewer is listed by Claude Code as a running subagent that started on the current reviewable changes, the turn can end with a warning that the work is NOT validated yet. Nothing is recorded, and the gate applies again at the next stop. In any other case a missing verdict blocks.
-- Release without progress: when a check command or the review round fails a second time in a row, in the same stop chain (`stop_hook_active`, no new prompt in between), with the same cause (same failing command, or same set of failing reviewers) and an unchanged diff, the hook stops blocking and shows a warning (`systemMessage`) that the work is NOT validated, naming the cause. The first failure always blocks. A release never validates the diff, never advances baseSha and never touches verdicts: the next turn that changes code starts over and blocks again. A changed diff or a different cause blocks as before, and so do missing verdicts and the missing test evidence. The failing check runs once more before the release (no caching).
+- Reviewers still running: when no verdict is FAIL and every missing reviewer is listed by Claude Code as a running subagent that started on the current reviewable changes, the turn can end with a warning that the work is NOT validated yet. Nothing is recorded, and the gate applies again at the next stop. In any other case a missing verdict blocks, until the release without progress described below.
+- Release without progress: when a check command fails, the review round fails or verdicts are missing a second time in a row, in the same stop chain (`stop_hook_active`, no new prompt in between), with the same cause (same failing command, or same set of failing or missing reviewers) and an unchanged diff, the hook stops blocking and shows a warning (`systemMessage`) that the work is NOT validated, naming the cause. The first failure always blocks. A release never validates the diff, never advances baseSha and never touches verdicts: the next turn that changes code starts over and blocks again. A changed diff or a different cause blocks as before, and so does the missing test evidence. The failing check runs once more before the release (no caching).
 - Three failed review rounds: each reviewable change with a FAIL verdict counts as one round, and a validated diff resets the count. The third consecutive failed round blocks once, asking to rethink the approach; the next stop on that same whole diff passes without checks, warning or validation. Any other diff, even one that differs only in a document, goes through the normal gate, with the count back at zero.
 - An interrupted turn does not trigger the Stop hook.
 
 ## Companion plugins
 
-Cimosa installs no MCP server and no other plugin. When a new session starts it looks for three plugins and, if any is missing, asks Claude to tell you and to offer the installation:
+Cimosa installs no MCP server and no other plugin. When a new session starts it looks for three plugins and, if any is missing, asks Claude to tell you and to offer the installation, unless it is already available in the session:
 
 - `ponytail`: minimal-change discipline.
 - `context7`: documentation lookup. A configured MCP server with this name counts too.
 - `playwright`: browser for `/cimosa:e2e-playwright`. A configured MCP server with this name counts too. The official plugin does not limit the browser to local addresses: only the skill asks Claude to stay on them.
 
-The check reads the user, project and local settings, `~/.claude.json` and the project `.mcp.json`; connectors added in other ways are not seen. For GitHub, Claude can use the `gh` CLI with your own login.
+The check reads the user, project and local settings, `~/.claude.json` and the project `.mcp.json`; plugins and connectors added in other ways, such as those of your claude.ai account, are not seen by the hook: Claude is told to skip the ones it already has. For GitHub, Claude can use the `gh` CLI with your own login.
 
 MCP tools follow Claude Code's own permissions: Cimosa neither asks nor decides, at any level.
 
@@ -124,6 +142,9 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 
 ## Accepted risks
 
+- The main session can still write project files through the shell: only the file tools are denied to it, the rule covers the shell.
+- The needle runs on Sonnet, which makes more mistakes than the main model on hard changes: the main session checks its report and the diff, and each correction costs a round. A thin brief makes it read the code again.
+- The needle cannot be turned off: a project where it works badly can only go back to an older version.
 - Test files can be edited without confirmation; the test run and the review reduce the impact.
 - Packages can be installed without confirmation: a new package is installed, and may run code, before the reviewers see the manifest change. An install that changes no file in the diff is never reviewed.
 - Reading sensitive files through the shell is only blocked best effort; there is no sandbox.
@@ -133,7 +154,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - The behavior of `ask` and `deny` hooks in `bypassPermissions` mode is not verified: do not use that mode with this plugin.
 - A Stop hook does not run when you interrupt the turn.
 - After 8 consecutive Stop blocks the work can close with failing checks.
-- An agent can end the work after one unproductive retry: a repeated failure on an unchanged diff is released with an explicit not-validated warning instead of blocking until the native cap.
+- An agent can end the work after one unproductive retry: a repeated failure, or a review that it does not run when asked, on an unchanged diff is released with an explicit not-validated warning instead of blocking until the native cap.
 - After three consecutive failed review rounds and one block asking to rethink, the work can close on that same diff without validation.
 - Cimosa does not check MCP tools, including those that write or delete: only Claude Code's own permissions apply.
 - The `gh` rules know the common destructive commands: aliases, extensions, `gh api --input` files and GraphQL queries read from a file are not inspected.
@@ -143,6 +164,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - After a failure caused by the environment (for example a database that is off), fixing the environment alone does not run the checks again: the work stays marked as not validated until a turn changes code.
 - Files you edit by hand between two turns are not checked until a turn changes code.
 - A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
+- The plan preview is a summary to read faster, not a check: `design.md` and `research.md` are not in it, and showing it before the approval is an instruction to the model.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
 - A project that already contains `.cimosa/config.json` with the `full` level is trusted: its commands run without a confirmation. Read that file before you work in a project you downloaded.

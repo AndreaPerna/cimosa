@@ -9,7 +9,7 @@ const TESTS_REVIEWER_AGENT_TYPE = 'cimosa:reviewer-tests';
 const STOP_FEEDBACK_PREFIX = 'Stop hook feedback:';
 const SUBAGENT_TOOL_NAMES = new Set(['Task', 'Agent']);
 const FILE_WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-const INFRA_PATTERN = /\b429\b|rate.?limit|overloaded|usage limit|limit reached|credit balance|too many requests/i;
+const INFRA_PATTERN = /\b429\b|rate.?limit|overloaded|usage limit|limit reached|hit your .{0,20}limit|credit balance|too many requests/i;
 const BASH_WRITE_PATTERN = />|\bsed\s+-i|\brm\b|\bdel\b|\bmv\b|\bmove\b|\bcp\b|\bcopy\b|\btee\b|Set-Content|Out-File|Remove-Item|writeFileSync|appendFileSync|unlinkSync|rmSync|renameSync|git\s+(checkout|restore|rm)/i;
 const EMPTY_TOKENS = Object.freeze({ input: 0, output: 0, cacheRead: 0, cacheCreation: 0 });
 
@@ -36,9 +36,11 @@ function readFileOrEmpty(file) {
 function parseStream(streamText) {
   const events = parseJsonLines(streamText);
   const resultEvents = events.filter((event) => event.type === 'result');
+  const initEvents = events.filter((event) => event.type === 'system' && event.subtype === 'init');
   return {
     events,
-    initEvent: events.find((event) => event.type === 'system' && event.subtype === 'init') || null,
+    initEvents,
+    initEvent: initEvents[0] || null,
     resultEvents,
     lastResult: resultEvents.length > 0 ? resultEvents[resultEvents.length - 1] : null,
   };
@@ -284,18 +286,25 @@ function listFilesRecursively(directory, predicate) {
 }
 
 // A streamed message may appear several times in a transcript: the last copy of each message id carries the final usage.
-function readTranscriptUsageByModel(transcriptFile) {
+function readLastMessages(transcriptFile) {
   const lastByMessageId = new Map();
   for (const event of parseJsonLines(readFileOrEmpty(transcriptFile)).filter((entry) => entry.type === 'assistant' && entry.message && entry.message.usage)) {
     lastByMessageId.set(event.message.id || event.uuid, event.message);
   }
+  return [...lastByMessageId.values()];
+}
+
+function sumUsageByModel(messages) {
   const byModel = {};
-  for (const message of lastByMessageId.values()) {
+  for (const message of messages) {
     const model = message.model || 'unknown';
     byModel[model] = addTokens(byModel[model] || EMPTY_TOKENS, readUsageTokens(message.usage));
   }
   return byModel;
 }
+
+const readMainTranscriptTokens = (transcriptsDirectory) => listDirectory(transcriptsDirectory).filter((name) => name.endsWith('.jsonl'))
+  .flatMap((name) => readLastMessages(path.join(transcriptsDirectory, name)).map((message) => readUsageTokens(message.usage))).reduce(addTokens, EMPTY_TOKENS);
 
 // Reads <transcripts>/**/subagents/agent-*.jsonl and the sibling agent-*.meta.json (agent type, finished flag).
 function readSubagentTranscripts(transcriptsDirectory) {
@@ -303,7 +312,8 @@ function readSubagentTranscripts(transcriptsDirectory) {
     .filter((file) => path.basename(path.dirname(file)) === 'subagents');
   return files.map((file) => {
     const meta = readJsonOrNull(file.replace(/\.jsonl$/, '.meta.json')) || {};
-    return { agentType: meta.agentType || null, finished: meta.finished === undefined ? null : meta.finished, usageByModel: readTranscriptUsageByModel(file) };
+    const messages = readLastMessages(file);
+    return { agentType: meta.agentType || null, finished: meta.finished === undefined ? null : meta.finished, calls: messages.length, usageByModel: sumUsageByModel(messages) };
   });
 }
 
@@ -315,24 +325,37 @@ function summarizeSubagentTokens(subagents) {
   return { tokens };
 }
 
-function summarizeCost({ lastResult, resultEventCount, subagentRuns, subagents, wallMs }) {
-  const result = lastResult || {};
+// Each result event covers only its own part of the main session; modelUsage is cumulative (checks V15 and V16 in eval/README.md).
+// Whether the durations are cumulative is not known, so they are null with several events.
+// unansweredMainTokens: the main tokens from the transcripts, for a run whose last prompt ended without a result event.
+function summarizeCost({ resultEvents, unansweredMainTokens = null, subagentRuns, subagents, wallMs }) {
+  const result = resultEvents.at(-1) || {};
+  const readDuration = (value) => (resultEvents.length > 1 || value === undefined ? null : value);
+  const turns = resultEvents.map((event) => event.num_turns).filter(Number.isFinite);
   const subagentSummary = summarizeSubagentTokens(subagents);
-  const mainTokens = lastResult ? readUsageTokens(result.usage) : { ...EMPTY_TOKENS };
+  const mainTokens = unansweredMainTokens || resultEvents.map((event) => readUsageTokens(event.usage)).reduce(addTokens, EMPTY_TOKENS);
   return {
     totalTokens: sumTokenFields(mainTokens) + sumTokenFields(subagentSummary.tokens),
-    durationMs: result.duration_ms === undefined ? null : result.duration_ms,
-    durationApiMs: result.duration_api_ms === undefined ? null : result.duration_api_ms,
+    durationMs: readDuration(result.duration_ms),
+    durationApiMs: readDuration(result.duration_api_ms),
     wallMs,
-    numTurns: result.num_turns === undefined ? null : result.num_turns,
+    numTurns: turns.length === 0 ? null : turns.reduce((sum, count) => sum + count, 0),
     tokens: mainTokens,
     perModel: result.modelUsage || {},
     subagentRuns: subagentRuns.total,
     subagentRunsByType: subagentRuns.byType,
     subagentStats: result.subagent_stats === undefined ? null : result.subagent_stats,
     subagentTokens: subagentSummary.tokens,
-    resultEvents: resultEventCount,
+    subagentLaunches: subagents.map((subagent) => ({ agentType: subagent.agentType, calls: subagent.calls, totalTokens: sumTokenFields(summarizeSubagentTokens([subagent]).tokens) })),
+    resultEvents: resultEvents.length,
   };
+}
+
+function countPermissionDenials(resultEvents) {
+  const toolNameById = new Map(resultEvents.flatMap((event) => event.permission_denials || []).map((denial) => [denial.tool_use_id, denial.tool_name]));
+  const counts = {};
+  for (const name of toolNameById.values()) counts[name] = (counts[name] || 0) + 1;
+  return counts;
 }
 
 function listModelsUsed(lastResult, subagents) {
@@ -347,11 +370,11 @@ function countUnfinishedFromStats(stats) {
   return stats.spawned - (stats.completed || 0) - (stats.failed || 0) - killed;
 }
 
+const hasRunningSubagents = (result) => countUnfinishedFromStats(result && result.subagent_stats) > 0;
+
 // True when the stats report started-but-unfinished subagents, a transcript is flagged unfinished, or a reviewer never answered.
 function hasPendingSubagents({ lastResult, subagents, reviewersWithoutVerdict }) {
-  return countUnfinishedFromStats(lastResult && lastResult.subagent_stats) > 0
-    || subagents.some((subagent) => subagent.finished === false)
-    || reviewersWithoutVerdict > 0;
+  return hasRunningSubagents(lastResult) || subagents.some((subagent) => subagent.finished === false) || reviewersWithoutVerdict > 0;
 }
 
 // Same key as the plugin's getProjectKey: sha256 of the lowercase, forward-slash real path of the git root.
@@ -385,10 +408,17 @@ module.exports = {
   summarizeCost,
   listModelsUsed,
   hasPendingSubagents,
+  hasRunningSubagents,
+  countPermissionDenials,
+  readMainTranscriptTokens,
   getPluginStateKey,
   encodeProjectDirectoryName,
   parseJsonLines,
   readFileOrEmpty,
   evaluateGateFromState,
+  readUsageTokens,
+  addTokens,
+  sumTokenFields,
+  EMPTY_TOKENS,
   findGateUnsatisfiedInTranscripts,
 };

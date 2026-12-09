@@ -10,7 +10,7 @@ const frontmatterOf = (text) => text.split('---')[1];
 const runOutputFiles = new Set(['run-metadata.json', 'architecture.md', 'coverage-ledger.json', 'findings.json', 'REPORT.md', 'FINDINGS-DETAIL.md', 'NEEDS-VALIDATION.md']);
 
 test('user-only skills disable model invocation', () => {
-  for (const name of ['level', 'release', 'security-audit']) {
+  for (const name of ['level', 'plan-preview', 'release', 'security-audit']) {
     assert.match(frontmatterOf(readSkillFile(name, 'SKILL.md')), /^disable-model-invocation: true$/m, name);
   }
 });
@@ -49,4 +49,13 @@ test('every file referenced by security-audit/SKILL.md exists in its folder', ()
   for (const reference of references) {
     assert.ok(fs.existsSync(path.join(skillsDirectory, 'security-audit', reference)), reference);
   }
+});
+
+test('the needle runs on Sonnet, can write and run commands, and cannot launch agents or ask the user', () => {
+  const frontmatter = frontmatterOf(fs.readFileSync(path.join(__dirname, '..', '..', 'agents', 'needle.md'), 'utf8'));
+  assert.match(frontmatter, /^name: needle$/m);
+  assert.match(frontmatter, /^model: sonnet$/m);
+  const listOf = (key) => (frontmatter.match(new RegExp(`^${key}: (.*)$`, 'm'))?.[1] || '').split(',').map((name) => name.trim());
+  for (const tool of ['Read', 'Edit', 'Write', 'MultiEdit', 'Bash', 'PowerShell', 'Grep', 'Glob']) assert.ok(listOf('tools').includes(tool), tool);
+  for (const tool of ['Agent', 'AskUserQuestion']) assert.ok(listOf('disallowedTools').includes(tool) && !listOf('tools').includes(tool), tool);
 });

@@ -9,10 +9,12 @@ const DEFAULT_WORK_ROOT = path.join(os.tmpdir(), 'cimosa-eval');
 const PLUGIN_CONFIGS = ['lite', 'full'];
 const EVAL_IDENTITY = { name: 'eval', email: 'eval@localhost' };
 
+// Nobody looks at the plan preview in a headless run: without planPreview false it would open the browser of who runs the eval.
 const CIMOSA_CONFIG_BY_LEVEL = {
-  lite: { level: 'lite' },
+  lite: { level: 'lite', planPreview: false },
   full: {
     level: 'full',
+    planPreview: false,
     commands: { lint: 'node scripts/check.js', test: 'node --test tests/' },
     testPaths: ['tests/**'],
   },

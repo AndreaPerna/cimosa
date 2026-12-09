@@ -5,7 +5,7 @@ const { killActiveChildren } = require('./lib/run-one');
 
 const VALUE_FLAGS = {
   ref: 'ref', configs: 'configs', tasks: 'taskIds', reps: 'reps', model: 'model', concurrency: 'concurrency',
-  'max-runs': 'maxRuns', resume: 'resume', 'work-root': 'workRoot',
+  'max-runs': 'maxRuns', resume: 'resume', 'work-root': 'workRoot', 'plugin-path': 'pluginPath',
 };
 const BOOLEAN_FLAGS = { 'dry-run': 'dryRun', 'prune-worktrees': 'pruneWorktrees' };
 const NUMBER_OPTIONS = ['reps', 'concurrency', 'maxRuns'];
@@ -49,7 +49,7 @@ async function main(argv, overrides = {}) {
     for (const directory of pruneWorktrees(overrides.repoRoot)) log(`removed worktree ${directory}`);
     return null;
   }
-  if (!options.configs) throw new Error('--configs is required (comma separated: none|lite|full)');
+  if (!options.configs) throw new Error('--configs is required (comma separated: none|lite|full|synapsys)');
   const summary = await runCampaign({ ...options, log, ...overrides });
   if (summary.dryRun) printDryRun(summary, log);
   else printCampaign(summary, log);
