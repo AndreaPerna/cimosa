@@ -1,6 +1,6 @@
 # Token usage: plan
 
-Status: approved (2026-12-08)
+Status: stopped after the pilot (2026-12-09). The user chose not to run the comparison and the experiments: the pilot used about 21M tokens, and the rest of the plan was estimated at about 110M (about 42M in a reduced form). Results in `results.md`.
 
 Read `research.md` and `design.md` first. Start from commit f45438e or later. Runs use the user's Claude login and its limits: **every step marked RUNS needs a yes from the user right before it, with the number of runs.**
 
@@ -44,7 +44,7 @@ For each: `node eval/validate-tasks.js <id>` passes, the hidden tests use only w
   ```
 
 - [x] 4.2 Read every transcript. Fix the harness or the task when a run failed for refused commands, an unclear `SPEC.md` or cut-off subagents. Replace a task that no config solves, or that `none` solves in fewer than 10 calls. A changed task or harness means a new pilot for all configs.
-- [ ] 4.3 Show the user the pilot table and the expected tokens of the next step.
+- [x] 4.3 Show the user the pilot table and the expected tokens of the next step.
 
 ## 5. Comparison
 
