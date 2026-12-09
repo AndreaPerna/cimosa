@@ -1,10 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-09)
 
 ### Changed
 
 - **The code is written by a Sonnet subagent.** The main session plans, briefs the new `cimosa:needle` agent and checks its work; the needle writes the code and the tests, runs the commands and commits. The main session can still edit documents, exempt config files and files outside the project; its other edits are denied. The reviewers are unchanged. This uses fewer tokens of the main model.
+- In `lite` the reviewers read all the work of the branch since the main branch, committed or not; on the main branch, what is not pushed.
+- When the same verdicts are missing twice in a row on an unchanged diff, the work closes marked as not validated instead of being blocked again.
+- The session start notice names the Cimosa skills, and Claude no longer recommends plugins that your claude.ai account or the desktop app already provides.
+
+### Added
+
+- `/cimosa:plan-workflow` opens a visual preview of the plan in your browser before asking for your approval, showing the steps, the decisions and the risks, and which steps are done. `/cimosa:plan-preview off` turns it off for the project.
 
 ## 0.3.1 (2026-12-08)
 
