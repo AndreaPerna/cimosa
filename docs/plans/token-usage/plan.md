@@ -35,7 +35,7 @@ For each: `node eval/validate-tasks.js <id>` passes, the hidden tests use only w
 
 ## 4. Pilot
 
-- [ ] 4.1 RUNS (12). One repetition of every config, started with `--reps 3` so that it can be continued:
+- [x] 4.1 RUNS (12). One repetition of every config, started with `--reps 3` so that it can be continued:
 
   ```
   node eval/run.js --configs none --model claude-opus-5-5 --tasks <c1,c2,c3> --reps 3 --max-runs 3
@@ -43,7 +43,7 @@ For each: `node eval/validate-tasks.js <id>` passes, the hidden tests use only w
   node eval/run.js --configs synapsys --plugin-path <Synapsys>/src/claude --model claude-opus-5-5 --tasks <c1,c2,c3> --reps 3 --max-runs 3
   ```
 
-- [ ] 4.2 Read every transcript. Fix the harness or the task when a run failed for refused commands, an unclear `SPEC.md` or cut-off subagents. Replace a task that no config solves, or that `none` solves in fewer than 10 calls. A changed task or harness means a new pilot for all configs.
+- [x] 4.2 Read every transcript. Fix the harness or the task when a run failed for refused commands, an unclear `SPEC.md` or cut-off subagents. Replace a task that no config solves, or that `none` solves in fewer than 10 calls. A changed task or harness means a new pilot for all configs.
 - [ ] 4.3 Show the user the pilot table and the expected tokens of the next step.
 
 ## 5. Comparison
