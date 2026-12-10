@@ -38,7 +38,7 @@ The main session coordinates and does not read or write project code; the needle
   Failing tests first in `tests/hooks/pre-bash.test.js`: `cat src/a.js`, `head -n 5 tests/a.test.js`, `Get-Content src/a.js` denied for the main session; `cat README.md`, `git diff`, `git status`, `node --test tests/` allowed; the same commands allowed for `cimosa:needle`. Commit.
 - [x] **S3 Needle investigates first** (config): `agents/needle.md` takes briefs by goal, investigates before changing, and reports the cause found, the files changed, the test command with its summary lines, and open questions.
   Update the agent test in `tests/hooks/skills.test.js`. Commit.
-- [ ] **S4 Coordinator rules** (config): `cimosa-rules` and `CORE_RULES` in `session-start.js` describe the coordinator, the brief by goal, `Explore` for questions, `git diff --stat` before the full diff, and the evidence from the report; the Stop message about missing evidence says to copy it from the needle's report.
+- [x] **S4 Coordinator rules** (config): `cimosa-rules` and `CORE_RULES` in `session-start.js` describe the coordinator, the brief by goal, `Explore` for questions, `git diff --stat` before the full diff, and the evidence from the report; the Stop message about missing evidence says to copy it from the needle's report.
   Check the headroom of the `CORE_RULES` length test first; update the tests that check these texts. Commit.
 - [ ] **S5 Measured run** (test): dry run first, then RUNS (1) `node eval/run.js --configs full --ref <commit of S4> --model claude-opus-5-5 --tasks c2-bug-ledger --reps 1`.
   Read the transcript for every check under "Measure" in `design.md`; record it in `results.md` with the pilot and the 0.4.0 run. Commit.

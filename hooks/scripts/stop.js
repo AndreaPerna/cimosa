@@ -79,7 +79,7 @@ async function runChecks(commands, root) {
 
 function buildMissingEvidenceReason(testCommand, testOutput) {
   return [
-    'Tests pass, but the final message must report the test command and its output.',
+    'Tests pass, but the final message must report the test command and its output; copy them from the needle report.',
     `Test command run by the hook: ${testCommand}`,
     `Output tail:\n${tailLines(testOutput, OUTPUT_TAIL_LINES)}`,
   ].join('\n');

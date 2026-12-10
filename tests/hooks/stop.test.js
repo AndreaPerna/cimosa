@@ -463,7 +463,7 @@ test('stop still blocks an exempt-only diff on a failing check or missing test e
   assert.match((await runStop(failing, unreviewed)).output.reason, /lint command failed/);
   const silent = makeProject();
   touchConfig(silent);
-  assert.match((await runStop(silent, { ...unreviewed, message: 'done' })).output.reason, /must report the test command/);
+  assert.match((await runStop(silent, { ...unreviewed, message: 'done' })).output.reason, /must report the test command.*copy them from the needle report/);
 });
 
 test('stop requires verdicts when any changed path is not exempt', async () => {

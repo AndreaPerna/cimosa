@@ -18,8 +18,8 @@ const CONTINUED_SESSION_SOURCES = new Set(['resume', 'compact', 'fork']);
 // Names the skills because Claude Code drops the descriptions of rarely used ones when many are installed.
 const CORE_RULES = [
   'Core rules: minimal change (ponytail); research, plan, then implement for non-trivial work (skill cimosa:plan-workflow);',
-  'failing test first (cimosa:test-first), property tests for logic with many inputs (cimosa:property-testing), browser tests for web flows (cimosa:e2e-playwright); one writer: the cimosa:needle subagent writes the code from your brief, you edit only documents; other subagents are read-only; no AI attribution in commits;',
-  'done = checks green with the test command and its output reported. Skills: /cimosa:level to switch.',
+  'failing test first (cimosa:test-first), property tests for logic with many inputs (cimosa:property-testing), browser tests for web flows (cimosa:e2e-playwright); you coordinate: you do not read or write code or run tests, the cimosa:needle subagent investigates and writes from your brief by goal (Explore for questions); other subagents are read-only; no AI attribution in commits;',
+  'done = checks green, with the test command and its output copied from the report of the needle. Skills: /cimosa:level to switch.',
 ].join(' ');
 
 function readJson(file) {
