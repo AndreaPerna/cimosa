@@ -19,6 +19,10 @@
       {
         "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob",
         "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-file.js"], "timeout": 10, "onFailure": "block" }]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre-agent.js"], "timeout": 10, "onFailure": "block" }]
       }
     ],
     "PostToolUse": [

@@ -65,12 +65,12 @@ for (const [label, root] of Object.entries(projects)) {
   test(`pre-file stays silent on ordinary reads and searches (config ${label})`, () => {
     for (const toolName of ['Read', 'Grep', 'Glob']) {
       for (const file of ordinaryFiles) {
-        assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(root, file)), { cwd: root }), null, `${toolName} ${file}`);
+        assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(root, file)), { cwd: root, agentType: 'cimosa:needle' }), null, `${toolName} ${file}`);
       }
     }
-    assert.equal(runFileHook('Grep', { pattern: 'api\\.key|\\.pem|id_rsa' }, { cwd: root }), null);
+    assert.equal(runFileHook('Grep', { pattern: 'api\\.key|\\.pem|id_rsa' }, { cwd: root, agentType: 'cimosa:needle' }), null);
     assert.equal(runFileHook('Glob', { pattern: '**/*.js' }, { cwd: root }), null);
-    assert.equal(runFileHook('Read', { file_path: 'src/index.js' }, { cwd: root }), null);
+    assert.equal(runFileHook('Read', { file_path: 'src/index.js' }, { cwd: root, agentType: 'cimosa:needle' }), null);
   });
 }
 
@@ -113,8 +113,8 @@ test('pre-file asks on writes under the plugin directory, Claude settings and ag
     for (const toolName of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
       assert.equal(runFileHook(toolName, toolInputsFor(toolName, file), { cwd: projects.full, agentType: 'cimosa:needle' })?.permissionDecision, 'ask', `${toolName} ${file}`);
     }
-    assert.equal(runFileHook('Read', { file_path: file }, { cwd: projects.full }), null, `read ${file}`);
-    assert.equal(runFileHook('Grep', { pattern: 'x', path: file }, { cwd: projects.full }), null, `grep ${file}`);
+    assert.equal(runFileHook('Read', { file_path: file }, { cwd: projects.full, agentType: 'cimosa:needle' }), null, `read ${file}`);
+    assert.equal(runFileHook('Grep', { pattern: 'x', path: file }, { cwd: projects.full, agentType: 'cimosa:needle' }), null, `grep ${file}`);
     assert.equal(runFileHook('Write', { file_path: file }, { cwd: projects.lite, agentType: 'cimosa:needle' }), null, `lite ${file}`);
   }
   assert.equal(runFileHook('Write', { file_path: path.join(projects.full, '.claude', 'commands', 'x.md') }, { cwd: projects.full, agentType: 'cimosa:needle' }), null);
@@ -230,8 +230,8 @@ test('pre-file follows file links, even to a missing target, and allows links to
   fs.symlinkSync('loop-a', path.join(root, 'loop-b'));
   assert.equal(runFileHook('Read', { file_path: path.join(root, 'notes.txt') }, { cwd: root })?.permissionDecision, 'deny');
   assert.equal(runFileHook('Write', { file_path: path.join(root, 'dangling.txt') }, { cwd: root })?.permissionDecision, 'deny');
-  assert.equal(runFileHook('Read', { file_path: path.join(root, 'ordinary.txt') }, { cwd: root }), null);
-  assert.equal(runFileHook('Read', { file_path: path.join(root, 'loop-a') }, { cwd: root }), null);
+  assert.equal(runFileHook('Read', { file_path: path.join(root, 'ordinary.txt') }, { cwd: root, agentType: 'cimosa:needle' }), null);
+  assert.equal(runFileHook('Read', { file_path: path.join(root, 'loop-a') }, { cwd: root, agentType: 'cimosa:needle' }), null);
 });
 
 test('pre-file applies the full level protections through links, in both directions', () => {
@@ -283,7 +283,7 @@ test('pre-file denies globs aimed at sensitive files, however they are written',
     '*', '**', '**/*', '*.*', '.*', '*.js', '*.{js,ts}', '*.[jt]s', '*.json', '**/*.json', '*.p*', 'c*', 'c*.json', 'i*', '[a-z]*', '.env.example', '.github/**', '.git*', 'src/*/index.?s', '!.env', '!*.pem', '!.env *.js', '*.md,*.txt', 'key*', '*key*.ts',
   ];
   for (const glob of ordinary) {
-    assert.equal(runFileHook('Grep', { pattern: 'x', glob }, { cwd }), null, `Grep ${glob}`);
+    assert.equal(runFileHook('Grep', { pattern: 'x', glob }, { cwd, agentType: 'cimosa:needle' }), null, `Grep ${glob}`);
     if (!/[ !]/.test(glob)) assert.equal(runFileHook('Glob', { pattern: glob }, { cwd }), null, `Glob ${glob}`);
   }
 });
@@ -327,6 +327,37 @@ test('the main session cannot edit project files except documents and exempt con
         assert.equal(runFileHook(toolName, toolInputsFor(toolName, path.join(root, 'src', 'index.js')), { cwd: root, agentType }), null, `${level} ${toolName} ${agentType}`);
       }
     }
-    assert.equal(runFileHook('Read', { file_path: path.join(root, 'src', 'index.js') }, { cwd: root }), null);
+    assert.equal(runFileHook('Read', { file_path: path.join(root, 'src', 'index.js') }, { cwd: root, agentType: 'cimosa:needle' }), null);
+  }
+});
+
+test('the main session cannot read project code or search the project; documents, exempt files, outside files and subagents are allowed', () => {
+  for (const level of ['lite', 'full']) {
+    const root = makeProject({ level, testPaths: ['tests/**'] });
+    const outside = makeTempDirectory();
+    const opts = { cwd: root };
+    for (const file of ['src/index.js', 'tests/a.test.js', 'package.json', 'CLAUDE.md']) {
+      const output = runFileHook('Read', { file_path: path.join(root, file) }, opts);
+      assert.equal(output?.permissionDecision, 'deny', `${level} Read ${file}`);
+      assert.match(output.permissionDecisionReason, /does not read code.*cimosa:needle/);
+    }
+    for (const input of [{ path: root }, { path: path.join(root, 'src') }, { path: 'src' }, {}, { glob: '*.md' }, { type: 'js' }]) {
+      const output = runFileHook('Grep', { pattern: 'x', ...input }, opts);
+      assert.equal(output?.permissionDecision, 'deny', `${level} Grep ${JSON.stringify(input)}`);
+      assert.match(output.permissionDecisionReason, /cimosa:needle/);
+    }
+    for (const file of ['SPEC.md', 'README.md', 'docs/plans/x/plan.md', '.cimosa/config.json']) {
+      assert.equal(runFileHook('Read', { file_path: path.join(root, file) }, opts), null, `${level} Read ${file}`);
+      assert.equal(runFileHook('Grep', { pattern: 'x', path: path.join(root, file) }, opts), null, `${level} Grep ${file}`);
+    }
+    assert.equal(runFileHook('Read', { file_path: path.join(outside, 'a.js') }, opts), null);
+    assert.equal(runFileHook('Grep', { pattern: 'x', path: outside }, opts), null);
+    assert.equal(runFileHook('Glob', { pattern: '**/*.js' }, opts), null);
+    assert.equal(runFileHook('Glob', { pattern: '*', path: path.join(root, 'src') }, opts), null);
+    for (const agentType of ['cimosa:needle', 'Explore', 'general-purpose']) {
+      assert.equal(runFileHook('Read', { file_path: path.join(root, 'src', 'index.js') }, { cwd: root, agentType }), null, agentType);
+      assert.equal(runFileHook('Grep', { pattern: 'x' }, { cwd: root, agentType }), null, agentType);
+      assert.equal(runFileHook('Grep', { pattern: 'x', path: root, glob: '*.js' }, { cwd: root, agentType }), null, agentType);
+    }
   }
 });

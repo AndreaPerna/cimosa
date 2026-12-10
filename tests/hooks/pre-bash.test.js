@@ -18,11 +18,11 @@ function makeProject(config) {
   return root;
 }
 
-function runBash(command, { cwd, dataDir = makeTempDirectory(), withData = true, toolName = 'Bash' } = {}) {
+function runBash(command, { cwd, dataDir = makeTempDirectory(), withData = true, toolName = 'Bash', agentType } = {}) {
   const env = { ...process.env };
   delete env.CLAUDE_PLUGIN_DATA;
   if (withData) env.CLAUDE_PLUGIN_DATA = dataDir;
-  const input = JSON.stringify({ cwd, tool_name: toolName, tool_input: { command } });
+  const input = JSON.stringify({ cwd, tool_name: toolName, tool_input: { command }, ...(agentType && { agent_type: agentType }) });
   const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8', env });
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
@@ -261,4 +261,23 @@ test('pre-bash is silent without data directory and on input without a command',
 test('pre-bash applies the Bash rules to the commands of the Monitor tool', () => {
   assert.equal(runBash('tail -f app.log & git push --force', { cwd: projects.lite, toolName: 'Monitor' })?.permissionDecision, 'deny');
   assert.equal(runBash('tail -f app.log | grep --line-buffered ERROR', { cwd: projects.lite, toolName: 'Monitor' }), null);
+});
+
+test('the main session cannot read project code from the shell; documents, git, tests runs and subagents are allowed', () => {
+  const root = makeProject({ level: 'lite' });
+  for (const file of ['src/a.js', 'tests/a.test.js', 'README.md']) {
+    fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), 'x');
+  }
+  const codeReads = [['cat src/a.js'], ['head -n 5 tests/a.test.js'], ['cat README.md src/a.js'], ['Get-Content src/a.js', 'PowerShell'], ['gc -Path src/a.js', 'PowerShell']];
+  for (const [command, toolName] of codeReads) {
+    const output = runBash(command, { cwd: root, toolName });
+    assert.equal(output?.permissionDecision, 'deny', command);
+    assert.equal(output.permissionDecisionReason, 'Cimosa: the coordinator does not read code. Ask the cimosa:needle subagent, which reads and changes it.');
+    assert.equal(runBash(command, { cwd: root, toolName, agentType: 'cimosa:needle' }), null, `needle ${command}`);
+  }
+  for (const command of ['cat README.md', 'head -n 5 README.md', 'cat missing.js', 'git diff', 'git status', 'node --test tests/']) {
+    assert.equal(runBash(command, { cwd: root }), null, command);
+  }
+  assert.equal(runBash('Get-Content README.md', { cwd: root, toolName: 'PowerShell' }), null);
 });

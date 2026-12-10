@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 (2026-12-10)
+
+### Changed
+
+- **The main session is a coordinator.** It no longer reads project code: Read, Grep and the shell readers (`cat`, `Get-Content`, ...) of code are denied to it, with a reason that says to ask the needle. Documents, exempt config files, files outside the project, Glob, `git status` and `git diff` stay allowed. Questions about the code go to `Explore`.
+- **Agents run in the foreground.** A hook sets `run_in_background: false` on the main session's agent calls, so it makes no waiting calls.
+- **A new needle per brief.** Each brief states a goal and goes to a new `cimosa:needle` with the previous report, not as a message to the same one. The coordinator commits after the review.
+- **Test evidence comes from the needle's report.** In `full` a final message without the test command no longer blocks when the Stop hook's own test run passes.
+- Measured on `c2-bug-ledger` in `full`, one run: Opus 0.53M tokens against 1.39M before the needle, total 1.35M against 1.53M.
+
 ## 0.4.0 (2026-12-09)
 
 ### Changed

@@ -73,7 +73,13 @@ Skills (`/cimosa:<name>`; those marked "user-only" cannot be invoked by the mode
 
 Agents. The needle is the only one that writes; the others are read-only:
 
-- `needle`: writes the code, the tests and the commits for the main session, on Sonnet, from a brief. The main session edits only documents, exempt config files and files outside the project: the file hook denies its other edits.
+- `needle`: investigates and writes the code and the tests for the main session, on Sonnet, from a brief by goal; it reports the cause, the files changed, the test command with its summary lines and open questions. Each brief goes to a new needle with the previous report. The main session edits only documents, exempt config files and files outside the project: the file hook denies its other edits.
+
+The main session is a coordinator and reads no project code:
+
+- Denied to it: Read of non-exempt project files, any Grep inside the project unless its path is an exempt file, and the shell readers (`cat`, `head`, `Get-Content`, ...) that name such a file. Allowed: documents, exempt config files, files outside the project, Glob, `git status`, `git diff`. Subagents are not restricted.
+- Questions about the code go to `Explore`; changes go to the needle. The coordinator looks at `git diff --stat` before the full diff, copies the test evidence from the needle's report, and commits after the review.
+- A pre-agent hook sets `run_in_background: false` on its `Agent` calls, so each agent runs in the foreground.
 
 - `anti-cheat-judge`: reads only the diff and looks for test gaming and special-casing.
 - `reviewer-correctness`: correctness and security of the diff.
@@ -102,7 +108,7 @@ Both commands are user-only: the model cannot invoke them.
 
 ## Stop checks
 
-At the end of a turn that changed code, in `full`, the Stop hook runs lint, typecheck, architecture and test, requires the final message to show the test command and its output, then requires a PASS from the judge and the two reviewers on the reviewable part of the current diff.
+At the end of a turn that changed code, in `full`, the Stop hook runs lint, typecheck, architecture and test, asks the final message to show the test command and its output (copied from the needle's report; when the hook's own test run passes, a missing command does not block), then requires a PASS from the judge and the two reviewers on the reviewable part of the current diff.
 
 - Turns without changes: a question, or a turn that writes only documents (the exempt documents below), runs no checks and no review. The code is compared with its state when you sent the prompt; everything except those documents counts, `.cimosa/config.json` included, and committing earlier work is not a change. If earlier changes are still not validated the turn ends with a one-line warning, and the next turn that changes code checks all of them. An interrupted turn, or one that ends while a subagent is running, stays open: its changes count in the next turn.
 - Projects: the checks cover every `full` project where the session received a prompt, plus the one of the current directory. Moving to another directory does not skip them.
@@ -144,6 +150,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 
 - The main session can still write project files through the shell: only the file tools are denied to it, the rule covers the shell.
 - The needle runs on Sonnet, which makes more mistakes than the main model on hard changes: the main session checks its report and the diff, and each correction costs a round. A thin brief makes it read the code again.
+- Coordinator (R1-R7): `node -e`, scripts and unknown readers can still read code (R1). The coordinator no longer runs a test on the old code itself; the needle's test-first report and `reviewer-tests` limit this, and a weak test can pass (R2). A thin goal can make the needle read more (R3). In `lite` nobody verifies the needle's evidence (R4). With `claude --agent` the main thread is not restricted (R5). Each new needle reads the files again, on Sonnet (R6). The main session waits for each foreground agent without progress (R7).
 - The needle cannot be turned off: a project where it works badly can only go back to an older version.
 - Test files can be edited without confirmation; the test run and the review reduce the impact.
 - Packages can be installed without confirmation: a new package is installed, and may run code, before the reviewers see the manifest change. An install that changes no file in the diff is never reviewed.

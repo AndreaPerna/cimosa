@@ -34,7 +34,7 @@ While the reviewers run in the background, end your turn: the gate lets it end, 
 
 ## Findings
 
-Reviewers follow `REVIEW.md` (template shipped in `templates/REVIEW.md`): at most about five nits, the listed exclusions, and `file:line` on every finding. Have the needle fix FAIL findings (continue it with the findings), re-run the checks, and start a new round. If the fix touched only exempt files, the FAIL stays until you run the failing reviewers again.
+Reviewers follow `REVIEW.md` (template shipped in `templates/REVIEW.md`): at most about five nits, the listed exclusions, and `file:line` on every finding. Send FAIL findings to a new needle, with the reviewers' findings and the previous report, re-run the checks, and start a new round. After a pass, you commit. If the fix touched only exempt files, the FAIL stays until you run the failing reviewers again.
 
 ## Round limit
 

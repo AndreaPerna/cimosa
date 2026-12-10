@@ -56,33 +56,15 @@ function closeTurn({ root, stateDir }, input, testPaths) {
   state.writeTurn(stateDir, input.session_id, { hash: code?.hash ?? null, isOpen: false });
 }
 
-function hasTestEvidence(lastAssistantMessage, testCommand) {
-  const message = typeof lastAssistantMessage === 'string' ? lastAssistantMessage : '';
-  const commandIndex = message.indexOf(testCommand);
-  if (commandIndex < 0) return false;
-  const [, ...followingLines] = message.slice(commandIndex + testCommand.length).split(/\r?\n/);
-  return followingLines.some((line) => line.replace(/`/g, '').trim() !== '');
-}
-
 async function runChecks(commands, root) {
-  let testOutput = '';
   for (const name of CHECK_NAMES.filter((checkName) => commands[checkName])) {
     const result = await runCommand(commands[name], { cwd: root });
     const blockCause = `command:${commands[name]}`;
     if (result.status !== 0) {
       return { blockReason: `The ${name} command failed (${commands[name]}).\n${tailLines(result.output, OUTPUT_TAIL_LINES)}`, blockKind: COMMAND_FAILED, blockCause };
     }
-    if (name === 'test') testOutput = result.output;
   }
-  return { testOutput };
-}
-
-function buildMissingEvidenceReason(testCommand, testOutput) {
-  return [
-    'Tests pass, but the final message must report the test command and its output.',
-    `Test command run by the hook: ${testCommand}`,
-    `Output tail:\n${tailLines(testOutput, OUTPUT_TAIL_LINES)}`,
-  ].join('\n');
+  return {};
 }
 
 const MAX_FAILED_ROUNDS = 3;
@@ -205,12 +187,8 @@ async function runStopChecks(input, config, tracking, warnings) {
     return { reason: 'git cannot compute the changes of this project, so they cannot be checked or reviewed. Run git diff to see the error and fix its cause.', kind: COMMAND_FAILED, cause: 'git diff' };
   }
   if (!tracking || !isTrusted(tracking) || !state.areChecksGreen(tracking.stateDir, tracking.snapshot.hash)) {
-    const { blockReason, blockKind, blockCause, testOutput } = await runChecksOnStableFiles(config, tracking, warnings);
+    const { blockReason, blockKind, blockCause } = await runChecksOnStableFiles(config, tracking, warnings);
     if (blockReason) return { reason: blockReason, kind: blockKind, cause: blockCause };
-    const testCommand = config.commands.test;
-    if (testCommand && !hasTestEvidence(input.last_assistant_message, testCommand)) {
-      return { reason: buildMissingEvidenceReason(testCommand, testOutput) };
-    }
     if (tracking) state.markChecksGreen(tracking.stateDir, tracking.snapshot.hash);
   }
   const gateBlock = findGateBlockReason(tracking, input.background_tasks);

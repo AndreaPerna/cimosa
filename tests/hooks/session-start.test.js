@@ -50,6 +50,7 @@ test('emits SessionStart context with the level, under 2000 characters', () => {
 test('names the skills that Claude picks on its own, even if their descriptions are not listed', () => {
   const { context } = runSessionStart(makeRepository({ withCommit: true }));
   for (const name of ['plan-workflow', 'test-first', 'property-testing', 'e2e-playwright']) assert.ok(context.includes(`cimosa:${name}`), name);
+  assert.match(context, /you coordinate.*cimosa:needle.*Explore.*new foreground needle.*never SendMessage.*you commit with git add.*copied from the report of the needle/);
 });
 
 test('reports the configured level and keeps the context bounded with many warnings', () => {

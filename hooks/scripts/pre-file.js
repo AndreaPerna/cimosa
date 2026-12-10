@@ -14,6 +14,7 @@ const CONFIG_FILE_SUFFIX = '/.cimosa/config.json';
 const CLAUDE_SETTINGS_FILE = /\/\.claude\/settings[^/]*\.json$/;
 const CLAUDE_AGENT_FILE = /\/\.claude\/agents\//;
 const MAIN_SESSION_WRITE_REASON = 'Cimosa: the main session does not edit code. Launch the cimosa:needle subagent with a brief.';
+const MAIN_SESSION_READ_REASON = 'Cimosa: the coordinator does not read code. Ask the cimosa:needle subagent, which reads and changes it.';
 
 // Grep's pattern is a content regex, not a path: only Glob's pattern is a path-like input.
 function collectInputs(toolName, toolInput) {
@@ -83,13 +84,21 @@ function isAllowedDiffRead(input, targets, workingDirectory) {
 }
 
 // The main session (no agent_type) edits only documents, exempt config files and files outside the project: the needle writes the rest.
-function isMainSessionWriteDenied(input, writtenPaths, workingDirectory) {
+function isMainSessionDenied(input, paths, workingDirectory) {
   if (typeof input.agent_type === 'string') return false;
   const projectRoot = getProjectRoot(workingDirectory);
   const root = toComparablePath(workingDirectory, projectRoot);
   const { testPaths } = loadConfig(projectRoot);
-  return writtenPaths.some((target) => isInside(root, target)
+  return paths.some((target) => isInside(root, target)
     && !isReviewExempt({ file: target.slice(root.length + 1), oldMode: '100644', newMode: '100644' }, testPaths));
+}
+
+// The main session reads only documents, exempt config files and files outside the project. A Grep with no path searches the working directory; its glob and type only filter.
+function getMainSessionReadTargets(input, targets, workingDirectory) {
+  if (input.tool_name === 'Read') return targets;
+  if (input.tool_name !== 'Grep') return [];
+  const searched = input.tool_input?.path;
+  return [toComparablePath(workingDirectory, typeof searched === 'string' && searched !== '' ? searched.replace(/^~(?=$|[\/])/, () => os.homedir()) : '.')];
 }
 
 function findFullLevelAskReason(targets) {
@@ -109,7 +118,7 @@ function decideStateAccess(input, targets, workingDirectory) {
 
 function decideFileAccess(input) {
   const { globs, paths: pathInputs } = collectInputs(input.tool_name, input.tool_input);
-  if (pathInputs.length === 0 && globs.length === 0) return null;
+  if (pathInputs.length === 0 && globs.length === 0 && input.tool_name !== 'Grep') return null;
   const workingDirectory = input.cwd || process.cwd();
   const targets = pathInputs.map((value) => toComparablePath(workingDirectory, value));
   if ([...pathInputs, ...targets].some(isSensitivePath) || globs.some(isSensitiveGlob)) return buildPreToolUseDeny('Sensitive files (.env, keys, credentials, .git) cannot be accessed.');
@@ -117,13 +126,15 @@ function decideFileAccess(input) {
   const stateRoot = getStateRoot(workingDirectory);
   if (stateRoot && targets.some((target) => isInside(stateRoot, target))) return decideStateAccess(input, targets, workingDirectory);
 
+  if (isMainSessionDenied(input, getMainSessionReadTargets(input, targets, workingDirectory), workingDirectory)) return buildPreToolUseDeny(MAIN_SESSION_READ_REASON);
+
   if (!WRITE_TOOLS.has(input.tool_name)) return null;
   const writtenPaths = [...pathInputs.map((value) => toComparable(path.resolve(workingDirectory, value))), ...targets];
   // At every level: the commands in this file are run by the hooks, and it can turn the full level on.
   if (writtenPaths.some((target) => target.endsWith(CONFIG_FILE_SUFFIX))) {
     return buildPreToolUseAsk('This changes the cimosa plugin configuration (.cimosa/config.json): the rule level and the commands that Cimosa runs.');
   }
-  if (isMainSessionWriteDenied(input, writtenPaths, workingDirectory)) return buildPreToolUseDeny(MAIN_SESSION_WRITE_REASON);
+  if (isMainSessionDenied(input, writtenPaths, workingDirectory)) return buildPreToolUseDeny(MAIN_SESSION_WRITE_REASON);
   const askReason = isFullLevel(workingDirectory) ? findFullLevelAskReason(writtenPaths) : null;
   return askReason ? buildPreToolUseAsk(askReason) : null;
 }
