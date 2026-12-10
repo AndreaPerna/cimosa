@@ -15,6 +15,11 @@ The main session coordinates and does not read or write project code; the needle
 - **D3 Evidence from the needle's report, at every level** (S4): the coordinator copies the test command and its summary lines from the report. In `full` the Stop hook runs the tests anyway; in `lite` nobody checks (R4). Instead: the coordinator runs the tests itself.
 - **D4 One measured run before the docs** (S5, S6): skills, reference and changelog wait for the result. Instead: all text first, then the run.
 
+- **D5 Foreground agents** (S7): a PreToolUse hook sets `run_in_background: false` on the main session's `Agent` calls. Instead: a rule only.
+- **D6 A new needle per brief** (S8): corrections and new requests launch a new foreground needle with the previous report; replaces continuing the same needle. Instead: `SendMessage`, which runs in the background.
+- **D7 The coordinator commits** (S8): `git add` and `git commit` by the coordinator after the review. Instead: a message to the needle.
+- **D8 No evidence block in `full`** (S9): when the Stop hook's tests pass, a missing test command in the final message no longer blocks. Instead: keep the block.
+
 ## Risks
 
 - **R1 Other ways to read** (S2, S5): `node -e`, scripts and unknown readers still read code. Limited by the rule; the measured run's transcript is checked for them.
@@ -22,6 +27,9 @@ The main session coordinates and does not read or write project code; the needle
 - **R3 Wide searches** (S3): a thin goal can make the needle read more. Limited by the brief's constraints and by continuing the same needle; measured as Sonnet tokens per run, with no limit.
 - **R4 Evidence not verified in `lite`** (S4): the needle's report could be wrong and nothing runs the tests at the end. Accepted: `lite` never verified the evidence.
 - **R5 Main session started as an agent** (S1): with `claude --agent` the main thread has an `agent_type` and is not restricted. Accepted and documented.
+
+- **R6 A new needle reads again** (S8, S10): each brief pays the reading of the files again on Sonnet. Measured as Sonnet tokens in S10.
+- **R7 Long foreground waits** (S7): the main session waits for each agent; the user sees no progress meanwhile. Accepted: the needle's work is the progress.
 
 ## Acceptance criteria
 
@@ -43,3 +51,11 @@ The main session coordinates and does not read or write project code; the needle
 - [x] **S5 Measured run** (test): dry run first, then RUNS (1) `node eval/run.js --configs full --ref <commit of S4> --model claude-opus-5-5 --tasks c2-bug-ledger --reps 1`.
   Read the transcript for every check under "Measure" in `design.md`; record it in `results.md` with the pilot and the 0.4.0 run. Commit.
 - [ ] **S6 Decide and document** (docs): show the result to the user. If it meets the thresholds, on a yes update `test-first`, `review`, `plan-workflow`, `docs/reference.md` with R1-R5, and the changelog, then merge and release with `/cimosa:release`. Otherwise stop and discuss what to revert.
+- [ ] **S7 Foreground agents** (config): a PreToolUse hook on `Agent` returns `updatedInput` with `run_in_background: false` for the main session; subagents unchanged.
+  Failing tests first in `tests/hooks`; register the matcher in `hooks/hooks.json`. Commit.
+- [ ] **S8 New needle per brief, coordinator commits** (config): `cimosa-rules`, `CORE_RULES` and `agents/needle.md`: a new needle per brief with the previous report, no `SendMessage`; the coordinator commits after the review.
+  Update the tests that check these texts. Commit.
+- [ ] **S9 No evidence block in full** (logic): `stop.js` no longer blocks for missing evidence when its own test run passed.
+  Failing test first in `tests/hooks/stop.test.js`. Commit.
+- [ ] **S10 Measured run, round 2** (test): dry run, then RUNS (1) `node eval/run.js --configs full --ref <commit of S9> --model claude-opus-5-5 --tasks c2-bug-ledger --reps 1`.
+  Record it in `results.md` with the number of Opus calls. Commit, then decide as in S6.

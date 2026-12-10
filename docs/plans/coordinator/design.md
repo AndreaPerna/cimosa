@@ -61,3 +61,14 @@ A near miss or a failed check goes to the user with the numbers; nothing is rele
 ## Out of scope
 
 A separate research agent, blocking shell reads, Synapsys-style hash-anchored editing, a Sonnet main session.
+
+## Round 2: fewer coordinator calls
+
+The measured run (`results.md`) showed that Opus's cost follows the number of its calls, about 44k tokens each, more than what the calls read. Of its 26 calls, about 12 came from agents running in the background: a waiting call after each launch, one call per notification, and two Stop blocks fired while the needle was still writing.
+
+- **Foreground agents (D5).** A PreToolUse hook on `Agent` rewrites, for the main session, `run_in_background` to `false` through `updatedInput`, so a launch returns its result in the same call. Three reviewers launched in one message become one call.
+- **A new needle per brief (D6).** Continuing a needle with `SendMessage` always runs in the background. Corrections and new requests go to a new needle in the foreground, whose brief carries the previous report. The needle reads again the files it needs, on Sonnet and in a shorter context. This replaces "continue the same needle" of round 1.
+- **The coordinator commits (D7).** After the review, the coordinator runs `git add` and `git commit` itself: one call instead of a message to the needle and the wait.
+- **No evidence block in `full` (D8).** In `full` the Stop hook runs the tests itself; when they pass, it no longer blocks a final message that lacks the command and its output. In `lite` the rule stays written.
+
+Measure as round 1 (D4), against the pilot, the 0.4.0 run and round 1: worth keeping when solved and Opus under 0.70M; the number of Opus calls is reported.
