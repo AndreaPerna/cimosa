@@ -157,11 +157,17 @@ function readUntrackedText(root, file) {
   return fs.readFileSync(absolute, 'utf8');
 }
 
+const LARGE_FILE_LINES = 2000;
+const largeFileLine = (file, added, deleted) => `${file}: +${added} -${deleted} (over ${LARGE_FILE_LINES} changed lines: hunks not shown, read the file in the working tree in parts)\n`;
+
 function getUntrackedSection(root, files) {
   return [...files].sort()
     .map((file) => {
       try {
-        return `untracked: ${file}\n${readUntrackedText(root, file)}\n`;
+        const text = readUntrackedText(root, file);
+        const lines = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+        if (lines > LARGE_FILE_LINES) return largeFileLine(file, lines, 0);
+        return `untracked: ${file}\n${text}\n`;
       } catch {
         return `untracked: ${file}\n`;
       }
@@ -175,13 +181,19 @@ function getDiffText(root, base) {
   const untrackedOutput = readUntrackedNames(root);
   if (trackedNames === null || untrackedOutput === null) return null;
   const untrackedNames = splitNulList(untrackedOutput);
-  const excludes = trackedNames.filter(isSensitivePath).map((file) => `:(exclude,literal)${file}`);
+  const numstat = runGit(root, ['diff', '--numstat', '-z', '--no-renames', base]);
+  if (numstat === null) return null;
+  const large = splitNulList(numstat)
+    .map((record) => record.split('\t'))
+    .filter(([added, deleted, file]) => Number(added) + Number(deleted) > LARGE_FILE_LINES && !isSensitivePath(file));
+  const excludes = [...trackedNames.filter(isSensitivePath), ...large.map(([, , file]) => file)].map((file) => `:(exclude,literal)${file}`);
+  const largeNote = large.map(([added, deleted, file]) => largeFileLine(file, added, deleted)).join('');
   const trackedDiff = runGit(root, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--submodule=short', '--no-renames', base, '--', '.', ...excludes]);
   if (trackedDiff === null) return null;
   const hiddenCount = [...trackedNames, ...untrackedNames].filter(isSensitivePath).length;
   const hiddenNote = hiddenCount > 0 ? `\n${hiddenCount} sensitive files changed (names and content not shown)\n` : '';
   return (trackedDiff && `${trackedDiff}
-`) + getUntrackedSection(root, untrackedNames.filter((file) => !isSensitivePath(file))) + hiddenNote;
+`) + largeNote + getUntrackedSection(root, untrackedNames.filter((file) => !isSensitivePath(file))) + hiddenNote;
 }
 
 const buildUnreliableSnapshot = (text, key, warning, isFailed = false) => ({ text, hash: diffHash(key), isEmpty: false, isReliable: false, isFailed, warning });

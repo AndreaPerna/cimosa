@@ -67,7 +67,7 @@ The main session coordinates and does not read or write project code; the needle
   Record it in `results.md` with the number of Opus calls. Commit, then decide as in S6.
 - [x] **S11 Simple shell commands** (config): `agents/needle.md` gets the rule of D9.
   Commit.
-- [ ] **S12 Large files summarized** (logic): where the reviewers' diff is built, a file over 2,000 changed lines is replaced by a line with its name and `+/-` counts; the diff says that the file can be read in the working tree.
+- [x] **S12 Large files summarized** (logic): where the reviewers' diff is built, a file over 2,000 changed lines is replaced by a line with its name and `+/-` counts; the diff says that the file can be read in the working tree.
   Failing test first in `tests/hooks`. Commit.
 - [ ] **S13 Diff read approved in lite** (test): find why `isDiffReadApproved` in `eval/lib/permission-prompt-server.js` refused the reviewers' reads in `lite` (transcripts of `2026-12-10T11-03__cf7f470`) and fix it.
   Failing test first in `eval/tests`. Commit.
