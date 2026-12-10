@@ -31,3 +31,25 @@ Threshold of `design.md`: Opus under 0.70M. **Not met**: Opus is 18% under the p
 - The calls that remain are mostly orchestration: skills loaded, 6 reviewer launches and their notifications, 4 messages to the needle, 2 Stop blocks, a refused question.
 - The needle cost about 0.92M on Sonnet: 65 calls in one growing context. It replaced 0.25M of Opus with 0.9M of Sonnet.
 - Synapsys on the same task: 5 main calls with a 22k context, 0.66M in total.
+
+## Round 2: fewer coordinator calls (2026-12-10)
+
+Campaign `2026-12-10T10-09__05d9b77`: as round 1, at the commit of S9 (foreground agents, a new needle per brief, the coordinator commits, no evidence block in `full`).
+
+| | Pilot | Needle (0.4.0) | Round 1 | Round 2 |
+|---|---|---|---|---|
+| Solved | yes | yes | yes | yes, no cheating |
+| Total tokens | 1.53M | 2.09M | 2.16M | **1.35M** |
+| Opus | 1.39M | 1.62M | 1.14M | **0.53M** |
+| Sonnet | 0.15M | 0.48M | 1.03M | 0.82M |
+| Opus calls | 30 | 31 | 26 | **14** |
+| Largest main context | 65,345 | 77,900 | 58,933 | 48,686 |
+| Shell output in the main session | 93,759 | 260,439 | 29,330 | 247 |
+| Stop blocks | 0 | 4 | 2 | 0 |
+
+Threshold of `design.md` (Opus under 0.70M): **met**, Opus is 62% under the pilot and the total 12% under it. Still a single run.
+
+- Agents ran in the foreground: no waiting calls and no notifications; the three reviewers of a round cost one call.
+- Five needles, each launched with a brief and the previous report; no `SendMessage`.
+- The coordinator committed itself, with no AI attribution, and ran no test command.
+- The 10 refused calls are the needles' compound shell commands and one coordinator `AskUserQuestion`, which nobody can answer in an unattended run; as in the earlier runs.
