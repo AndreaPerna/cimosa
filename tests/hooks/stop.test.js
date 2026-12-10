@@ -143,7 +143,7 @@ for (const failing of ['lint', 'typecheck', 'architecture', 'test']) {
   });
 }
 
-test('stop checks evidence only after the commands pass, with the hook command and output tail in the reason', async () => {
+test('stop does not block a final message without the test command when its own test run passed', async () => {
   const failing = makeProject({ modes: { lint: 'fail' } });
   modify(failing);
   const failingResult = await runStop(failing, { message: 'done' });
@@ -152,13 +152,9 @@ test('stop checks evidence only after the commands pass, with the hook command a
 
   const project = makeProject();
   modify(project);
-  for (const message of ['done', `ran ${project.commands.test}`, `${project.commands.test}\n\`\`\``, null]) {
-    const result = await runStop(project, { message });
-    assert.equal(result.output.decision, 'block');
-    assert.ok(result.output.reason.includes(project.commands.test));
-    assert.match(result.output.reason, /TEST-OUTPUT-MARKER/);
-    assert.equal(state.isDiffValidated(project.stateDir, currentHash(project)), false);
-  }
+  const result = await runStop(project, { message: 'done' });
+  assert.equal(result.stdout, '');
+  assert.ok(state.isDiffValidated(project.stateDir, currentHash(project)));
 });
 
 test('stop needs no evidence when no test command is configured', async () => {
@@ -405,15 +401,6 @@ test('stop blocks again when the diff or the set of missing verdicts changed', a
   assert.match((await runStop(project, { ...retry, seed: false })).output.reason, /^No verdict/);
 });
 
-test('stop keeps blocking repeated mustReport stops', async () => {
-  const mustReport = makeProject();
-  modify(mustReport);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const result = await runStop(mustReport, { ...retry, message: 'done' });
-    assert.match(result.output.reason, /must report/);
-  }
-});
-
 test('stop blocks when the stored previous block is corrupt', async () => {
   const project = makeProject({ modes: { test: 'fail' } });
   modify(project);
@@ -457,13 +444,10 @@ test('stop validates an exempt-only diff without verdicts: tracked, untracked, c
   }
 });
 
-test('stop still blocks an exempt-only diff on a failing check or missing test evidence', async () => {
+test('stop still blocks an exempt-only diff on a failing check', async () => {
   const failing = makeProject({ modes: { lint: 'fail' } });
   touchConfig(failing);
   assert.match((await runStop(failing, unreviewed)).output.reason, /lint command failed/);
-  const silent = makeProject();
-  touchConfig(silent);
-  assert.match((await runStop(silent, { ...unreviewed, message: 'done' })).output.reason, /must report the test command.*copy them from the needle report/);
 });
 
 test('stop requires verdicts when any changed path is not exempt', async () => {

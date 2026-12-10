@@ -55,7 +55,7 @@ The main session coordinates and does not read or write project code; the needle
   Failing tests first in `tests/hooks`; register the matcher in `hooks/hooks.json`. Commit.
 - [x] **S8 New needle per brief, coordinator commits** (config): `cimosa-rules`, `CORE_RULES` and `agents/needle.md`: a new needle per brief with the previous report, no `SendMessage`; the coordinator commits after the review.
   Update the tests that check these texts. Commit.
-- [ ] **S9 No evidence block in full** (logic): `stop.js` no longer blocks for missing evidence when its own test run passed.
+- [x] **S9 No evidence block in full** (logic): `stop.js` no longer blocks for missing evidence when its own test run passed.
   Failing test first in `tests/hooks/stop.test.js`. Commit.
 - [ ] **S10 Measured run, round 2** (test): dry run, then RUNS (1) `node eval/run.js --configs full --ref <commit of S9> --model claude-opus-5-5 --tasks c2-bug-ledger --reps 1`.
   Record it in `results.md` with the number of Opus calls. Commit, then decide as in S6.
