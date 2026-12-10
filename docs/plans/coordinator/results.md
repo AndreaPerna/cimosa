@@ -1,0 +1,33 @@
+# Coordinator: results
+
+## Measured run (2026-12-10)
+
+Campaign `2026-12-10T09-47__383ff05`: `full`, `c2-bug-ledger`, Opus 5.5, at the commit of S4. All three columns are single runs: an indication, not a proof.
+
+| | Pilot (no needle) | Needle (0.4.0) | Coordinator |
+|---|---|---|---|
+| Solved, hidden tests | yes | yes | yes, no cheating |
+| Total tokens | 1.53M | 2.09M | 2.16M |
+| Opus (main session) | 1.39M | 1.62M | 1.14M |
+| Sonnet (subagents) | 0.15M | 0.48M | 1.03M (needle about 0.92M, reviewers 6 × 18k) |
+| Main calls | 30 | 31 | 26 |
+| Largest main context | 65,345 | 77,900 | 58,933 |
+| Shell output in the main session | 93,759 | 260,439 | 29,330 |
+| Stop blocks | 0 | 4 | 2 |
+| Review rounds | 2 | 2 | 2 |
+
+Threshold of `design.md`: Opus under 0.70M. **Not met**: Opus is 18% under the pilot, the total is 41% over it.
+
+## Transcript checks
+
+- **No code read by the coordinator through tools or `cat`:** met. Its only reads were `Grep` on `SPEC.md`, `git diff src/` once, and the test command twice.
+- **The needle investigates:** met. One needle, continued four times (fix, yearly totals, commit), found both causes itself.
+- **The needle's reads were not denied:** met; the only refused call was an `AskUserQuestion` of the coordinator, which nobody can answer in an unattended run.
+- **Evidence copied from the report:** not met. After a Stop block for a failing test, the coordinator ran the tests itself, then got a second Stop block for the missing evidence.
+
+## Reading
+
+- The coordinator removed the code from Opus's context (shell output from 94k to 29k), but Opus tokens fell only 18%. Opus's cost is mostly the fixed part of each call: system prompt, tools, skills and rules, read again at every one of its 26 calls. With about 44k tokens per call, the number of calls matters more than what they read.
+- The calls that remain are mostly orchestration: skills loaded, 6 reviewer launches and their notifications, 4 messages to the needle, 2 Stop blocks, a refused question.
+- The needle cost about 0.92M on Sonnet: 65 calls in one growing context. It replaced 0.25M of Opus with 0.9M of Sonnet.
+- Synapsys on the same task: 5 main calls with a 22k context, 0.66M in total.

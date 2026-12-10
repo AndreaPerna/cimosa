@@ -40,6 +40,6 @@ The main session coordinates and does not read or write project code; the needle
   Update the agent test in `tests/hooks/skills.test.js`. Commit.
 - [x] **S4 Coordinator rules** (config): `cimosa-rules` and `CORE_RULES` in `session-start.js` describe the coordinator, the brief by goal, `Explore` for questions, `git diff --stat` before the full diff, and the evidence from the report; the Stop message about missing evidence says to copy it from the needle's report.
   Check the headroom of the `CORE_RULES` length test first; update the tests that check these texts. Commit.
-- [ ] **S5 Measured run** (test): dry run first, then RUNS (1) `node eval/run.js --configs full --ref <commit of S4> --model claude-opus-5-5 --tasks c2-bug-ledger --reps 1`.
+- [x] **S5 Measured run** (test): dry run first, then RUNS (1) `node eval/run.js --configs full --ref <commit of S4> --model claude-opus-5-5 --tasks c2-bug-ledger --reps 1`.
   Read the transcript for every check under "Measure" in `design.md`; record it in `results.md` with the pilot and the 0.4.0 run. Commit.
 - [ ] **S6 Decide and document** (docs): show the result to the user. If it meets the thresholds, on a yes update `test-first`, `review`, `plan-workflow`, `docs/reference.md` with R1-R5, and the changelog, then merge and release with `/cimosa:release`. Otherwise stop and discuss what to revert.
