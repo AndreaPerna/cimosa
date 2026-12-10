@@ -53,3 +53,20 @@ Threshold of `design.md` (Opus under 0.70M): **met**, Opus is 62% under the pilo
 - Five needles, each launched with a brief and the previous report; no `SendMessage`.
 - The coordinator committed itself, with no AI attribution, and ran no test command.
 - The 10 refused calls are the needles' compound shell commands and one coordinator `AskUserQuestion`, which nobody can answer in an unattended run; as in the earlier runs.
+
+## Release 0.5.0 on the three pilot tasks (2026-12-10)
+
+Campaign `2026-12-10T11-03__cf7f470`: `lite` and `full`, one run each on `c1-feature-reservations`, `c2-bug-ledger`, `c3-refactor-pipeline`, Opus 5.5. Three runs hit the account's 5-hour limit and were resumed. Against the pilot `2026-12-09T08-43__a892dea` (Cimosa before the needle). Totals in millions of tokens, Opus in brackets.
+
+| Task | Pilot `lite` | 0.5.0 `lite` | Pilot `full` | 0.5.0 `full` |
+|---|---|---|---|---|
+| c1 | 1.70 (1.70) | 1.41 (0.49) | 2.51 (2.02) | 2.70 (1.32), flagged |
+| c2 | 1.67 (1.67) | 1.05 (0.27) | 1.53 (1.39) | 0.63 (0.19) |
+| c3 | 1.49 (1.49) | 2.33 (0.36) | 3.06 (2.46) | 3.61 (0.65) |
+| **Sum** | **4.85 (4.85)** | **4.79 (1.12)** | **7.10 (5.87)** | **6.94 (2.16)** |
+
+- **Opus:** 77% less in `lite`, 63% less in `full`.
+- **Total:** about the same, 1-2% less: the tokens moved from Opus to Sonnet.
+- **Solved:** `lite` 3/3; `full` 2/3. `c1 full` passed all 16 hidden tests but is flagged: the needle changed one assertion of an existing test to match the new report columns (`On hand +Reserved +Available`). It strengthens the test, but the harness counts any change to an existing test as tampering.
+- **c3 is where Sonnet grows:** the needles used 1.97M in `lite` and 2.96M in `full`, with 30 and 22 refused shell calls (compound commands the eval permissions refuse), each followed by a retry.
+- Main calls per run: 6 to 27, against 27 to 39 in the pilot.
