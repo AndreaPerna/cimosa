@@ -20,6 +20,10 @@ The main session coordinates and does not read or write project code; the needle
 - **D7 The coordinator commits** (S8): `git add` and `git commit` by the coordinator after the review. Instead: a message to the needle.
 - **D8 No evidence block in `full`** (S9): when the Stop hook's tests pass, a missing test command in the final message no longer blocks. Instead: keep the block.
 
+- **D9 Simple shell commands for the needle** (S11): one command per call, files by Write and Edit, no `cd`, no heredocs or chains. Instead: allow compound commands in the eval.
+- **D10 Large files summarized in the reviewers' diff** (S12): over 2,000 changed lines a file is listed with name and `+/-` counts instead of its hunks. Instead: the whole diff.
+- **D11 Harness approves the diff read in `lite`** (S13): fix the project key the permission server expects. Instead: none, the `lite` reviews stay blind in the eval.
+
 ## Risks
 
 - **R1 Other ways to read** (S2, S5): `node -e`, scripts and unknown readers still read code. Limited by the rule; the measured run's transcript is checked for them.
@@ -30,6 +34,8 @@ The main session coordinates and does not read or write project code; the needle
 
 - **R6 A new needle reads again** (S8, S10): each brief pays the reading of the files again on Sonnet. Measured as Sonnet tokens in S10.
 - **R7 Long foreground waits** (S7): the main session waits for each agent; the user sees no progress meanwhile. Accepted: the needle's work is the progress.
+
+- **R8 A trick hidden in a large file** (S12): the judge sees only its name and size. Limited by the listing, which the judge can open in parts, and by the hidden tests of the eval.
 
 ## Acceptance criteria
 
@@ -59,3 +65,10 @@ The main session coordinates and does not read or write project code; the needle
   Failing test first in `tests/hooks/stop.test.js`. Commit.
 - [ ] **S10 Measured run, round 2** (test): dry run, then RUNS (1) `node eval/run.js --configs full --ref <commit of S9> --model claude-opus-5-5 --tasks c2-bug-ledger --reps 1`.
   Record it in `results.md` with the number of Opus calls. Commit, then decide as in S6.
+- [ ] **S11 Simple shell commands** (config): `agents/needle.md` gets the rule of D9.
+  Commit.
+- [ ] **S12 Large files summarized** (logic): where the reviewers' diff is built, a file over 2,000 changed lines is replaced by a line with its name and `+/-` counts; the diff says that the file can be read in the working tree.
+  Failing test first in `tests/hooks`. Commit.
+- [ ] **S13 Diff read approved in lite** (test): find why `isDiffReadApproved` in `eval/lib/permission-prompt-server.js` refused the reviewers' reads in `lite` (transcripts of `2026-12-10T11-03__cf7f470`) and fix it.
+  Failing test first in `eval/tests`. Commit.
+- [ ] **S14 Measured runs, round 3** (test): dry run, then RUNS (6) `lite,full` on the three pilot tasks at the commit of S13; record against the 0.5.0 evaluation and the pilot. Commit, then decide.
