@@ -17,7 +17,7 @@ function decideBashCommand(input) {
   if (typeof command !== 'string' || command.trim() === '') return null;
   const workingDirectory = input.cwd || process.cwd();
   const isPowerShell = input.tool_name === 'PowerShell';
-  const denyReason = findDenyReason(command, { isPowerShell, workingDirectory }) || findAiAttributionReason(command, workingDirectory, isPowerShell);
+  const denyReason = findDenyReason(command, { isPowerShell, workingDirectory, isCoordinator: typeof input.agent_type !== 'string' }) || findAiAttributionReason(command, workingDirectory, isPowerShell);
   if (denyReason) return buildPreToolUseDeny(denyReason);
   return referencesPluginData(command) ? buildPreToolUseDeny(PLUGIN_DATA_DENY_REASON) : null;
 }

@@ -4,6 +4,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { isSensitivePath } = require('./match');
 const { tokenizeBash } = require('./bash-tokenizer');
+const { loadConfig } = require('./config');
+const { getProjectRoot } = require('./state');
+const { isReviewExempt } = require('./review-exemption');
 
 const MAX_SHELL_NESTING = 2;
 const MAX_COMMIT_MESSAGE_FILE_BYTES = 1024 * 1024;
@@ -347,20 +350,41 @@ function findPublishReason(binary, args, isProductionEnvironment) {
 
 const SENSITIVE_READ_REASON = 'Reading sensitive files (.env, keys, credentials, .git) is blocked.';
 
-function findSensitiveReadReason(binary, args) {
+const COORDINATOR_READ_REASON = 'Cimosa: the coordinator does not read code. Ask the cimosa:needle subagent, which reads and changes it.';
+
+// shortcut: an existing file, resolved without following links; a link into the project from outside is not seen, upgrade with realpath if it matters.
+function isProjectCodeFile(arg, workingDirectory) {
+  try {
+    const absolute = path.resolve(workingDirectory, arg.replace(/^~(?=$|[\/])/, () => os.homedir()));
+    if (!fs.statSync(absolute).isFile()) return false;
+    const projectRoot = getProjectRoot(workingDirectory);
+    const file = path.relative(projectRoot, absolute).split(path.sep).join('/');
+    if (file.startsWith('..') || path.isAbsolute(file)) return false;
+    return !isReviewExempt({ file, oldMode: '100644', newMode: '100644' }, loadConfig(projectRoot).testPaths);
+  } catch {
+    return false;
+  }
+}
+
+const findCoordinatorReadReason = (paths, { isCoordinator, workingDirectory }) =>
+  isCoordinator && paths.some((value) => isProjectCodeFile(value, workingDirectory)) ? COORDINATOR_READ_REASON : null;
+
+function findSensitiveReadReason(binary, args, context) {
   if (!FILE_READER_COMMANDS.has(binary)) return null;
-  return args.some((arg) => !isFlag(arg) && isSensitivePath(arg)) ? SENSITIVE_READ_REASON : null;
+  const files = args.filter((arg) => !isFlag(arg));
+  return files.some(isSensitivePath) ? SENSITIVE_READ_REASON : findCoordinatorReadReason(files, context);
 }
 
 // The Select-String pattern and the -Exclude values are not files that are read.
-function findPowerShellReadReason(binary, tokens, previousTokens) {
+function findPowerShellReadReason(binary, tokens, previousTokens, context) {
   const values = readPowerShellArguments(tokens.slice(1));
   const isSearch = POWERSHELL_SEARCH_COMMANDS.has(binary);
   if (isSearch && values.pattern.length === 0) values.positional.shift();
   const isReader = isSearch || FILE_READER_COMMANDS.has(binary) || POWERSHELL_COPY_COMMANDS.has(binary);
   const isCmdletRead = isReader && [...listPathValues(values), ...values.filter, ...values.include].some(isSensitivePath);
   const isDotnetRead = DOTNET_FILE_READ.test(previousTokens.at(-1) || '') && tokens.flatMap((token) => token.split(',')).some(isSensitivePath);
-  return isCmdletRead || isDotnetRead ? SENSITIVE_READ_REASON : null;
+  if (isCmdletRead || isDotnetRead) return SENSITIVE_READ_REASON;
+  return FILE_READER_COMMANDS.has(binary) ? findCoordinatorReadReason(listPathValues(values), context) : null;
 }
 
 function extractInlineScript(binary, args) {
@@ -370,13 +394,13 @@ function extractInlineScript(binary, args) {
   return flagIndex === -1 ? '' : args.slice(flagIndex + 1).join(' ');
 }
 
-function findSegmentDenyReason(rawTokens, previousTokens, { isPowerShell, nesting, isProductionSession, workingDirectory }) {
+function findSegmentDenyReason(rawTokens, previousTokens, { isPowerShell, nesting, isProductionSession, workingDirectory, isCoordinator }) {
   const tokens = stripWrappers(rawTokens, isPowerShell);
   if (tokens.length === 0) return null;
   const binary = getBinaryName(tokens[0]);
   const args = tokens.slice(1);
   if (SHELL_COMMANDS.has(binary) || (binary === 'eval' && !isPowerShell)) {
-    const nested = { isPowerShell: POWERSHELL_COMMANDS.has(binary), isCmd: binary === 'cmd', nesting: nesting + 1, workingDirectory };
+    const nested = { isPowerShell: POWERSHELL_COMMANDS.has(binary), isCmd: binary === 'cmd', nesting: nesting + 1, workingDirectory, isCoordinator };
     return nesting < MAX_SHELL_NESTING ? findDenyReason(extractInlineScript(binary, args), nested) : null;
   }
   const isProductionEnvironment = isProductionSession || rawTokens.some((token) => PRODUCTION_ENVIRONMENT_ASSIGNMENT.test(token));
@@ -385,16 +409,16 @@ function findSegmentDenyReason(rawTokens, previousTokens, { isPowerShell, nestin
     (binary === 'git' ? findDestructiveGitReason(args) : null) ||
     (binary === 'gh' ? findDestructiveGhReason(args) : null) ||
     findPublishReason(binary, args, isProductionEnvironment) ||
-    (isPowerShell ? findPowerShellReadReason(binary, tokens, previousTokens) : findSensitiveReadReason(binary, args))
+    (isPowerShell ? findPowerShellReadReason(binary, tokens, previousTokens, { isCoordinator, workingDirectory }) : findSensitiveReadReason(binary, args, { isCoordinator, workingDirectory }))
   );
 }
 
 // R18, R19 (shell side, best effort) and R20: independent of the configured level.
-function findDenyReason(command, { isPowerShell = false, isCmd = false, nesting = 0, workingDirectory = process.cwd() } = {}) {
+function findDenyReason(command, { isPowerShell = false, isCmd = false, nesting = 0, workingDirectory = process.cwd(), isCoordinator = false } = {}) {
   const isProductionSession = isPowerShell && POWERSHELL_PRODUCTION_ASSIGNMENT.test(command);
   let previousTokens = [];
   for (const segment of tokenizeCommand(command, isPowerShell, isCmd)) {
-    const reason = findSegmentDenyReason(segment, previousTokens, { isPowerShell, nesting, isProductionSession, workingDirectory });
+    const reason = findSegmentDenyReason(segment, previousTokens, { isPowerShell, nesting, isProductionSession, workingDirectory, isCoordinator });
     if (reason) return reason;
     previousTokens = stripWrappers(segment, isPowerShell);
   }

@@ -34,7 +34,7 @@ The main session coordinates and does not read or write project code; the needle
 
 - [x] **S1 Deny file-tool reads of code** (security): `pre-file.js` as in D1.
   Failing tests first in `tests/hooks/pre-file.test.js`, at `lite` and `full`: for the main session, Read of code, a test, `package.json`, `CLAUDE.md` denied; Grep with the project root, `src/`, no path, or a `*.md` glob and no path denied; Read and Grep of `SPEC.md`, `README.md`, a plan, `.cimosa/config.json` and a file outside the project allowed; Glob unchanged. `cimosa:needle`, `Explore` and `general-purpose` unchanged; the reviewers' diff file rule unchanged. Commit.
-- [ ] **S2 Deny shell reads of code** (security): `pre-bash.js` denies the commands of `FILE_READER_COMMANDS` that name a non-exempt project file, for the main session only.
+- [x] **S2 Deny shell reads of code** (security): `pre-bash.js` denies the commands of `FILE_READER_COMMANDS` that name a non-exempt project file, for the main session only.
   Failing tests first in `tests/hooks/pre-bash.test.js`: `cat src/a.js`, `head -n 5 tests/a.test.js`, `Get-Content src/a.js` denied for the main session; `cat README.md`, `git diff`, `git status`, `node --test tests/` allowed; the same commands allowed for `cimosa:needle`. Commit.
 - [ ] **S3 Needle investigates first** (config): `agents/needle.md` takes briefs by goal, investigates before changing, and reports the cause found, the files changed, the test command with its summary lines, and open questions.
   Update the agent test in `tests/hooks/skills.test.js`. Commit.
