@@ -51,7 +51,7 @@ The main session coordinates and does not read or write project code; the needle
 - [x] **S5 Measured run** (test): dry run first, then RUNS (1) `node eval/run.js --configs full --ref <commit of S4> --model claude-opus-5-5 --tasks c2-bug-ledger --reps 1`.
   Read the transcript for every check under "Measure" in `design.md`; record it in `results.md` with the pilot and the 0.4.0 run. Commit.
 - [ ] **S6 Decide and document** (docs): show the result to the user. If it meets the thresholds, on a yes update `test-first`, `review`, `plan-workflow`, `docs/reference.md` with R1-R5, and the changelog, then merge and release with `/cimosa:release`. Otherwise stop and discuss what to revert.
-- [ ] **S7 Foreground agents** (config): a PreToolUse hook on `Agent` returns `updatedInput` with `run_in_background: false` for the main session; subagents unchanged.
+- [x] **S7 Foreground agents** (config): a PreToolUse hook on `Agent` returns `updatedInput` with `run_in_background: false` for the main session; subagents unchanged.
   Failing tests first in `tests/hooks`; register the matcher in `hooks/hooks.json`. Commit.
 - [ ] **S8 New needle per brief, coordinator commits** (config): `cimosa-rules`, `CORE_RULES` and `agents/needle.md`: a new needle per brief with the previous report, no `SendMessage`; the coordinator commits after the review.
   Update the tests that check these texts. Commit.

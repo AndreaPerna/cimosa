@@ -19,6 +19,7 @@ test('hooks.json registers the expected events, matchers and timeouts in exec fo
     ['UserPromptSubmit', null, 'turn-start.js', 30],
     ['PreToolUse', 'Bash|PowerShell|Monitor', 'pre-bash.js', 10],
     ['PreToolUse', 'Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob', 'pre-file.js', 10],
+    ['PreToolUse', 'Agent', 'pre-agent.js', 10],
     ['PostToolUse', 'Edit|Write|MultiEdit', 'post-edit.js', 60],
     ['PostToolUse', 'SubagentHandback', 'post-handback.js', 10],
     ['SubagentStart', judgeMatcher, 'subagent-start.js', 30],
@@ -46,7 +47,7 @@ test('only the PreToolUse security hooks block the action when they fail', () =>
 
 const sampleInputs = ['', 'not json', '{}', '{"cwd":"C:\\\\x","tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'];
 
-const implementedHooks = ['session-start.js', 'pre-bash.js', 'pre-file.js'];
+const implementedHooks = ['session-start.js', 'pre-bash.js', 'pre-file.js', 'pre-agent.js'];
 const noOpHooks = registered.filter((hook) => !implementedHooks.some((name) => hook.args[0].endsWith(name)));
 for (const hook of noOpHooks) {
   const scriptPath = hook.args[0].replace('${CLAUDE_PLUGIN_ROOT}', pluginRoot);
