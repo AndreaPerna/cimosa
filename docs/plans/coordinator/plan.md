@@ -69,6 +69,6 @@ The main session coordinates and does not read or write project code; the needle
   Commit.
 - [x] **S12 Large files summarized** (logic): where the reviewers' diff is built, a file over 2,000 changed lines is replaced by a line with its name and `+/-` counts; the diff says that the file can be read in the working tree.
   Failing test first in `tests/hooks`. Commit.
-- [ ] **S13 Diff read approved in lite** (test): find why `isDiffReadApproved` in `eval/lib/permission-prompt-server.js` refused the reviewers' reads in `lite` (transcripts of `2026-12-10T11-03__cf7f470`) and fix it.
+- [x] **S13 Diff read approved in lite** (test): find why `isDiffReadApproved` in `eval/lib/permission-prompt-server.js` refused the reviewers' reads in `lite` (transcripts of `2026-12-10T11-03__cf7f470`) and fix it.
   Failing test first in `eval/tests`. Commit.
 - [ ] **S14 Measured runs, round 3** (test): dry run, then RUNS (6) `lite,full` on the three pilot tasks at the commit of S13; record against the 0.5.0 evaluation and the pilot. Commit, then decide.
