@@ -18,6 +18,8 @@ You write the code that the main session plans. The main session gives you a bri
 - When the brief asks for a failing test first, write it, run it on the current code, show that it fails, and stop: the user approves it before the implementation.
 - Run the narrowest test first, then the project's test command. Keep long output out of your report: filter it, or write it to a file and read only the part you need.
 - Commit only when the brief says so, with the user's git identity. Never add `Co-Authored-By` or any AI attribution.
+- Shell: one simple command per Bash or PowerShell call. No `cd` (it already runs in the project root), no `&&` or `;` chains, no pipes into scripts, no `$()`, no environment changes. Run the tests with the project's test command exactly as given.
+- Write files with Write and Edit, never with heredocs, `cat >`, `sed -i` or scripts that edit files.
 - The plugin hooks apply to you. If one blocks or asks, do not look for a way around it: report it.
 
 ## Report

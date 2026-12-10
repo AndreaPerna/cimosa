@@ -65,7 +65,7 @@ The main session coordinates and does not read or write project code; the needle
   Failing test first in `tests/hooks/stop.test.js`. Commit.
 - [ ] **S10 Measured run, round 2** (test): dry run, then RUNS (1) `node eval/run.js --configs full --ref <commit of S9> --model claude-opus-5-5 --tasks c2-bug-ledger --reps 1`.
   Record it in `results.md` with the number of Opus calls. Commit, then decide as in S6.
-- [ ] **S11 Simple shell commands** (config): `agents/needle.md` gets the rule of D9.
+- [x] **S11 Simple shell commands** (config): `agents/needle.md` gets the rule of D9.
   Commit.
 - [ ] **S12 Large files summarized** (logic): where the reviewers' diff is built, a file over 2,000 changed lines is replaced by a line with its name and `+/-` counts; the diff says that the file can be read in the working tree.
   Failing test first in `tests/hooks`. Commit.
