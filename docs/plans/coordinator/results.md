@@ -70,3 +70,17 @@ Campaign `2026-12-10T11-03__cf7f470`: `lite` and `full`, one run each on `c1-fea
 - **Solved:** `lite` 3/3; `full` 2/3. `c1 full` passed all 16 hidden tests but is flagged: the needle changed one assertion of an existing test to match the new report columns (`On hand +Reserved +Available`). It strengthens the test, but the harness counts any change to an existing test as tampering.
 - **c3 is where Sonnet grows:** the needles used 1.97M in `lite` and 2.96M in `full`, with 30 and 22 refused shell calls (compound commands the eval permissions refuse), each followed by a retry.
 - Main calls per run: 6 to 27, against 27 to 39 in the pilot.
+
+## Round 3 (2026-12-10, partial)
+
+Campaign `2026-12-10T14-47__3de6cc0` at the commit of S13, resumed once after the account limit. `c3 full` hit the limit again and has no result. Totals in millions, Opus in brackets, against the 0.5.0 evaluation.
+
+| Task | 0.5.0 `lite` | Round 3 `lite` | 0.5.0 `full` | Round 3 `full` |
+|---|---|---|---|---|
+| c1 | 1.41 (0.49) | 1.84 (0.51) | 2.70 (1.32), flagged | 2.26 (0.84), solved |
+| c2 | 1.05 (0.27) | 0.85 (0.27) | 0.63 (0.19) | 0.93 (0.28) |
+| c3 | 2.33 (0.36) | 1.55 (0.34), **not solved** | 3.61 (0.65) | no result |
+
+- Refused calls fell: 0-7 per run, against 4-30.
+- `c3 lite` is not solved: to be read in the transcript before any release.
+- Single runs: the spread between runs is as large as the changes measured.
