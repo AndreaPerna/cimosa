@@ -100,3 +100,9 @@ Campaign `2026-12-11T08-56__2d993f5`, `c3-refactor-pipeline`, `lite` and `full`,
 - Same violation in both runs: `src/index.js` injects `errors` into the output steps' value.
 - In `full` the reviewers now read `SPEC.md`, and one `reviewer-correctness` round named the rule "travels in the value", yet all three verdicts were PASS. The prompt change did not stop it.
 - `c3` has now failed 4 runs out of 4 since round 3, after 2 out of 2 solved in the pilot and in 0.5.0. Single runs, so chance is possible, but a change of round 3 that shapes the needle's design (S11 forbids it scripts and compound commands, the usual way to try the steps by hand) is the first suspect.
+
+## Experiment: c3 without the simple shell command rule (2026-12-11)
+
+Campaign `2026-12-11T09-05__7b3ce03`, branch `eval-no-s11` (round 4 with the S11 rule removed from `agents/needle.md`): `lite` and `full` both 4/6 hidden tests, the same injection of `errors` in `src/index.js`. S11 is not the cause.
+
+Across all `c3` runs the task hash is the same (`deff81a129`). Every solved run (pilot and 0.5.0, 4 runs) used Claude Code 2.1.336; every failed run (rounds 3, 4 and this experiment, 6 runs) used 2.1.341. The plugin changed at the same time (S11-S13, S15), so the two causes are not separated. The run that would separate them, 0.5.0 (`cf7f470`) on 2.1.341, was not made: the user stopped here.
