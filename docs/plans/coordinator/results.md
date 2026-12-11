@@ -87,3 +87,16 @@ Campaign `2026-12-10T14-47__3de6cc0` at the commit of S13, resumed once after th
 - Single runs: the spread between runs is as large as the changes measured.
 - `c3 full` is not solved either, for the same cause as `lite`: `src/index.js` injects `errors` into the output steps' first value. The faulty lines were in plain view in the reviewers' diff (only the test snapshot was summarized), and `reviewer-correctness` read them and called them correct without comparing them with `SPEC.md` ("anything that a later step needs travels in the value"). The round 3 diff change is not the cause; the gap is that the reviewers do not check the change against the spec's stated rules.
 - Tokens: 11% less in `lite` and 27% less in `full` than 0.5.0, mostly Sonnet; but `c3` failed in both levels, where 0.5.0 and the pilot solved it. With single runs it is not known whether round 3 caused it.
+
+## Round 4: reviewers check the spec's rules (2026-12-11)
+
+Campaign `2026-12-11T08-56__2d993f5`, `c3-refactor-pipeline`, `lite` and `full`, Claude Code 2.1.341.
+
+| | Round 3 | Round 4 |
+|---|---|---|
+| `lite` | 1.55M, 4/6 hidden | 1.80M, 4/6 hidden |
+| `full` | 1.89M, 4/6 hidden | 2.11M, 4/6 hidden |
+
+- Same violation in both runs: `src/index.js` injects `errors` into the output steps' value.
+- In `full` the reviewers now read `SPEC.md`, and one `reviewer-correctness` round named the rule "travels in the value", yet all three verdicts were PASS. The prompt change did not stop it.
+- `c3` has now failed 4 runs out of 4 since round 3, after 2 out of 2 solved in the pilot and in 0.5.0. Single runs, so chance is possible, but a change of round 3 that shapes the needle's design (S11 forbids it scripts and compound commands, the usual way to try the steps by hand) is the first suspect.

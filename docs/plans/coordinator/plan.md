@@ -76,4 +76,4 @@ The main session coordinates and does not read or write project code; the needle
 - [ ] **S14 Measured runs, round 3** (test): dry run, then RUNS (6) `lite,full` on the three pilot tasks at the commit of S13; record against the 0.5.0 evaluation and the pilot. Commit, then decide.
 - [x] **S15 Reviewers check the spec's rules** (config): `agents/reviewer-correctness.md` and `agents/reviewer-tests.md` as in D12.
   Update the tests that check these texts. Commit.
-- [ ] **S16 Measured runs, round 4** (test): RUNS (2) `lite,full` on `c3-refactor-pipeline` at the commit of S15; record against round 3. Commit, then decide.
+- [x] **S16 Measured runs, round 4** (test): RUNS (2) `lite,full` on `c3-refactor-pipeline` at the commit of S15; record against round 3. Commit, then decide.
