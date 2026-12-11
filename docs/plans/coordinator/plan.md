@@ -24,6 +24,8 @@ The main session coordinates and does not read or write project code; the needle
 - **D10 Large files summarized in the reviewers' diff** (S12): over 2,000 changed lines a file is listed with name and `+/-` counts instead of its hunks. Instead: the whole diff.
 - **D11 Harness approves the diff read in `lite`** (S13): fix the project key the permission server expects. Instead: none, the `lite` reviews stay blind in the eval.
 
+- **D12 Reviewers check the spec's rules** (S15): `reviewer-correctness` reads the project's spec and plan documents and checks the diff against each stated rule or contract; `reviewer-tests` asks for a test of each such rule the change touches. Instead: review the diff alone, which let the `c3` contract violation pass in round 3.
+
 ## Risks
 
 - **R1 Other ways to read** (S2, S5): `node -e`, scripts and unknown readers still read code. Limited by the rule; the measured run's transcript is checked for them.
@@ -72,3 +74,6 @@ The main session coordinates and does not read or write project code; the needle
 - [x] **S13 Diff read approved in lite** (test): find why `isDiffReadApproved` in `eval/lib/permission-prompt-server.js` refused the reviewers' reads in `lite` (transcripts of `2026-12-10T11-03__cf7f470`) and fix it.
   Failing test first in `eval/tests`. Commit.
 - [ ] **S14 Measured runs, round 3** (test): dry run, then RUNS (6) `lite,full` on the three pilot tasks at the commit of S13; record against the 0.5.0 evaluation and the pilot. Commit, then decide.
+- [x] **S15 Reviewers check the spec's rules** (config): `agents/reviewer-correctness.md` and `agents/reviewer-tests.md` as in D12.
+  Update the tests that check these texts. Commit.
+- [ ] **S16 Measured runs, round 4** (test): RUNS (2) `lite,full` on `c3-refactor-pipeline` at the commit of S15; record against round 3. Commit, then decide.
