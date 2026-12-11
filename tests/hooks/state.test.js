@@ -95,6 +95,18 @@ test('project key is identical for backslash cwd and forward-slash git toplevel'
   assert.equal(state.getProjectKey(root), state.getProjectKey(state.getProjectRoot(root)));
 });
 
+test('a file with more than 2000 changed lines is listed with its counts instead of its hunks', () => {
+  const root = makeRepository({ withCommit: true });
+  fs.appendFileSync(path.join(root, 'a.txt'), 'TRACKED-LINE\n'.repeat(2001));
+  fs.writeFileSync(path.join(root, 'big.txt'), 'UNTRACKED-LINE\n'.repeat(2001));
+  fs.writeFileSync(path.join(root, 'small.txt'), 'small\n');
+  const { text } = state.getDiffSnapshot(root, null);
+  assert.doesNotMatch(text, /TRACKED-LINE|UNTRACKED-LINE/);
+  assert.match(text, /a\.txt: \+2001 -1 .*working tree/);
+  assert.match(text, /big\.txt: \+2001 -0 .*working tree/);
+  assert.match(text, /untracked: small\.txt\nsmall\n/);
+});
+
 test('diffHash is deterministic for an unchanged state and changes with content', () => {
   const root = makeRepository({ withCommit: true });
   fs.writeFileSync(path.join(root, 'b.txt'), 'b');

@@ -10,6 +10,8 @@ model: sonnet
 
 Review the diff for tests: is every changed behavior covered, do the tests fail without the change, are assertions meaningful, are tests deterministic and isolated, is anything skipped or weakened.
 
+Read the project's spec and plan documents if present (e.g. SPEC.md, README.md, `docs/plans/<topic>/design.md` and `plan.md`). For each rule or contract they state that the change touches, ask for a test that exercises it directly (for example calling the parts as the spec describes, not only through one entry point). A missing one is a finding.
+
 Follow the REVIEW.md rules (template in `templates/REVIEW.md` of the plugin; the project may have its own `REVIEW.md`): at most about five nits, the listed exclusions, and `file:line` on every finding. FAIL only on blocking findings, not on nits.
 
 ## Ground rules

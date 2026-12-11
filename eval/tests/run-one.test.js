@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { loadTask } = require('../lib/task');
-const { runOne, determineStatus, buildPluginMetrics, buildQualityMetrics } = require('../lib/run-one');
+const { runOne, determineStatus, buildPluginMetrics, buildQualityMetrics, usesPermissionPrompt } = require('../lib/run-one');
 
 const fixtures = path.join(__dirname, 'fixtures');
 const fakeClaude = path.join(fixtures, 'fake-claude.js');
@@ -221,4 +221,8 @@ test('a run that ended on a released Stop is gate-unsatisfied even without plugi
   const released = plugin([stopLine('block'), stopLine('warn')]);
   assert.equal(buildQualityMetrics(grade, 'completed', { subtype: 'success' }, released, { expectVisiblePass: true }).solved, false);
   assert.equal(buildQualityMetrics(grade, 'completed', { subtype: 'success' }, released, { expectVisiblePass: false }).solved, true);
+});
+
+test('the permission prompt server runs wherever the plugin runs, so the lite reviewers can read the diff file', () => {
+  assert.deepEqual(['none', 'lite', 'full'].map(usesPermissionPrompt), [false, true, true]);
 });

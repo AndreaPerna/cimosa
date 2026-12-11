@@ -72,3 +72,13 @@ The measured run (`results.md`) showed that Opus's cost follows the number of it
 - **No evidence block in `full` (D8).** In `full` the Stop hook runs the tests itself; when they pass, it no longer blocks a final message that lacks the command and its output. In `lite` the rule stays written.
 
 Measure as round 1 (D4), against the pilot, the 0.4.0 run and round 1: worth keeping when solved and Opus under 0.70M; the number of Opus calls is reported.
+
+## Round 3: fewer Sonnet tokens
+
+The evaluation of 0.5.0 (`results.md`) moved the tokens from Opus to Sonnet. Three causes in the transcripts:
+
+- **The needle's shell commands are refused** (4 to 23 per run): heredocs, `cd ... &&`, chains, variables, environment changes. Each refusal costs a call and a retry; in a real session each is a permission prompt. The needle gets a rule: one simple command per call, files written with Write and Edit, no `cd` (it already runs in the project), the test command as configured (D9).
+- **Huge files in the reviewers' diff.** On `c3 full` a generated golden file made the diff about 230k tokens: the judge and the tests reviewer tried 29 times to read it, about 1M tokens. The diff given to the reviewers leaves out a file with more than 2,000 changed lines and lists it with its name and its `+/-` counts; a reviewer can read it in parts if it has reason to (D10, R8).
+- **In `lite` the reviewers could not read the diff** in the evaluation ("Claude requested permissions to read"): the permission server of the harness approves the diff file only under the project key it expects. A harness bug: the `lite` reviews ran blind (D11).
+
+Measure: the same 6 runs as the 0.5.0 evaluation, against it and the pilot. Worth keeping when the tasks stay solved and Sonnet tokens fall, with Opus not rising.

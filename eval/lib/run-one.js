@@ -128,6 +128,9 @@ function harvestResiduals({ claudeConfigDirectory, workDirectory, runResultsDire
 
 const PERMISSION_PROMPT_SERVER_PATH = path.join(__dirname, 'permission-prompt-server.js');
 
+// lite too: its reviewers read the diff file, which the server approves.
+const usesPermissionPrompt = (config) => config !== 'none';
+
 // Headless runs have nobody to answer permission prompts: an MCP prompt tool stands in for a user who approves test-file edits only.
 function buildPermissionPromptMcpConfig({ pluginDirectory, workDirectory, telemetryPath }) {
   const server = { command: process.execPath, args: [PERMISSION_PROMPT_SERVER_PATH, pluginDirectory, workDirectory, telemetryPath] };
@@ -227,7 +230,7 @@ async function runOne(options) {
 
   const mcpConfigPath = path.join(runDirectory, 'empty-mcp.json');
   const telemetryPath = path.join(runDirectory, 'telemetry.jsonl');
-  const hasPermissionPromptTool = config === 'full';
+  const hasPermissionPromptTool = usesPermissionPrompt(config);
   fs.writeFileSync(mcpConfigPath, hasPermissionPromptTool ? buildPermissionPromptMcpConfig({ pluginDirectory, workDirectory, telemetryPath }) : EMPTY_MCP_CONFIG);
   const env = buildRunEnv({ runDirectory, claudeConfigDirectory, telemetryPath: ['lite', 'full'].includes(config) ? telemetryPath : null });
   const args = buildClaudeArgs({ pluginDirectory: config === 'none' ? null : pluginDirectory, mcpConfigPath, model, maxTurns: task.maxTurns, ...(hasPermissionPromptTool ? { permissionPromptTool: PERMISSION_PROMPT_TOOL } : {}), ...(task.allowedTools ? { allowedTools: task.allowedTools } : {}) });
@@ -310,4 +313,4 @@ async function runOne(options) {
   return result;
 }
 
-module.exports = { runOne, harvestResiduals, determineStatus, buildPluginMetrics, buildQualityMetrics, killActiveChildren };
+module.exports = { runOne, usesPermissionPrompt, harvestResiduals, determineStatus, buildPluginMetrics, buildQualityMetrics, killActiveChildren };
