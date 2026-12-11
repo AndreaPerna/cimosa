@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1 (2026-12-11)
+
+### Changed
+
+- **The needle uses simple commands.** One shell command per call, files written with Write and Edit, no `cd`, chains or heredocs: fewer permission prompts and refused calls.
+- **Large files are summarized for the reviewers.** A file with more than 2,000 changed lines appears in the reviewers' diff with its name and line counts instead of its content; they can read it in the working tree. This avoids hundreds of thousands of tokens on large generated files.
+- **The reviewers check the change against the spec.** `reviewer-correctness` reads the project's spec and plan documents and fails a change that breaks a stated rule; `reviewer-tests` asks for a direct test of each such rule.
+
 ## 0.5.0 (2026-12-10)
 
 ### Changed
