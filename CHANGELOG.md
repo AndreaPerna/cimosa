@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **An approved plan runs to the end.** After the user approves a `plan-workflow` plan, the coordinator runs every step without stopping or asking again, and the plan's approval covers the `test-first` approvals for its tests. It stops only for a blocker, an unfixable failing check, a decision that belongs to the user, or a review verdict that needs a design change.
+
 ## 0.5.1 (2026-12-11)
 
 ### Changed
