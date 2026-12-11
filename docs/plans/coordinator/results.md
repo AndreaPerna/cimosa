@@ -71,16 +71,19 @@ Campaign `2026-12-10T11-03__cf7f470`: `lite` and `full`, one run each on `c1-fea
 - **c3 is where Sonnet grows:** the needles used 1.97M in `lite` and 2.96M in `full`, with 30 and 22 refused shell calls (compound commands the eval permissions refuse), each followed by a retry.
 - Main calls per run: 6 to 27, against 27 to 39 in the pilot.
 
-## Round 3 (2026-12-10, partial)
+## Round 3 (2026-12-10 and 11)
 
-Campaign `2026-12-10T14-47__3de6cc0` at the commit of S13, resumed once after the account limit. `c3 full` hit the limit again and has no result. Totals in millions, Opus in brackets, against the 0.5.0 evaluation.
+Campaign `2026-12-10T14-47__3de6cc0` at the commit of S13, resumed once after the account limit. `c3 full` hit the limit again and was resumed on 2026-12-11 with Claude Code 2.1.341 instead of 2.1.336. Totals in millions, Opus in brackets, against the 0.5.0 evaluation.
 
 | Task | 0.5.0 `lite` | Round 3 `lite` | 0.5.0 `full` | Round 3 `full` |
 |---|---|---|---|---|
 | c1 | 1.41 (0.49) | 1.84 (0.51) | 2.70 (1.32), flagged | 2.26 (0.84), solved |
 | c2 | 1.05 (0.27) | 0.85 (0.27) | 0.63 (0.19) | 0.93 (0.28) |
-| c3 | 2.33 (0.36) | 1.55 (0.34), **not solved** | 3.61 (0.65) | no result |
+| c3 | 2.33 (0.36) | 1.55 (0.34), **not solved** | 3.61 (0.65) | 1.89 (0.35), **not solved** |
+| **Sum** | **4.79 (1.12)**, 3/3 | **4.24 (1.12)**, 2/3 | **6.94 (2.16)**, 2/3 | **5.08 (1.47)**, 2/3 |
 
 - Refused calls fell: 0-7 per run, against 4-30.
 - `c3 lite` is not solved: 4 of 6 hidden tests. The needle passed the errors to the output steps by injecting them in `src/index.js` instead of carrying them in the value, against the contract of `SPEC.md`; the visible tests only chain the input steps, so only the hidden tests chain the output steps and fail. A design error of the run, not caused by the round 3 changes; in `lite` no review is required.
 - Single runs: the spread between runs is as large as the changes measured.
+- `c3 full` is not solved either: 4 of 6 hidden tests, 226/226 visible, all three reviewers PASS. Its cause is not read yet.
+- Tokens: 11% less in `lite` and 27% less in `full` than 0.5.0, mostly Sonnet; but `c3` failed in both levels, where 0.5.0 and the pilot solved it. With single runs it is not known whether round 3 caused it.
