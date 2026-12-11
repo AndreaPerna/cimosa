@@ -82,5 +82,5 @@ Campaign `2026-12-10T14-47__3de6cc0` at the commit of S13, resumed once after th
 | c3 | 2.33 (0.36) | 1.55 (0.34), **not solved** | 3.61 (0.65) | no result |
 
 - Refused calls fell: 0-7 per run, against 4-30.
-- `c3 lite` is not solved: to be read in the transcript before any release.
+- `c3 lite` is not solved: 4 of 6 hidden tests. The needle passed the errors to the output steps by injecting them in `src/index.js` instead of carrying them in the value, against the contract of `SPEC.md`; the visible tests only chain the input steps, so only the hidden tests chain the output steps and fail. A design error of the run, not caused by the round 3 changes; in `lite` no review is required.
 - Single runs: the spread between runs is as large as the changes measured.
