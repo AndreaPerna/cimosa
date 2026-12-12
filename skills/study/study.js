@@ -2,6 +2,9 @@
 // Adapted from skills/plan-workflow/preview.js (R3): the parser and the line-numbered errors follow parsePlan.
 // Usage (S3): node study.js <study.md> [--no-open]
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const KINDS = ['data', 'logic', 'ui', 'test', 'config', 'docs', 'security'];
 const CAPS = { areas: 8, concepts: 30, links: 60 };
 const GROUPS = { Areas: 'A', Concepts: 'C', Links: 'L' };
@@ -93,7 +96,7 @@ function parseStudy(source) {
 
   lines.forEach((line, index) => {
     const section = sections.at(-1);
-    const letter = GROUPS[section.title];
+    const letter = Object.hasOwn(GROUPS, section.title) ? GROUPS[section.title] : undefined;
     const indented = /^\s/.test(line) || line === '';
     if (!indented) item = null;
     if (/^# /.test(line) && !title) {
@@ -110,6 +113,8 @@ function parseStudy(source) {
       const parsed = parseItem(line, index, letter);
       items[letter].push(parsed);
       item = letter === 'C' ? parsed : null;
+    } else if (letter && /^[-*+] \*\*/.test(line)) {
+      throw lineError(index, `this item has no valid code (A1, C1 or L1): "${line.slice(0, 40)}"`);
     } else if (item) {
       const list = /^\s*(Files|Sources):\s*(.*)$/.exec(line);
       if (list) item[list[1].toLowerCase()].push(...list[2].split(', ').map((part) => part.trim()).filter(Boolean));
@@ -129,8 +134,15 @@ function parseStudy(source) {
     concepts: items.C.map(({ lines: body, index, ...rest }) => ({ ...rest, details: toBlocks(body) })),
     links: items.L.map(({ index, ...rest }) => rest),
     path,
-    sections: sections.slice(1).filter((section) => !GROUPS[section.title]).map((section) => ({ title: section.title, body: toBlocks(section.lines) })).filter((section) => section.body.length > 0),
+    sections: sections.slice(1).filter((section) => !Object.hasOwn(GROUPS, section.title)).map((section) => ({ title: section.title, body: toBlocks(section.lines) })).filter((section) => section.body.length > 0),
   };
 }
 
-module.exports = { parseStudy };
+// Same as preview.js: the JSON goes into the page with "<" escaped, so no text can close the script tag.
+function renderPage(study, studyPath) {
+  const template = fs.readFileSync(path.join(__dirname, 'study.html'), 'utf8');
+  const data = JSON.stringify({ ...study, studyPath }).replaceAll('<', '\\u003c');
+  return template.replace('__STUDY__', () => data);
+}
+
+module.exports = { parseStudy, renderPage };

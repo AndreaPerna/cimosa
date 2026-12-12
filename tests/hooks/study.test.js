@@ -1,7 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseStudy } = require('../../skills/study/study');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { parseStudy, renderPage } = require('../../skills/study/study');
 
 const example = `# Study: Payment flow
 Scope: codebase src/payments
@@ -88,10 +91,100 @@ test('the caps themselves are allowed', () => {
   assert.equal(study.links.length, 60);
 });
 
+test('a heading named like an Object property is free text', () => {
+  const study = parseStudy('# Study: X\n## Areas\n- **A1 A**: a.\n## Concepts\n- **C1 C** (A1, ui): c.\n## constructor\n- **C9 no** text\n');
+  assert.deepEqual(study.sections, [{ title: 'constructor', body: [{ items: ['**C9 no** text'] }] }]);
+});
+
+test('error: a bold bullet that is not a coded item', () => {
+  assert.throws(() => parseStudy(base(A1, '- **C1x C** (A1, ui): c.')), /^Error: line 5: /);
+});
+
+test('error: an item under the wrong section', () => {
+  assert.throws(() => parseStudy(base(A1, C1, '- **C1 C** (A1, ui): c.')), /^Error: line 7: C1 does not belong in "## Links"/);
+});
+
+test('a BOM and CRLF line ends parse like plain text', () => {
+  assert.deepEqual(parseStudy(`﻿${example.replaceAll('\n', '\r\n')}`), parseStudy(example));
+});
+
+test('Files splits on a comma and a space', () => {
+  const study = parseStudy('# Study: X\n## Areas\n- **A1 A**: a.\n## Concepts\n- **C1 C** (A1, ui): c.\n  Files: a.ts:12-30, b.ts\n');
+  assert.deepEqual(study.concepts[0].files, ['a.ts:12-30', 'b.ts']);
+});
+
 test('hostile text stays as plain strings', () => {
   const hostile = '</script><img src=x onerror=alert(1)>';
   const study = parseStudy(`# Study: ${hostile}\n## Areas\n- **A1 A**: ${hostile}\n## Concepts\n- **C1 C** (A1, ui): ${hostile}\n  Sources: javascript:alert(1), ${hostile}\n`);
   assert.equal(study.title, hostile);
   assert.deepEqual(study.concepts[0].sources, ['javascript:alert(1)', hostile]);
   assert.equal(study.areas[0].text, hostile);
+});
+
+// S2: the page
+const skillsDir = path.join(__dirname, '..', '..', 'skills');
+const studyHtml = fs.readFileSync(path.join(skillsDir, 'study', 'study.html'), 'utf8');
+const planHtml = fs.readFileSync(path.join(skillsDir, 'plan-workflow', 'preview.html'), 'utf8');
+const policyOf = (html) => /<meta http-equiv="Content-Security-Policy" content="[^"]*">/.exec(html)?.[0];
+
+test('the page has the same CSP as the plan page, before any style', () => {
+  assert.ok(policyOf(studyHtml));
+  assert.equal(policyOf(studyHtml), policyOf(planHtml));
+  assert.ok(studyHtml.indexOf(policyOf(studyHtml)) < studyHtml.indexOf('<style'));
+});
+
+test('the page loads nothing and writes no HTML', () => {
+  assert.doesNotMatch(studyHtml, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\b|@import/);
+  assert.doesNotMatch(studyHtml, /\b(src|href)\s*=|url\((?!#)/);
+  assert.deepEqual(studyHtml.match(/https?:[^'"\s]*/g), ['http://www.w3.org/2000/svg']);
+  assert.match(studyHtml, /^<!doctype html>\s*<!--[^>]*skills\/plan-workflow\/preview\.html/);
+});
+
+test('the page has one __STUDY__ placeholder and renderPage fills it with escaped JSON', () => {
+  assert.equal(studyHtml.split('__STUDY__').length, 2);
+  const hostile = '</script><b>';
+  const study = parseStudy(`# Study: ${hostile}\n## Areas\n- **A1 A**: a.\n## Concepts\n- **C1 C** (A1, ui): $& c.\n`);
+  const page = renderPage(study, 'docs/study/x/study.md');
+  assert.ok(!page.includes('__STUDY__'));
+  assert.equal(page.split('</script>').length, studyHtml.split('</script>').length);
+  const json = />(\{.*\})<\/script>/.exec(page)[1];
+  assert.deepEqual(JSON.parse(json), { ...study, studyPath: 'docs/study/x/study.md' });
+  assert.match(json, /\\u003c\/script>/);
+});
+
+test('the plan-preview opener is not in study.js yet (S3), so only the CSP is compared', { todo: 'compare openerFor once S3 adds it' }, () => {});
+
+// R4: the layout is a pure function in the page; run it on a 8-area, 30-concept, 60-link study.
+function bigStudy() {
+  const kinds = ['data', 'logic', 'ui', 'test', 'config', 'docs', 'security'];
+  const areas = Array.from({ length: 8 }, (_, i) => `- **A${i + 1} Area ${i + 1}**: a.`).join('\n');
+  const concepts = Array.from({ length: 30 }, (_, i) => `- **C${i + 1} Concept ${i + 1}** (A${(i % 8) + 1}, ${kinds[i % 7]}): c.`).join('\n');
+  const links = Array.from({ length: 60 }, (_, i) => `- **L${i + 1}** C${(i % 30) + 1} -> C${((i * 7 + 3) % 30) + 1}: link ${i + 1}.`).join('\n');
+  return parseStudy(`# Study: Big\nPath: C1, C5, C9\n## Areas\n${areas}\n## Concepts\n${concepts}\n## Links\n${links}\n`);
+}
+const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+test('the layout puts no two islands or nodes on top of each other', () => {
+  const code = /\/\/ layout:start\r?\n(.*?)\/\/ layout:end/s.exec(studyHtml)[1];
+  const { nodes, islands, pad } = new Function(`${code}; return layout;`)()(bigStudy());
+  const boxes = Object.entries(nodes).map(([id, [x, y]]) => [id, [x - pad / 2, y - pad / 2, x + pad / 2, y + pad / 2]]);
+  assert.equal(boxes.length, 30);
+  for (const [i, [a, boxA]] of boxes.entries()) {
+    for (const [b, boxB] of boxes.slice(i + 1)) assert.ok(!overlap(boxA, boxB), `${a} and ${b} overlap`);
+  }
+  for (const [i, a] of islands.entries()) {
+    for (const b of islands.slice(i + 1)) assert.ok(!overlap(a.box, b.box), `${a.id} and ${b.id} overlap`);
+  }
+  for (const [id, box] of boxes) {
+    const island = islands.find((it) => it.id === bigStudy().concepts.find((c) => c.id === id).area);
+    assert.ok(box[0] >= island.box[0] && box[1] >= island.box[1] && box[2] <= island.box[2] && box[3] <= island.box[3], `${id} is outside its island`);
+  }
+});
+
+test('writes the smoke page to the temp folder', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-study-smoke-'));
+  const page = path.join(folder, 'study.html');
+  fs.writeFileSync(page, renderPage(bigStudy(), 'docs/study/big/study.md'));
+  console.log(`smoke page: ${page}`);
+  assert.ok(fs.statSync(page).size > 0);
 });

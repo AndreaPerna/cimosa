@@ -1,0 +1,484 @@
+<!doctype html>
+<!-- Adapted from skills/plan-workflow/preview.html (R3): keep the CSP, tones and drawings in step with it. The islands, hulls and link curves are new. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --mat: #e3ebe7; --grid: #b9cac2; --panel: #fbfdfc; --ink: #1d2322; --soft: #56625e; --line: #ccd8d2;
+  --thread: #c0392f; --pick: #dcefe5; --label: #fff;
+  --pad-top: #fdfefd; --pad-light: #dfe7e3; --pad-dark: #bccbc4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mat: #1b2422; --grid: #33433e; --panel: #232d2a; --ink: #eef4f1; --soft: #a9b8b2; --line: #3c4b46;
+    --thread: #ff8378; --pick: #2f4a3f; --label: #2b3733;
+    --pad-top: #4b5b55; --pad-light: #3b4944; --pad-dark: #2b3733;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(310px, 1fr); grid-template-rows: minmax(0, 1fr);
+  background: var(--mat); color: var(--ink); font: 15px/1.5 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, p, ul, ol, pre { margin: 0; }
+h1 { font-size: 25px; line-height: 1.2; letter-spacing: -.015em; }
+h2 { font-size: 20px; line-height: 1.25; }
+h3 { font-size: 15px; }
+p, li { white-space: pre-line; }
+ul, ol { padding-left: 19px; }
+code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+pre { padding: 8px 10px; border-radius: 8px; background: var(--mat); white-space: pre-wrap; }
+button, textarea { font: inherit; color: inherit; }
+button, summary { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--thread); outline-offset: 2px; }
+.blocks > * + * { margin-top: 8px; }
+
+.scene { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.intro { padding: 22px 26px 8px; flex: none; }
+.intro p { max-width: 62ch; margin-top: 5px; color: var(--soft); }
+.stage { flex: 1; min-height: 0; overflow: auto; }
+#map { display: block; width: 100%; height: 100%; }
+.hull { fill: var(--label); fill-opacity: .35; stroke: var(--soft); stroke-width: 1.6; stroke-dasharray: 7 6; }
+.island-name { fill: var(--ink); font-size: 17px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: var(--mat); stroke-width: 4px; }
+.link { opacity: .6; }
+.link .vis { fill: none; stroke: var(--soft); stroke-width: 1.8; }
+.link .hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+.link.linked { opacity: 1; }
+.link.linked .vis { stroke: var(--thread); stroke-width: 3.4; }
+.dim .link:not(.linked) { opacity: .1; }
+.step { cursor: pointer; outline: none; }
+.step .lift { transition: transform .18s ease-out; }
+.step:hover .lift, .step:focus-visible .lift { transform: translateY(-7px); }
+.step .halo { opacity: 0; fill: var(--pick); stroke: var(--thread); stroke-width: 2.5; }
+.step[aria-pressed=true] .halo, .step.linked .halo, .step:focus-visible .halo { opacity: 1; }
+.dim .step:not(.linked) { opacity: .35; }
+.tag { display: flex; justify-content: center; }
+.tag > div {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  padding: 4px 10px 5px; border: 1.6px solid var(--ink); border-bottom-width: 3px; border-radius: 11px; background: var(--label);
+  color: var(--ink); font-size: 16.5px; line-height: 1.22; font-weight: 600; text-align: center;
+}
+.tag b { margin-right: 5px; color: var(--thread); }
+.step[aria-pressed=true] .tag > div { background: var(--pick); }
+#tip {
+  position: fixed; z-index: 2; width: 250px; padding: 10px 13px; border-radius: 10px; background: var(--ink); color: var(--panel);
+  font-size: 14px; line-height: 1.4; pointer-events: none; visibility: hidden;
+}
+#tip strong { display: block; }
+
+.side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+#panel { flex: 1; overflow: auto; padding: 22px 22px 28px; }
+#panel h2:focus { outline: none; }
+.group { margin-top: 24px; }
+.group > h3 { margin-bottom: 8px; }
+.item { padding: 11px 0; border-top: 1px solid var(--line); }
+.item .blocks { color: var(--soft); }
+.code {
+  display: inline-block; min-width: 29px; padding: 0 6px; margin-right: 7px; border-radius: 6px; background: var(--ink); color: var(--panel);
+  font-size: 13px; font-weight: 700; text-align: center;
+}
+.actions { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; }
+.plain { padding: 2px 0; border: 0; background: none; color: var(--soft); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+.meta { color: var(--soft); font-size: 14px; }
+textarea { display: block; width: 100%; margin-top: 7px; padding: 8px 10px; border: 1.5px solid var(--soft); border-radius: 8px; background: var(--mat); resize: vertical; }
+details { padding: 10px 0; border-top: 1px solid var(--line); }
+summary { font-weight: 600; }
+details .blocks { margin-top: 7px; }
+.foot { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 13px 22px; border-top: 1px solid var(--line); background: var(--panel); font-size: 14px; }
+.main { padding: 7px 14px; border: 1.6px solid var(--ink); border-bottom-width: 3px; border-radius: 10px; background: var(--pick); font-weight: 600; }
+.main:disabled { opacity: .5; cursor: default; }
+
+@media (max-width: 760px) {
+  body { display: block; height: auto; }
+  .stage { height: 62vh; }
+  .side { border-left: 0; border-top: 1px solid var(--line); }
+  .foot { position: sticky; bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .step .lift { transition: none; } }
+</style>
+</head>
+<body>
+<main class="scene">
+  <div class="intro"><h1 id="title"></h1><p id="scope"></p></div>
+  <div class="stage" id="stage"><svg id="map" role="group" aria-label="Study map"></svg></div>
+</main>
+<aside class="side" aria-label="Study details">
+  <div id="panel"></div>
+  <div class="foot"><span id="count" role="status"></span><button class="main" id="copy">Copy questions</button></div>
+</aside>
+<div id="tip" aria-hidden="true"></div>
+
+<script type="application/json" id="study">__STUDY__</script>
+<script>
+'use strict';
+const byId = (id) => document.getElementById(id);
+const study = JSON.parse(byId('study').textContent);
+const INK = '#1d2322';
+
+function fill(node, attributes, children) {
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name.startsWith('on')) node[name] = value;
+    else node.setAttribute(name, value);
+  }
+  node.append(...children.filter((child) => child !== null));
+  return node;
+}
+const el = (tag, attributes = {}, ...children) => fill(document.createElement(tag), attributes, children);
+const svg = (tag, attributes = {}, ...children) => fill(document.createElementNS('http://www.w3.org/2000/svg', tag), attributes, children);
+
+// Study text becomes text nodes, never HTML. Only `code` and **bold** are formatted.
+function rich(text) {
+  return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).filter(Boolean).map((part) => {
+    if (/^`[^`]+`$/.test(part)) return el('code', {}, part.slice(1, -1));
+    if (/^\*\*[^*]+\*\*$/.test(part)) return el('strong', {}, part.slice(2, -2));
+    return part;
+  });
+}
+function blockNodes(blocks) {
+  return blocks.map((block) => {
+    if (block.items) return el('ul', {}, ...block.items.map((item) => el('li', {}, ...rich(item))));
+    if (block.code !== undefined) return el('pre', {}, block.code);
+    return el('p', {}, ...rich(block.text));
+  });
+}
+
+// Isometric geometry: on the ground x goes down-right and y down-left, z goes up.
+const iso = (x, y, z = 0) => [(x - y) * .866, (x + y) * .5 - z];
+const toPoints = (points) => points.map((point) => point.map((value) => value.toFixed(1)).join()).join(' ');
+const raise = (shape, z) => shape.map(([x, y]) => iso(x, y, z));
+const circle = (radius) => Array.from({ length: 40 }, (_, i) => [radius * Math.cos(i / 20 * Math.PI), radius * Math.sin(i / 20 * Math.PI)]);
+
+function roundedRect(width, depth, radius, cx = 0, cy = 0) {
+  return [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sy], quarter) => Array.from({ length: 9 }, (_, i) => {
+    const angle = (quarter + i / 8) * Math.PI / 2;
+    return [cx + sx * (width / 2 - radius) + radius * Math.cos(angle), cy + sy * (depth / 2 - radius) + radius * Math.sin(angle)];
+  }));
+}
+function convexHull(points) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => {
+    const chain = [];
+    for (const point of list) {
+      while (chain.length > 1 && turn(chain.at(-2), chain.at(-1), point) <= 0) chain.pop();
+      chain.push(point);
+    }
+    return chain.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+
+const polygon = (points, attributes) => svg('polygon', { points: toPoints(points), stroke: INK, 'stroke-width': 1.6, 'stroke-linejoin': 'round', ...attributes });
+const wall = (points, fillColor, width = 1.4) => polygon(points.map((point) => iso(...point)), { fill: fillColor, 'stroke-width': width });
+const line = (points, width, color = INK, extra = {}) => svg('polyline', {
+  points: toPoints(points.map((point) => iso(...point))), fill: 'none', stroke: color, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra,
+});
+const dot = (point, radius, color) => svg('circle', { cx: iso(...point)[0], cy: iso(...point)[1], r: radius, fill: color, stroke: INK });
+const prism = (shape, z, height, tone) => svg('g', {},
+  polygon(convexHull([...raise(shape, z), ...raise(shape, z + height)]), { fill: `url(#${tone}-side)`, 'stroke-width': 1.8 }),
+  polygon(raise(shape, z + height), { fill: `url(#${tone}-top)`, 'stroke-width': 1.35 }));
+
+const TOP = 20; // height of the pad every drawing stands on
+const drawings = {
+  data: () => [0, 1, 2].map((i) => prism(circle(31), TOP + i * 17, 15, 'lilac')),
+  logic: () => [0, 1, 2].flatMap((i) => {
+    const z = TOP + i * 19;
+    return [prism(roundedRect(54, 54, 5), z, 17, 'blue'), line([[-16, 27, z + 9], [4, 27, z + 9]], 2), dot([16, 27, z + 9], 2.6, '#5cc08a')];
+  }),
+  config: () => {
+    const gear = Array.from({ length: 64 }, (_, i) => {
+      const radius = i % 8 < 4 ? 41 : 31;
+      return [radius * Math.cos(i / 32 * Math.PI), radius * Math.sin(i / 32 * Math.PI)];
+    });
+    const layers = Array.from({ length: 14 }, (_, i) => polygon(raise(gear, TOP + i), { fill: '#d79a2b', stroke: i ? '#d79a2b' : INK, 'stroke-width': i ? .8 : 3 }));
+    return [...layers, polygon(raise(gear, TOP + 14), { fill: 'url(#yellow-top)' }), polygon(raise(circle(13), TOP + 14), { fill: '#8a5f14' })];
+  },
+  ui: () => {
+    const screen = (x, bottom, top) => [[-x, -20, TOP + bottom], [x, -20, TOP + bottom], [x, -20, TOP + top], [-x, -20, TOP + top]];
+    return [
+      prism(roundedRect(78, 52, 6, 0, 8), TOP, 5, 'pad'),
+      ...[2, 10, 18].map((y) => line([[-26, y, TOP + 5], [26, y, TOP + 5]], 3.5, '#9fb0a9', { 'stroke-dasharray': '4 4.5', 'stroke-linecap': 'butt' })),
+      wall(screen(39, 3, 59), '#37413e', 3), wall(screen(34, 9, 54), '#fff'), wall(screen(34, 46, 54), '#f2a58f'), wall(screen(20, 28, 38), '#bfe3d0'),
+      line([[-20, -20, TOP + 20], [10, -20, TOP + 20]], 2, '#9fb0a9'),
+    ];
+  },
+  test: () => {
+    const tick = [[-19, 3, TOP + 16], [-3, 17, TOP + 16], [20, -17, TOP + 16]];
+    return [prism(circle(41), TOP, 16, 'green'), line(tick, 8.5), line(tick, 4.5, '#fff')];
+  },
+  docs: () => [
+    ...[0, 1, 2].map((i) => prism(roundedRect(58, 74, 4, i * 3 - 3, 3 - i * 3), TOP + i * 7, 5, 'paper')),
+    ...[0, 1, 2, 3].map((i) => line([[-17, -19 + i * 13, TOP + 19], [i === 3 ? 6 : 22, -19 + i * 13, TOP + 19]], 3, i ? '#8fa39b' : '#c0392f')),
+  ],
+  security: () => {
+    const arc = Array.from({ length: 17 }, (_, i) => [-17 * Math.cos(i / 16 * Math.PI), 0, TOP + 50 + 19 * Math.sin(i / 16 * Math.PI)]);
+    const shackle = [[-17, 0, TOP + 34], ...arc, [17, 0, TOP + 34]];
+    return [line(shackle, 10.5), line(shackle, 6.5, '#c9d3cf'), prism(roundedRect(62, 30, 6), TOP, 40, 'peach'), dot([0, 15, TOP + 23], 5, INK), line([[0, 15, TOP + 22], [0, 15, TOP + 11]], 4)];
+  },
+};
+const tones = {
+  pad: ['var(--pad-top)', 'var(--pad-top)', 'var(--pad-light)', 'var(--pad-dark)'],
+  paper: ['#fff', '#f1f5f3', '#dfe7e3', '#bccbc4'],
+  blue: ['#e3f1ff', '#b7d8f7', '#a3cbf0', '#6fa3d3'],
+  lilac: ['#f0e8ff', '#d3c0f3', '#c6b1ec', '#9579cb'],
+  yellow: ['#fff0c2', '#f8cf6b', '#eebd50', '#c98c22'],
+  green: ['#dcf6e6', '#a4dfbd', '#8fd2ad', '#58a67c'],
+  peach: ['#ffe6dd', '#f7b8a4', '#f1a48d', '#cf7259'],
+};
+
+// layout:start
+const PAD = 124; // side of the pad under each concept
+const CELL = 206; // ground distance between two concepts of an island
+const MARGIN = 36; // ground border between an island's edge and its pads
+const ISLAND_GAP = 70; // ground gap between two islands
+
+// Islands sit on a ceil(sqrt(areas)) grid of equal slots; the concepts of an island sit on a ceil(sqrt(concepts)) grid.
+function layout(data) {
+  const members = data.areas.map((area) => data.concepts.filter((concept) => concept.area === area.id));
+  const columns = members.map((list) => Math.ceil(Math.sqrt(list.length)));
+  const extent = (count) => (count - 1) * CELL + PAD + 2 * MARGIN;
+  const sizes = members.map((list, i) => [extent(columns[i]), extent(Math.ceil(list.length / columns[i]))]);
+  const slot = Math.max(...sizes.flat()) + ISLAND_GAP;
+  const across = Math.ceil(Math.sqrt(data.areas.length));
+  const nodes = {};
+  const islands = data.areas.map((area, i) => {
+    const [x0, y0] = [(i % across) * slot, Math.floor(i / across) * slot];
+    members[i].forEach((concept, j) => {
+      nodes[concept.id] = [x0 + MARGIN + PAD / 2 + (j % columns[i]) * CELL, y0 + MARGIN + PAD / 2 + Math.floor(j / columns[i]) * CELL];
+    });
+    return { id: area.id, box: [x0, y0, x0 + sizes[i][0], y0 + sizes[i][1]] };
+  });
+  return { nodes, islands, pad: PAD };
+}
+// layout:end
+
+const MIN_SCALE = .75; // below this the labels are hard to read, so the map scrolls
+const map = byId('map');
+const conceptNodes = new Map();
+const linkNodes = new Map();
+const questions = new Map();
+let picked = null;
+let copied = true;
+
+const conceptOf = (id) => study.concepts.find((concept) => concept.id === id);
+const pathBadges = (id) => study.path.flatMap((step, i) => (step === id ? [i + 1] : []));
+
+function drawDefinitions() {
+  const gradient = (id, y2, [from, to], [start, end]) => svg('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2 },
+    svg('stop', { offset: start, style: `stop-color:${from}` }), svg('stop', { offset: end, style: `stop-color:${to}` }));
+  return svg('defs', {},
+    ...Object.entries(tones).flatMap(([name, [topFrom, topTo, light, dark]]) => [gradient(`${name}-top`, 1, [topFrom, topTo], [0, 1]), gradient(`${name}-side`, 0, [light, dark], [.35, .65])]),
+    svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' }, svg('path', { d: 'M0 0L10 5L0 10z', style: 'fill:var(--soft)' })),
+    svg('pattern', { id: 'grid', width: 206 / 6 * 1.732, height: 206 / 6, patternUnits: 'userSpaceOnUse' },
+      svg('path', { d: `M0 ${206 / 12}L${206 / 6 * .866} 0L${206 / 6 * 1.732} ${206 / 12}L${206 / 6 * .866} ${206 / 6}Z`, fill: 'none', style: 'stroke:var(--grid)' })));
+}
+
+function drawBadges(id) {
+  const shown = pathBadges(id).join(',');
+  if (!shown) return [];
+  return [svg('g', { transform: 'translate(70,-12)' },
+    svg('rect', { x: -16, y: -10.5, width: 32, height: 21, rx: 7, stroke: INK, 'stroke-width': 1.5, style: 'fill:var(--ink)' }),
+    svg('text', { y: 4.5, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, style: 'fill:var(--panel)' }, shown))];
+}
+
+function showTip(area, title, text) {
+  const tip = byId('tip');
+  tip.replaceChildren(el('strong', {}, title), ...rich(text));
+  tip.style.left = `${Math.max(8, Math.min(innerWidth - 258, area.left + area.width / 2 - 125))}px`;
+  tip.style.top = `${Math.max(8, area.top - tip.offsetHeight - 6)}px`;
+  tip.style.visibility = 'visible';
+}
+const hideTip = () => { byId('tip').style.visibility = 'hidden'; };
+
+function drawConcept(concept, center) {
+  const draw = Object.hasOwn(drawings, concept.kind) ? drawings[concept.kind] : drawings.logic;
+  const node = svg('g', { class: 'step', transform: `translate(${center})`, tabindex: 0, role: 'button', 'aria-pressed': false, 'aria-label': `${concept.id}, ${concept.title}. ${concept.text}` },
+    svg('polygon', { class: 'halo', points: toPoints(raise(roundedRect(148, 148, 24), 0)) }),
+    svg('g', { class: 'lift' }, prism(roundedRect(PAD, PAD, 18), 0, TOP, 'pad'), ...draw(), ...drawBadges(concept.id)),
+    svg('foreignObject', { x: -88, y: 54, width: 176, height: 62 }, el('div', { class: 'tag' }, el('div', {}, el('b', {}, concept.id), concept.title))));
+  node.onmouseenter = node.onfocus = () => showTip(node.getBoundingClientRect(), concept.title, concept.text);
+  node.onmouseleave = node.onblur = hideTip;
+  node.onclick = () => pick(picked === concept.id ? null : concept.id);
+  node.onkeydown = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    node.onclick();
+  };
+  return node;
+}
+
+// A quadratic curve on the ground between two pads, bent to the side so a link and its reverse do not lie on each other.
+function drawLink(link, from, to) {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  const control = [(from[0] + to[0]) / 2 - dy * .22, (from[1] + to[1]) / 2 + dx * .22];
+  const shorten = (point, toward) => {
+    const [ux, uy] = [toward[0] - point[0], toward[1] - point[1]];
+    const length = Math.hypot(ux, uy) || 1;
+    const cut = PAD / 2 + 4;
+    return [point[0] + ux / length * cut, point[1] + uy / length * cut];
+  };
+  const [start, end, middle] = [shorten(from, control), shorten(to, control), control].map((point) => iso(...point));
+  const d = `M${start.map((value) => value.toFixed(1))} Q${middle.map((value) => value.toFixed(1))} ${end.map((value) => value.toFixed(1))}`;
+  const node = svg('g', { class: 'link', 'aria-hidden': true },
+    svg('path', { class: 'vis', d, 'marker-end': 'url(#arrow)' }),
+    svg('path', { class: 'hit', d }));
+  node.onmouseenter = (event) => showTip({ left: event.clientX, width: 0, top: event.clientY }, `${link.from} to ${link.to}`, link.label);
+  node.onmousemove = (event) => showTip({ left: event.clientX, width: 0, top: event.clientY }, `${link.from} to ${link.to}`, link.label);
+  node.onmouseleave = hideTip;
+  return node;
+}
+
+function drawIsland(island, area) {
+  const [x0, y0, x1, y1] = island.box;
+  const [width, depth] = [x1 - x0, y1 - y0];
+  return [svg('polygon', { class: 'hull', points: toPoints(raise(roundedRect(width, depth, 40, x0 + width / 2, y0 + depth / 2), 0)) }),
+    svg('text', { class: 'island-name', x: iso(x0 + 40, y0 + 40)[0], y: iso(x0 + 40, y0 + 40)[1] - 10 }, `${area.id} ${area.title}`)];
+}
+
+function drawMap() {
+  const { nodes, islands } = layout(study);
+  const corners = islands.flatMap(({ box: [x0, y0, x1, y1] }) => [iso(x0, y0), iso(x1, y0), iso(x0, y1), iso(x1, y1)]);
+  const [xs, ys] = [0, 1].map((axis) => corners.map((corner) => corner[axis]));
+  const left = Math.min(...xs) - 60;
+  const top = Math.min(...ys) - 70;
+  const width = Math.max(...xs) + 60 - left;
+  const height = Math.max(...ys) + 130 - top;
+  map.setAttribute('viewBox', [left, top, width, height].join(' '));
+  map.style.minWidth = `${width * MIN_SCALE}px`;
+  map.style.minHeight = `${height * MIN_SCALE}px`;
+
+  map.append(drawDefinitions(),
+    svg('rect', { x: left - 3000, y: top - 3000, width: width + 6000, height: height + 6000, fill: 'url(#grid)' }),
+    ...islands.flatMap((island, i) => drawIsland(island, study.areas[i])));
+  for (const link of study.links) {
+    linkNodes.set(link.id, drawLink(link, nodes[link.from], nodes[link.to]));
+    map.append(linkNodes.get(link.id));
+  }
+  // The nodes further down the screen are drawn last, so they stand in front.
+  for (const concept of [...study.concepts].sort((a, b) => nodes[a.id][0] + nodes[a.id][1] - nodes[b.id][0] - nodes[b.id][1])) {
+    conceptNodes.set(concept.id, drawConcept(concept, iso(...nodes[concept.id])));
+    map.append(conceptNodes.get(concept.id));
+  }
+}
+
+function pick(conceptId) {
+  const previous = picked;
+  picked = conceptId;
+  for (const [id, node] of conceptNodes) node.setAttribute('aria-pressed', id === conceptId);
+  renderPanel();
+  if (conceptId) byId('panel').querySelector('h2').focus({ preventScroll: true });
+  else conceptNodes.get(previous)?.focus();
+  hideTip();
+}
+// Shows the links of the given concepts and dims the rest; with nothing given, nothing is dimmed.
+function highlight(conceptIds, linkIds) {
+  byId('map').classList.toggle('dim', conceptIds.length > 0);
+  for (const [id, node] of conceptNodes) node.classList.toggle('linked', conceptIds.includes(id));
+  for (const [id, node] of linkNodes) node.classList.toggle('linked', linkIds.includes(id));
+}
+function showPicked() {
+  if (!picked) return highlight([], []);
+  const own = study.links.filter((link) => link.from === picked || link.to === picked);
+  highlight([picked, ...own.flatMap((link) => [link.from, link.to])], own.map((link) => link.id));
+}
+
+function questionBox(concept) {
+  const area = el('textarea', { rows: 3, 'aria-label': `Question about ${concept.id}`, placeholder: 'What do you want to know more about?' });
+  area.value = questions.get(concept.id) || '';
+  area.oninput = () => {
+    if (area.value.trim()) questions.set(concept.id, area.value.trim());
+    else questions.delete(concept.id);
+    copied = false;
+    updateCount();
+  };
+  return area;
+}
+function linkItem(link, otherId, direction) {
+  const other = conceptOf(otherId);
+  return el('div', { class: 'item', onmouseenter: () => highlight([link.from, link.to], [link.id]), onmouseleave: showPicked },
+    el('strong', {}, el('span', { class: 'code' }, link.id), `${direction} `, el('span', { class: 'code' }, other.id), ...rich(other.title)),
+    el('div', { class: 'blocks' }, el('p', {}, ...rich(link.label))),
+    el('div', { class: 'actions' }, el('button', { class: 'plain', 'aria-label': `Show concept ${other.id}`, onclick: () => pick(other.id) }, `Show ${other.id}`)));
+}
+const group = (title, nodes) => (nodes.length ? el('section', { class: 'group' }, el('h3', {}, title), ...nodes) : null);
+const listOf = (title, values) => group(title, values.length ? [el('ul', {}, ...values.map((value) => el('li', {}, el('code', {}, value))))] : []);
+
+function conceptPanel(concept) {
+  const area = study.areas.find(({ id }) => id === concept.area);
+  const badges = pathBadges(concept.id);
+  return [
+    el('button', { class: 'plain', onclick: () => pick(null) }, 'Back to the whole study'),
+    el('h2', { tabindex: -1, style: 'margin:12px 0 4px' }, `${concept.id} `, ...rich(concept.title)),
+    el('p', { class: 'meta' }, `${concept.kind} in ${area.id} ${area.title}${badges.length ? `, step ${badges.join(', ')} of the path` : ''}`),
+    el('div', { class: 'blocks', style: 'margin-top:8px' }, el('p', {}, ...rich(concept.text)), ...blockNodes(concept.details)),
+    listOf('Files', concept.files),
+    listOf('Sources', concept.sources),
+    group('Links out', study.links.filter((link) => link.from === concept.id).map((link) => linkItem(link, link.to, ' to'))),
+    group('Links in', study.links.filter((link) => link.to === concept.id).map((link) => linkItem(link, link.from, ' from'))),
+    el('section', { class: 'group' }, el('h3', {}, 'Your question'), questionBox(concept)),
+  ];
+}
+
+function foldedSection(section, index) {
+  const count = section.body.reduce((total, block) => total + (block.items?.length || 0), 0);
+  const node = el('details', {}, el('summary', {}, ...rich(section.title), count ? ` (${count})` : ''), el('div', { class: 'blocks' }, ...blockNodes(section.body)));
+  node.open = index === 0;
+  return node;
+}
+function overviewPanel() {
+  return [
+    el('h2', {}, `${study.concepts.length} concepts in ${study.areas.length} areas`),
+    study.overview.length ? el('div', { class: 'blocks', style: 'margin-top:8px;color:var(--soft)' }, ...blockNodes(study.overview)) : null,
+    group('Areas', study.areas.map((area) => el('div', { class: 'item' },
+      el('strong', {}, el('span', { class: 'code' }, area.id), ...rich(area.title)),
+      el('div', { class: 'blocks' }, el('p', {}, ...rich(area.text)))))),
+    group('Reading path', study.path.length ? [el('ol', {}, ...study.path.map((id) => el('li', {}, el('button', { class: 'plain', onclick: () => pick(id) }, `${id} ${conceptOf(id).title}`))))] : []),
+    study.sections.length ? el('section', { class: 'group' }, el('h3', {}, 'The rest of the study'), ...study.sections.map(foldedSection)) : null,
+  ];
+}
+function renderPanel() {
+  const concept = conceptOf(picked);
+  showPicked();
+  byId('panel').replaceChildren(...(concept ? conceptPanel(concept) : overviewPanel()).filter(Boolean));
+  byId('panel').scrollTop = 0;
+}
+
+function updateCount() {
+  byId('copy').disabled = questions.size === 0;
+  byId('copy').textContent = 'Copy questions';
+  byId('count').textContent = questions.size ? `Questions written: ${questions.size}` : 'No questions';
+}
+byId('copy').onclick = async () => {
+  const text = [`Study: ${study.studyPath}`, ...study.concepts.filter(({ id }) => questions.has(id)).map(({ id }) => `${id}: ${questions.get(id)}`)].join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    byId('copy').textContent = 'Copied';
+    byId('count').textContent = 'Paste them in the chat';
+    copied = true;
+  } catch {
+    const area = el('textarea', { rows: 6, readonly: '', 'aria-label': 'Questions to copy' });
+    area.value = text;
+    byId('panel').prepend(el('p', {}, 'Copy this text and paste it in the chat:'), area);
+    area.select();
+  }
+};
+addEventListener('beforeunload', (event) => { if (questions.size && !copied) event.preventDefault(); });
+byId('map').addEventListener('click', (event) => { if (event.target === map || event.target.tagName === 'rect' || event.target.classList.contains('hull')) pick(null); });
+byId('stage').onscroll = hideTip;
+
+document.title = study.title;
+byId('title').append(...rich(study.title));
+byId('scope').textContent = study.scope;
+drawMap();
+renderPanel();
+updateCount();
+</script>
+</body>
+</html>
