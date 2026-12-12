@@ -51,6 +51,61 @@ test('every file referenced by security-audit/SKILL.md exists in its folder', ()
   }
 });
 
+const readPluginFile = (...segments) => fs.readFileSync(path.join(skillsDirectory, '..', ...segments), 'utf8');
+
+test('test-first has a test level section naming both shapes and the session context line', () => {
+  const text = readSkillFile('test-first', 'SKILL.md');
+  assert.match(text, /^## Test level$/m);
+  assert.match(text, /pyramid/);
+  assert.match(text, /diamond/);
+  assert.ok(text.includes('tests: <shape>, <level>'));
+});
+
+test('test-first has a tied-to-behavior section: public API, rule in the name, no private helpers, mocks at boundaries, visible effects', () => {
+  const text = readSkillFile('test-first', 'SKILL.md');
+  assert.match(text, /^## Tied to behavior$/m);
+  const section = text.split(/^## Tied to behavior$/m)[1];
+  for (const phrase of ['public API', 'name', 'private', 'external boundaries', 'visible effects', 'public function']) assert.ok(section.includes(phrase), phrase);
+});
+
+test('the needle brief in cimosa-rules names the test level', () => {
+  assert.match(readSkillFile('cimosa-rules', 'SKILL.md'), /test level/i);
+});
+
+test('the review skill passes the test shape to reviewer-tests, pyramid if absent', () => {
+  const line = readSkillFile('review', 'SKILL.md').split('\n').find((text) => /test shape/i.test(text));
+  assert.ok(line, 'a line about the test shape');
+  assert.match(line, /reviewer-tests/);
+  assert.match(line, /pyramid/);
+});
+
+test('reviewer-tests takes the shape from its brief, never reads the config, and flags wrong level and implementation-tied tests', () => {
+  const text = readPluginFile('agents', 'reviewer-tests.md');
+  assert.match(text, /pyramid if absent/);
+  assert.match(text, /never read the config/i);
+  assert.match(text, /never count the proportions of the whole suite/i);
+  assert.match(text, /right level/);
+  assert.match(text, /tied to the implementation/);
+  assert.match(text, /rule it should state/);
+  for (const example of ['price calculator', 'repository query', 'parser']) assert.ok(text.includes(example), example);
+});
+
+test('test-first states the suite targets: about 80% unit under pyramid, about 70% integration under diamond, unmeasured guidance', () => {
+  const section = readSkillFile('test-first', 'SKILL.md').split(/^## Test level$/m)[1].split(/^## /m)[0];
+  assert.match(section, /pyramid[^\n]*about 80% unit tests/);
+  assert.match(section, /diamond[^\n]*about 70% integration tests/);
+  assert.match(section, /guidance/i);
+  assert.match(section, /nobody measures/i);
+});
+
+test('reviewer-tests checks the diff against the suite target and flags a clear pull away without a reason', () => {
+  const text = readPluginFile('agents', 'reviewer-tests.md');
+  assert.match(text, /only the diff/i);
+  assert.match(text, /target/);
+  assert.match(text, /clearly pulls away from the target without a reason/);
+  assert.match(text, /mostly integration or e2e tests/);
+});
+
 test('the needle runs on Sonnet, can write and run commands, and cannot launch agents or ask the user', () => {
   const frontmatter = frontmatterOf(fs.readFileSync(path.join(__dirname, '..', '..', 'agents', 'needle.md'), 'utf8'));
   assert.match(frontmatter, /^name: needle$/m);
