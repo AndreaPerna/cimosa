@@ -11,9 +11,10 @@ const FOLDER_PREFIX = 'cimosa-study-';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KINDS = ['data', 'logic', 'ui', 'test', 'config', 'docs', 'security'];
 const CAPS = { areas: 8, concepts: 30, links: 60 };
-const GROUPS = { Areas: 'A', Concepts: 'C', Links: 'L' };
-const CODED_ITEM = /^[-*+] \*\*([ACL]\d+)\b/;
+const GROUPS = { Areas: 'A', Concepts: 'C', Links: 'L', Chapters: 'K' };
+const CODED_ITEM = /^[-*+] \*\*([ACLK]\d+)\b/;
 const ITEM = {
+  K: /^[-*+] \*\*(K\d+) (.+?)\*\*(?: \(([^)]*)\))?: *(.*)$/,
   A: /^[-*+] \*\*(A\d+) (.+?)\*\*: *(.*)$/,
   C: /^[-*+] \*\*(C\d+) (.+?)\*\*(?: \(([^)]*)\))?: *(.*)$/,
   L: /^[-*+] \*\*(L\d+)\*\* (C\d+) -> (C\d+): *(.*)$/,
@@ -48,26 +49,64 @@ function toBlocks(lines) {
 function parseItem(line, index, letter) {
   const match = ITEM[letter].exec(line);
   if (!match) {
-    const shape = { A: '- **A1 Title**: text', C: '- **C1 Title** (A1, kind): text', L: '- **L1** C1 -> C2: label' }[letter];
+    const shape = { K: '- **K1 Title** (C1, C2): goal', A: '- **A1 Title**: text', C: '- **C1 Title** (A1, kind): text', L: '- **L1** C1 -> C2: label' }[letter];
     throw lineError(index, `${CODED_ITEM.exec(line)[1]} must look like "${shape}"`);
   }
   const [id] = match.slice(1);
   if (letter === 'A') return { id, title: match[2], text: match[3], index };
   if (letter === 'L') return { id, from: match[2], to: match[3], label: match[4], index };
+  if (letter === 'K') {
+    const listed = (match[3] ?? '').split(',').map((part) => part.trim()).filter(Boolean);
+    if (listed.some((concept) => !/^C\d+$/.test(concept))) throw lineError(index, `${id} must list concepts: "(C1, C2)"`);
+    return { id, title: match[2], goal: match[4], concepts: listed, lines: [], index };
+  }
   const [area, kind, ...extra] = (match[3] ?? '').split(',').map((part) => part.trim());
   if (!/^A\d+$/.test(area ?? '') || !kind || extra.length) throw lineError(index, `${id} needs an area and a kind: "(A1, kind)"`);
   if (!KINDS.includes(kind)) throw lineError(index, `${id} has the kind "${kind}", which is not one of ${KINDS.join('|')}`);
   return { id, title: match[2], area, kind, text: match[4], files: [], sources: [], lines: [], index };
 }
 
-function checkStudy({ areas, concepts, links, path, pathIndex }) {
+// With chapters (D10) the caps of D5 apply to each chapter, and these apply to the whole study.
+const CHAPTER_CAPS = { chapters: 8, areas: 24, concepts: 120, links: 240 };
+
+function checkChapters({ chapters, areas, concepts, links }) {
+  const conceptIds = new Set(concepts.map(({ id }) => id));
+  const owner = new Map();
+  for (const { id, concepts: listed, index } of chapters) {
+    if (!listed.length) throw lineError(index, `${id} has no concepts`);
+    for (const concept of listed) {
+      if (!conceptIds.has(concept)) throw lineError(index, `${id} refers to ${concept}, which is not a concept`);
+      if (owner.has(concept)) throw lineError(index, `${concept} is in ${owner.get(concept)} and in ${id}: a concept belongs to one chapter`);
+      owner.set(concept, id);
+    }
+  }
+  for (const { id, index } of concepts) {
+    if (!owner.has(id)) throw lineError(index, `${id} is in no chapter`);
+  }
+  for (const [name, list] of Object.entries({ chapters, areas, concepts, links })) {
+    if (list.length > CHAPTER_CAPS[name]) throw lineError(list[CHAPTER_CAPS[name]].index, `more than ${CHAPTER_CAPS[name]} ${name}: split the study`);
+  }
+  const areaOf = new Map(concepts.map(({ id, area }) => [id, area]));
+  for (const { id, concepts: listed, index } of chapters) {
+    const inside = new Set(listed);
+    const used = new Set(listed.map((concept) => areaOf.get(concept)));
+    const count = { areas: used.size, concepts: listed.length, links: links.filter(({ from, to }) => inside.has(from) && inside.has(to)).length };
+    for (const name of Object.keys(count)) {
+      if (count[name] > CAPS[name]) throw lineError(index, `${id} has more than ${CAPS[name]} ${name}: split the chapter`);
+    }
+  }
+}
+
+function checkStudy({ areas, concepts, links, chapters, path, pathIndex }) {
   const seen = new Set();
-  for (const { id, index } of [...areas, ...concepts, ...links]) {
+  for (const { id, index } of [...areas, ...concepts, ...links, ...chapters]) {
     if (seen.has(id)) throw lineError(index, `${id} is used twice`);
     seen.add(id);
   }
-  for (const [name, list] of Object.entries({ areas, concepts, links })) {
-    if (list.length > CAPS[name]) throw lineError(list[CAPS[name]].index, `more than ${CAPS[name]} ${name}: split the study`);
+  if (!chapters.length) {
+    for (const [name, list] of Object.entries({ areas, concepts, links })) {
+      if (list.length > CAPS[name]) throw lineError(list[CAPS[name]].index, `more than ${CAPS[name]} ${name}: split the study`);
+    }
   }
   const areaIds = new Set(areas.map(({ id }) => id));
   const conceptIds = new Set(concepts.map(({ id }) => id));
@@ -84,6 +123,7 @@ function checkStudy({ areas, concepts, links, path, pathIndex }) {
   }
   const unknown = path.find((id) => !conceptIds.has(id));
   if (unknown) throw lineError(pathIndex, `Path names ${unknown}, which is not a concept`);
+  if (chapters.length) checkChapters({ chapters, areas, concepts, links });
 }
 
 // Only the codes (A1, C1, L1) inside "## Areas", "## Concepts" and "## Links" decide what an item is. Other text is kept.
@@ -91,7 +131,7 @@ function parseStudy(source) {
   const lines = source.replace(/^﻿/, '').split(/\r?\n/);
   const intro = { title: '', lines: [] };
   const sections = [intro];
-  const items = { A: [], C: [], L: [] };
+  const items = { A: [], C: [], L: [], K: [] };
   let title = '';
   let scope = '';
   let path = [];
@@ -116,19 +156,19 @@ function parseStudy(source) {
       if (CODED_ITEM.exec(line)[1][0] !== letter) throw lineError(index, `${CODED_ITEM.exec(line)[1]} does not belong in "## ${section.title}"`);
       const parsed = parseItem(line, index, letter);
       items[letter].push(parsed);
-      item = letter === 'C' ? parsed : null;
+      item = letter === 'C' || letter === 'K' ? parsed : null;
     } else if (letter && /^[-*+] \*\*/.test(line)) {
       throw lineError(index, `this item has no valid code (A1, C1 or L1): "${line.slice(0, 40)}"`);
     } else if (item) {
       const list = /^\s*(Files|Sources):\s*(.*)$/.exec(line);
-      if (list) item[list[1].toLowerCase()].push(...list[2].split(', ').map((part) => part.trim()).filter(Boolean));
+      if (list && item.files) item[list[1].toLowerCase()].push(...list[2].split(', ').map((part) => part.trim()).filter(Boolean));
       else item.lines.push(line);
     } else if (!letter) {
       section.lines.push(line);
     }
   });
 
-  checkStudy({ areas: items.A, concepts: items.C, links: items.L, path, pathIndex });
+  checkStudy({ areas: items.A, concepts: items.C, links: items.L, chapters: items.K, path, pathIndex });
 
   return {
     title: title || 'Study',
@@ -137,6 +177,7 @@ function parseStudy(source) {
     areas: items.A.map(({ index, ...rest }) => rest),
     concepts: items.C.map(({ lines: body, index, ...rest }) => ({ ...rest, details: toBlocks(body) })),
     links: items.L.map(({ index, ...rest }) => rest),
+    chapters: items.K.map(({ lines: body, index, ...rest }) => ({ ...rest, details: toBlocks(body) })),
     path,
     sections: sections.slice(1).filter((section) => !Object.hasOwn(GROUPS, section.title)).map((section) => ({ title: section.title, body: toBlocks(section.lines) })).filter((section) => section.body.length > 0),
   };

@@ -52,6 +52,7 @@ test('the valid example parses to the expected object', () => {
       { id: 'L1', from: 'C1', to: 'C3', label: 'calls.' },
       { id: 'L2', from: 'C3', to: 'C2', label: 'writes to: a -> b.' },
     ],
+    chapters: [],
     path: ['C1', 'C3', 'C2'],
     sections: [{ title: 'Notes', body: [{ text: 'Extra text.' }] }],
   });
@@ -121,6 +122,50 @@ test('hostile text stays as plain strings', () => {
   assert.equal(study.title, hostile);
   assert.deepEqual(study.concepts[0].sources, ['javascript:alert(1)', hostile]);
   assert.equal(study.areas[0].text, hostile);
+});
+
+// S7: chapters (D10, D5)
+const C2 = '- **C2 D** (A1, ui): d.';
+const withChapters = (chapters, { areas = A1, concepts = `${C1}\n${C2}`, links = '' } = {}) => `${base(areas, concepts, links)}## Chapters\n${chapters}\n`;
+const chapterErrors = [
+  ['a malformed chapter', withChapters('- **K1 Big** C1, C2: g.'), /^line 10: K1 must look like/],
+  ['a chapter with a bad concept list', withChapters('- **K1 Big** (C1, x): g.'), /^line 10: K1 must list concepts/],
+  ['a duplicate chapter id', withChapters('- **K1 A** (C1): g.\n- **K1 B** (C2): g.'), /^line 11: K1 is used twice/],
+  ['more than 8 chapters', withChapters(many(9, (i) => `- **K${i} K** (C${i}): g.`), { areas: A1, concepts: many(9, (i) => `- **C${i} C** (A1, ui): c.`) }), /^line 25: more than 8 chapters/],
+  ['an unknown concept', withChapters('- **K1 A** (C1, C2, C9): g.'), /^line 10: K1 refers to C9/],
+  ['a concept in no chapter', withChapters('- **K1 A** (C1): g.'), /^line 6: C2 is in no chapter/],
+  ['a concept in two chapters', withChapters('- **K1 A** (C1, C2): g.\n- **K2 B** (C2): g.'), /^line 11: C2 is in K1 and in K2/],
+  ['an empty chapter', withChapters('- **K1 A** (C1, C2): g.\n- **K2 B**: g.'), /^line 11: K2 has no concepts/],
+  ['more than 30 concepts in a chapter', withChapters(`- **K1 A** (${many(31, (i) => `C${i}`).replaceAll('\n', ', ')}): g.`, { concepts: many(31, (i) => `- **C${i} C** (A1, ui): c.`) }), /^line 39: K1 has more than 30 concepts/],
+  ['more than 60 links in a chapter', withChapters('- **K1 A** (C1, C2): g.', { links: many(61, (i) => `- **L${i}** C1 -> C2: x`) }), /^line 70: K1 has more than 60 links/],
+  ['more than 8 areas in a chapter', withChapters(`- **K1 A** (${many(9, (i) => `C${i}`).replaceAll('\n', ', ')}): g.`, { areas: many(9, (i) => `- **A${i} A**: a.`), concepts: many(9, (i) => `- **C${i} C** (A${i}, ui): c.`) }), /^line 25: K1 has more than 8 areas/],
+  ['more than 120 concepts in all', withChapters(many(5, (i) => `- **K${i} K** (${many(25, (j) => `C${(i - 1) * 25 + j}`).replaceAll('\n', ', ')}): g.`), { concepts: many(125, (i) => `- **C${i} C** (A${(i % 8) + 1}, ui): c.`), areas: many(8, (i) => `- **A${i} A**: a.`) }), /^line 132: more than 120 concepts/],
+  ['more than 24 areas in all', withChapters(many(4, (i) => `- **K${i} K** (${many(8, (j) => `C${(i - 1) * 8 + j}`).replaceAll('\n', ', ')}): g.`), { concepts: many(32, (i) => `- **C${i} C** (A${i}, ui): c.`), areas: many(32, (i) => `- **A${i} A**: a.`) }), /^line 27: more than 24 areas/],
+  ['more than 240 links in all', withChapters(many(2, (i) => `- **K${i} K** (C${i * 2 - 1}, C${i * 2}): g.`), { concepts: many(4, (i) => `- **C${i} C** (A1, ui): c.`), links: many(241, (i) => `- **L${i}** C1 -> C${(i % 3) + 2}: x`) }), /^line 250: more than 240 links/],
+  ['an area with no concepts, with chapters', withChapters('- **K1 A** (C1, C2): g.', { areas: `${A1}\n- **A2 B**: b.` }), /^line 4: A2 has no concepts/],
+];
+for (const [name, text, message] of chapterErrors) {
+  test(`error: ${name}`, () => assert.throws(() => parseStudy(text), (error) => message.test(error.message) || assert.fail(error.message)));
+}
+
+test('chapters parse with details, and without chapters the list is empty', () => {
+  const study = parseStudy(withChapters('- **K1 Intro** (C1): learn it.\n  More about it.\n- **K2 End** (C2): finish.'));
+  assert.deepEqual(study.chapters, [
+    { id: 'K1', title: 'Intro', goal: 'learn it.', concepts: ['C1'], details: [{ text: 'More about it.' }] },
+    { id: 'K2', title: 'End', goal: 'finish.', concepts: ['C2'], details: [] },
+  ]);
+  assert.deepEqual(study.sections, []);
+  assert.deepEqual(parseStudy(base(A1, C1)).chapters, []);
+});
+
+test('with chapters, 120 concepts, 24 areas and a path across chapters are allowed', () => {
+  const ids = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `C${from + i}`).join(', ');
+  const chapters = many(4, (i) => `- **K${i} K** (${ids((i - 1) * 30 + 1, i * 30)}): g.`);
+  const concepts = many(120, (i) => `- **C${i} C** (A${Math.floor((i - 1) / 5) + 1}, ui): c.`);
+  const text = withChapters(chapters, { areas: many(24, (i) => `- **A${i} A**: a.`), concepts }).replace('## Areas', 'Path: C1, C120\n## Areas');
+  const study = parseStudy(text);
+  assert.equal(study.chapters.length, 4);
+  assert.deepEqual(study.path, ['C1', 'C120']);
 });
 
 // S2: the page
@@ -288,17 +333,41 @@ for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy]]) te
   }
 });
 
-for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy]]) test(`every link is an axis-aligned route from pad edge to pad edge with at most 3 bends (${name})`, () => {
+for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy]]) test(`every link is an axis-aligned route from pad edge to pad edge with at most 2 bends (${name})`, () => {
   const pick = (marker) => new RegExp(`// ${marker}:start\\r?\\n(.*?)// ${marker}:end`, 's').exec(studyHtml)[1];
   const { nodes, pad } = new Function(`${pick('layout')}; return layout;`)()(study);
-  const routes = new Function(`${pick('route')}; return routeLinks;`)()(study.links, nodes, pad, 206);
-  const onEdge = ([x, y], [cx, cy]) => Math.max(Math.abs(x - cx), Math.abs(y - cy)) === pad / 2 && Math.abs(x - cx) <= pad / 2 && Math.abs(y - cy) <= pad / 2;
+  const cell = new Function(`${pick('layout')}; return CELL;`)();
+  assert.equal(new Function(`${pick('layout')}; return PAD;`)(), pad);
+  const routes = new Function(`${pick('route')}; return routeLinks;`)()(study.links, nodes, pad, cell);
+  const half = pad / 2;
+  // On the edge of the pad facing the other node: the far side along the dominant axis, within the pad across it.
+  const facing = ([x, y], [cx, cy], [ox, oy]) => {
+    const alongX = Math.abs(ox - cx) >= Math.abs(oy - cy);
+    const [along, across, sign] = alongX ? [x - cx, y - cy, Math.sign(ox - cx)] : [y - cy, x - cx, Math.sign(oy - cy)];
+    return along === sign * half && Math.abs(across) <= half;
+  };
+  const segments = [];
   for (const link of study.links) {
     const points = routes[link.id];
-    assert.ok(points.length >= 2 && points.length <= 5, `${link.id} has ${points.length} points`);
-    for (let i = 1; i < points.length; i++) assert.ok(points[i][0] === points[i - 1][0] || points[i][1] === points[i - 1][1], `${link.id} has a slanted segment`);
-    assert.ok(onEdge(points[0], nodes[link.from]), `${link.id} does not start on the source edge`);
-    assert.ok(onEdge(points.at(-1), nodes[link.to]), `${link.id} does not end on the target edge`);
+    assert.ok(points.length >= 2 && points.length <= 4, `${link.id} has ${points.length} points, at most 4 (2 bends) are allowed`);
+    for (let i = 1; i < points.length; i++) {
+      assert.ok(points[i][0] === points[i - 1][0] || points[i][1] === points[i - 1][1], `${link.id} has a slanted segment`);
+      segments.push({ id: link.id, a: points[i - 1], b: points[i] });
+    }
+    assert.ok(facing(points[0], nodes[link.from], nodes[link.to]), `${link.id} does not start on the source edge facing the target`);
+    assert.ok(facing(points.at(-1), nodes[link.to], nodes[link.from]), `${link.id} does not end on the target edge facing the source`);
+  }
+  // Two segments on one line from different links must not share a stretch.
+  const span = ({ a, b }, k) => [Math.min(a[k], b[k]), Math.max(a[k], b[k])];
+  for (const [i, s] of segments.entries()) {
+    for (const t of segments.slice(i + 1)) {
+      if (s.id === t.id) continue;
+      for (const [line, run] of [[1, 0], [0, 1]]) {
+        if (s.a[line] !== s.b[line] || t.a[line] !== t.b[line] || s.a[line] !== t.a[line]) continue;
+        const [[s0, s1], [t0, t1]] = [span(s, run), span(t, run)];
+        assert.ok(s1 <= t0 || t1 <= s0, `${s.id} and ${t.id} overlap on the same line`);
+      }
+    }
   }
 });
 

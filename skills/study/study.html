@@ -280,7 +280,8 @@ function routeLinks(links, nodes, pad, cell) {
     const dir = Math.sign(t[a] - s[a]) || 1;
     return { link, s, t, a, dir, mid: s[a] + dir * cell / 2 };
   });
-  const sides = spread(plans.flatMap((p) => [`${p.link.from}|${p.a}|${p.dir}`, `${p.link.to}|${p.a}|${-p.dir}`]), pad - 30);
+  // Keyed by the line the end sits on, so two ends on one row or column never share a line.
+  const sides = spread(plans.flatMap((p) => [`${p.a}|${p.s[1 - p.a]}`, `${p.a}|${p.t[1 - p.a]}`]), pad - 30);
   const lanes = spread(plans.map((p) => `${p.a}|${p.mid}`), cell - pad - 20);
   const routes = {};
   plans.forEach(({ link, s, t, a, dir, mid }, i) => {
