@@ -72,6 +72,34 @@ test('invalid level falls back to lite with a warning', () => {
   assert.match(context, /"strict" is invalid/);
 });
 
+function writeConfig(root, config) {
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify(config));
+}
+
+test('names the pyramid shape and its default level when the key is absent', () => {
+  assert.match(runSessionStart(makeRepository({ withCommit: true })).context, /^tests: pyramid, unit$/m);
+});
+
+test('names the diamond shape and its default level', () => {
+  const root = makeRepository({ withCommit: true });
+  writeConfig(root, { testShape: 'diamond' });
+  const { context } = runSessionStart(root);
+  assert.match(context, /^tests: diamond, integration$/m);
+  assert.doesNotMatch(context, /pyramid/);
+});
+
+test('worst case keeps the shape line and the testShape warning within the cap', () => {
+  const root = makeRepository({ withCommit: true });
+  const commands = Object.fromEntries(['format', 'lint', 'typecheck', 'test', 'architecture'].map((name) => [name, 'x']));
+  writeConfig(root, { level: 'lite', commands, testPaths: ['tests'], testShape: 'cube' });
+  const { context } = runSessionStart(root);
+  assert.match(context, /^tests: pyramid, unit$/m);
+  assert.match(context, /Warning: .*testShape.*"cube"/);
+  assert.deepEqual(listRecommended(context), RECOMMENDED);
+  assert.ok(context.length <= 1900, String(context.length));
+});
+
 const RECOMMENDED = ['ponytail', 'context7', 'playwright'];
 const listRecommended = (context) => RECOMMENDED.filter((name) => new RegExp(`^- ${name} `, 'm').test(context));
 

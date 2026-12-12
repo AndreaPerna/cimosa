@@ -78,8 +78,14 @@ function initializeBaseShaSafely(workingDirectory) {
   }
 }
 
-function buildContext(level, warnings, recommendation) {
-  const lines = [`cimosa plugin active, level: ${level}.`, CORE_RULES, ...recommendation, ...warnings.map((warning) => `Warning: ${warning}`)];
+const SHAPE_DEFAULT_LEVELS = {
+  pyramid: 'unit',
+  diamond: 'integration',
+};
+
+function buildContext(level, testShape, warnings, recommendation) {
+  const shapeLine = `tests: ${testShape}, ${SHAPE_DEFAULT_LEVELS[testShape]}`;
+  const lines = [`cimosa plugin active, level: ${level}.`, CORE_RULES, shapeLine, ...recommendation, ...warnings.map((warning) => `Warning: ${warning}`)];
   return lines.join('\n').slice(0, MAX_CONTEXT_LENGTH);
 }
 
@@ -91,7 +97,7 @@ function handleSessionStart(input) {
   const setupWarnings = initializeBaseShaSafely(workingDirectory);
   if (config.level === 'full') warnings.push(...setupWarnings);
   const recommendation = CONTINUED_SESSION_SOURCES.has(input.source) ? [] : buildRecommendation(projectRoot);
-  return buildAdditionalContext('SessionStart', buildContext(config.level, warnings, recommendation));
+  return buildAdditionalContext('SessionStart', buildContext(config.level, config.testShape, warnings, recommendation));
 }
 
 runHook(handleSessionStart);
