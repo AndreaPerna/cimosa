@@ -456,7 +456,7 @@ function updateCount() {
   byId('count').textContent = questions.size ? `Questions written: ${questions.size}` : 'No questions';
 }
 byId('copy').onclick = async () => {
-  const text = [`Study: ${study.studyPath}`, ...study.concepts.filter(({ id }) => questions.has(id)).map(({ id }) => `${id}: ${questions.get(id)}`)].join('\n');
+  const text = [`Study: ${study.studyPath}`, ...study.concepts.filter(({ id }) => questions.has(id)).map(({ id }) => `${id}: ${questions.get(id).replace(/\s*\n\s*/g, ' ')}`)].join('\n');
   try {
     await navigator.clipboard.writeText(text);
     byId('copy').textContent = 'Copied';
@@ -465,10 +465,13 @@ byId('copy').onclick = async () => {
   } catch {
     const area = el('textarea', { rows: 6, readonly: '', 'aria-label': 'Questions to copy' });
     area.value = text;
-    byId('panel').prepend(el('p', {}, 'Copy this text and paste it in the chat:'), area);
+    fallback.forEach((node) => node.remove());
+    fallback = [el('p', {}, 'Copy this text and paste it in the chat:'), area];
+    byId('panel').prepend(...fallback);
     area.select();
   }
 };
+let fallback = [];
 addEventListener('beforeunload', (event) => { if (questions.size && !copied) event.preventDefault(); });
 byId('map').addEventListener('click', (event) => { if (event.target === map || event.target.tagName === 'rect' || event.target.classList.contains('hull')) pick(null); });
 byId('stage').onscroll = hideTip;

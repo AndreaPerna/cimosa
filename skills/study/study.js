@@ -2,9 +2,13 @@
 // Adapted from skills/plan-workflow/preview.js (R3): the parser and the line-numbered errors follow parsePlan.
 // Usage (S3): node study.js <study.md> [--no-open]
 
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
+const FOLDER_PREFIX = 'cimosa-study-';
+const DAY_MS = 24 * 60 * 60 * 1000;
 const KINDS = ['data', 'logic', 'ui', 'test', 'config', 'docs', 'security'];
 const CAPS = { areas: 8, concepts: 30, links: 60 };
 const GROUPS = { Areas: 'A', Concepts: 'C', Links: 'L' };
@@ -145,4 +149,53 @@ function renderPage(study, studyPath) {
   return template.replace('__STUDY__', () => data);
 }
 
-module.exports = { parseStudy, renderPage };
+function deleteOldStudies() {
+  for (const name of fs.readdirSync(os.tmpdir())) {
+    if (!name.startsWith(FOLDER_PREFIX)) continue;
+    const folder = path.join(os.tmpdir(), name);
+    try {
+      const stats = fs.lstatSync(folder);
+      if (stats.isDirectory() && Date.now() - stats.mtimeMs > DAY_MS) fs.rmSync(folder, { recursive: true });
+    } catch {
+      // Another user's folder, or one already deleted: the page does not depend on it.
+    }
+  }
+}
+
+// Copied from preview.js; a test keeps the two the same (D6: no config read here).
+function openerFor(platform, env) {
+  if (env.SSH_CONNECTION) return null;
+  if (platform === 'win32') return path.join(env.SystemRoot || 'C:/Windows', 'explorer.exe');
+  if (platform === 'darwin') return '/usr/bin/open';
+  return env.DISPLAY || env.WAYLAND_DISPLAY ? 'xdg-open' : null;
+}
+
+function openPage(page) {
+  const opener = openerFor(process.platform, process.env);
+  if (!opener) return;
+  const child = spawn(opener, [page], { detached: true, stdio: 'ignore' });
+  child.on('error', () => {}); // the printed path is enough to open it by hand
+  child.unref();
+}
+
+function main([studyArgument, option]) {
+  if (!studyArgument) throw new Error('give the path of study.md');
+  const studyPath = path.resolve(studyArgument);
+  const html = renderPage(parseStudy(fs.readFileSync(studyPath, 'utf8')), path.relative(process.cwd(), studyPath));
+  deleteOldStudies();
+  const page = path.join(fs.mkdtempSync(path.join(os.tmpdir(), FOLDER_PREFIX)), 'study.html');
+  fs.writeFileSync(page, html);
+  if (option !== '--no-open') openPage(page);
+  return `Study page: ${page}`;
+}
+
+if (require.main === module) {
+  try {
+    console.log(main(process.argv.slice(2)));
+  } catch (error) {
+    console.error(`Study page not made: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { parseStudy, renderPage, openerFor, deleteOldStudies };

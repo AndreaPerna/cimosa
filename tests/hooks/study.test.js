@@ -4,7 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { parseStudy, renderPage } = require('../../skills/study/study');
+const { spawnSync } = require('node:child_process');
+const { parseStudy, renderPage, openerFor, deleteOldStudies } = require('../../skills/study/study');
+const { openerFor: previewOpenerFor } = require('../../skills/plan-workflow/preview');
 
 const example = `# Study: Payment flow
 Scope: codebase src/payments
@@ -152,9 +154,77 @@ test('the page has one __STUDY__ placeholder and renderPage fills it with escape
   assert.match(json, /\\u003c\/script>/);
 });
 
-test('the plan-preview opener is not in study.js yet (S3), so only the CSP is compared', { todo: 'compare openerFor once S3 adds it' }, () => {});
+test('openerFor gives the same answers as the plan preview', () => {
+  const inputs = [['win32', { SystemRoot: 'D:/Win' }], ['win32', {}], ['darwin', {}], ['linux', {}], ['linux', { DISPLAY: ':0' }], ['linux', { WAYLAND_DISPLAY: 'w' }], ['win32', { SSH_CONNECTION: '1' }], ['darwin', { SSH_CONNECTION: '1' }]];
+  for (const [platform, env] of inputs) assert.equal(openerFor(platform, env), previewOpenerFor(platform, env));
+});
+
+test('the page copies "Study: " first, one line per question, and never links Sources or Files', () => {
+  assert.match(studyHtml, /\[`Study: \$\{study\.studyPath\}`/);
+  assert.match(studyHtml, /replace\(\/\\s\*\\n\\s\*\/g, ' '\)/);
+  assert.doesNotMatch(studyHtml, /createElement\('a'\)|el\('a'|<a[\s>]|\.href\b|href/);
+});
+
+// S3: the command line
+const studyJs = path.join(skillsDir, 'study', 'study.js');
+const makeProject = (text = example) => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-study-project-'));
+  fs.mkdirSync(path.join(project, 'docs'));
+  fs.writeFileSync(path.join(project, 'docs', 'study.md'), text);
+  return project;
+};
+const runCli = (project, ...args) => spawnSync(process.execPath, [studyJs, ...args], { cwd: project, encoding: 'utf8' });
+
+test('the CLI writes the page, prints its path and puts the study path in the data', () => {
+  const project = makeProject();
+  const result = runCli(project, path.join('docs', 'study.md'), '--no-open');
+  assert.equal(result.status, 0, result.stderr);
+  const page = /^Study page: (.+)\r?\n$/.exec(result.stdout)[1];
+  try {
+    assert.match(path.basename(path.dirname(page)), /^cimosa-study-/);
+    const html = fs.readFileSync(page, 'utf8');
+    assert.match(html, /Payment flow/);
+    assert.match(html, /"studyPath":"docs[\\/]+study\.md"/);
+  } finally {
+    fs.rmSync(path.dirname(page), { recursive: true, force: true });
+    fs.rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('the CLI prints the error and exits 1', () => {
+  const project = makeProject('# Study: X\n## Areas\n- **A1 A** a.\n');
+  const bad = runCli(project, path.join('docs', 'study.md'), '--no-open');
+  const missing = runCli(project);
+  fs.rmSync(project, { recursive: true, force: true });
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /^Study page not made: line 3: A1 must look like/);
+  assert.equal(bad.stdout, '');
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /^Study page not made: give the path of study\.md/);
+});
+
+test('deleteOldStudies removes old cimosa-study-* folders only', () => {
+  const make = (name, ageMs) => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), name));
+    const time = new Date(Date.now() - ageMs);
+    fs.utimesSync(folder, time, time);
+    return folder;
+  };
+  const old = make('cimosa-study-old-', 2 * 24 * 3600 * 1000);
+  const fresh = make('cimosa-study-fresh-', 1000);
+  const otherOld = make('cimosa-plan-preview-old-', 2 * 24 * 3600 * 1000);
+  try {
+    deleteOldStudies();
+    assert.ok(!fs.existsSync(old));
+    assert.ok(fs.existsSync(fresh));
+    assert.ok(fs.existsSync(otherOld));
+  } finally {
+    for (const folder of [old, fresh, otherOld]) fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
 
 // R4: the layout is a pure function in the page; run it on a 8-area, 30-concept, 60-link study.
+const bigStudyData = bigStudy();
 function bigStudy() {
   const kinds = ['data', 'logic', 'ui', 'test', 'config', 'docs', 'security'];
   const areas = Array.from({ length: 8 }, (_, i) => `- **A${i + 1} Area ${i + 1}**: a.`).join('\n');
@@ -164,9 +234,12 @@ function bigStudy() {
 }
 const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-test('the layout puts no two islands or nodes on top of each other', () => {
+// One crowded area (23 concepts) next to seven areas of one concept: 30 concepts in all.
+const unevenStudy = parseStudy(`# Study: Uneven\n## Areas\n${many(8, (i) => `- **A${i} Area ${i}**: a.`)}\n## Concepts\n${many(30, (i) => `- **C${i} Concept ${i}** (A${i <= 23 ? 1 : i - 22}, logic): c.`)}\n`);
+
+for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy]]) test(`the layout puts no two islands or nodes on top of each other (${name})`, () => {
   const code = /\/\/ layout:start\r?\n(.*?)\/\/ layout:end/s.exec(studyHtml)[1];
-  const { nodes, islands, pad } = new Function(`${code}; return layout;`)()(bigStudy());
+  const { nodes, islands, pad } = new Function(`${code}; return layout;`)()(study);
   const boxes = Object.entries(nodes).map(([id, [x, y]]) => [id, [x - pad / 2, y - pad / 2, x + pad / 2, y + pad / 2]]);
   assert.equal(boxes.length, 30);
   for (const [i, [a, boxA]] of boxes.entries()) {
@@ -176,15 +249,15 @@ test('the layout puts no two islands or nodes on top of each other', () => {
     for (const b of islands.slice(i + 1)) assert.ok(!overlap(a.box, b.box), `${a.id} and ${b.id} overlap`);
   }
   for (const [id, box] of boxes) {
-    const island = islands.find((it) => it.id === bigStudy().concepts.find((c) => c.id === id).area);
+    const island = islands.find((it) => it.id === study.concepts.find((c) => c.id === id).area);
     assert.ok(box[0] >= island.box[0] && box[1] >= island.box[1] && box[2] <= island.box[2] && box[3] <= island.box[3], `${id} is outside its island`);
   }
 });
 
-test('writes the smoke page to the temp folder', () => {
+// Set CIMOSA_STUDY_SMOKE=1 to write a big page to the temp folder and look at it by hand.
+test('writes the smoke page to the temp folder', { skip: !process.env.CIMOSA_STUDY_SMOKE }, () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-study-smoke-'));
   const page = path.join(folder, 'study.html');
-  fs.writeFileSync(page, renderPage(bigStudy(), 'docs/study/big/study.md'));
-  console.log(`smoke page: ${page}`);
+  fs.writeFileSync(page, renderPage(bigStudyData, 'docs/study/big/study.md'));
   assert.ok(fs.statSync(page).size > 0);
 });
