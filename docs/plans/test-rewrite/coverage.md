@@ -119,32 +119,32 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 
 | id | behavior | current tests | module | layer | new owner |
 |---|---|---|---|---|---|
-| ST-01 | Git state of a repository with commits: repository, has commits, root | state:26 repo with commits | lib/state.js | integration | |
-| ST-02 | Git state of a repository without commits | state:33 repo without commits | lib/state.js | integration | |
-| ST-03 | Git state of a non-git directory | state:40 non-git directory | lib/state.js | integration | |
-| ST-04 | A subfolder resolves to the repository root (git state and project root) | state:45 subfolder resolves to root | lib/state.js | integration | |
-| ST-05 | The git helper uses the given cwd, not the process cwd | state:53 uses given cwd | lib/state.js | integration | |
-| ST-06 | Git state on the Cimosa checkout itself (depends on the checkout, see report) | state:59 on the Cimosa repository | lib/state.js | integration | |
-| ST-07 | A non-existing cwd counts as non-git | state:65 non-existing cwd | lib/state.js | integration | |
-| ST-08 | The state directory is per project under `CLAUDE_PLUGIN_DATA`, stable for one project | state:69 state dir per project | lib/state.js | unit | |
-| ST-09 | Diff files live in `<state>/diffs/<hash>.diff` | state:79 diff file path | lib/state.js | unit | |
-| ST-10 | A missing `CLAUDE_PLUGIN_DATA` disables state with a warning | state:84 missing data dir | lib/state.js | unit | |
-| ST-11 | The project key is the same for a backslash cwd and a forward-slash git toplevel | state:90 project key | lib/state.js | unit | |
-| ST-12 | A file with more than 2000 changed lines is listed with its counts instead of its hunks (tracked and untracked) | state:98 more than 2000 lines | lib/state.js | integration | |
-| ST-13 | The diff hash is deterministic for an unchanged state, changes with content, and lists files in order | state:110 diffHash | lib/state.js | integration | |
-| ST-14 | The diff uses baseSha instead of HEAD, and the empty tree without commits | state:122 baseSha and empty tree | lib/state.js | integration | |
-| ST-15 | An unreachable baseSha gives a non-empty diff and a warning | state:137 unreachable baseSha | lib/state.js | integration | |
-| ST-16 | Sensitive files never appear in the diff; the count of changed sensitive files does | state:144 sensitive files | lib/state.js | integration | |
-| ST-17 | baseSha helpers round-trip and treat garbage as absent | state:158 baseSha helpers | lib/state.js | unit | |
-| ST-18 | Verdicts are one atomic file per hash and agent type; corrupt JSON reads as absent | state:167 verdict files | lib/state.js | unit | |
-| ST-19 | A diff file is written once and never overwritten | state:180 diff file once | lib/state.js | unit | |
-| ST-20 | Git is never run from the project directory (a `git.exe` in the project is not used) | state:193 git not run from project dir (skip: not win32) | lib/state.js | integration | |
-| ST-21 | A nested repository is compared without running the programs its configuration names; the hash follows its content | state:206 nested repository | lib/state.js | integration | |
-| ST-22 | The diff shows where an untracked link points, never what is behind it | state:233 untracked link (skip: no symlink privilege) | lib/state.js | integration | |
-| ST-23 | Untracked names with leading spaces are read as they are and start on their own line | state:252 leading spaces | lib/state.js | integration | |
-| ST-24 | The review snapshot is empty for an exempt-only diff, and never empty when git cannot list the changes (unreachable baseSha, non-git cwd) | stop:498 review snapshot never empty | lib/state.js, lib/review-exemption.js | integration | |
-| ST-25 | The diff hash changes when a binary file or a sensitive file changes, although the diff text does not show it | stop:507 changes the diff text cannot show | lib/state.js | integration | |
-| ST-26 | A diff that git cannot compute is reported as failed, not as empty | stop:523 git cannot compute, review-gate:637 empty vs failed | lib/state.js | integration | |
+| ST-01 | Git state of a repository with commits: repository, has commits, root | state:26 repo with commits | lib/state.js | integration | integration/state.test.js ST-01 |
+| ST-02 | Git state of a repository without commits | state:33 repo without commits | lib/state.js | integration | integration/state.test.js ST-02 |
+| ST-03 | Git state of a non-git directory | state:40 non-git directory | lib/state.js | integration | integration/state.test.js ST-03 |
+| ST-04 | A subfolder resolves to the repository root (git state and project root) | state:45 subfolder resolves to root | lib/state.js | integration | integration/state.test.js ST-04; smoke/pre-file.test.js (subfolder row) |
+| ST-05 | The git helper uses the given cwd, not the process cwd | state:53 uses given cwd | lib/state.js | integration | integration/state.test.js ST-05 |
+| ST-06 | Git state on the Cimosa checkout itself (depends on the checkout, see report) | state:59 on the Cimosa repository | lib/state.js | integration | dropped: it passes only when the plugin is the root of its own checkout; ST-01 and ST-04 own the behavior on temp repositories |
+| ST-07 | A non-existing cwd counts as non-git | state:65 non-existing cwd | lib/state.js | integration | integration/state.test.js ST-07 |
+| ST-08 | The state directory is per project under `CLAUDE_PLUGIN_DATA`, stable for one project | state:69 state dir per project | lib/state.js | unit | unit/state.test.js ST-08 |
+| ST-09 | Diff files live in `<state>/diffs/<hash>.diff` | state:79 diff file path | lib/state.js | unit | unit/state.test.js ST-09 |
+| ST-10 | A missing `CLAUDE_PLUGIN_DATA` disables state with a warning | state:84 missing data dir | lib/state.js | unit | unit/state.test.js ST-10 |
+| ST-11 | The project key is the same for a backslash cwd and a forward-slash git toplevel | state:90 project key | lib/state.js | unit | unit/state.test.js ST-11 (the project-root half is in integration/state.test.js ST-04) |
+| ST-12 | A file with more than 2000 changed lines is listed with its counts instead of its hunks (tracked and untracked) | state:98 more than 2000 lines | lib/state.js | integration | integration/state.test.js ST-12 |
+| ST-13 | The diff hash is deterministic for an unchanged state, changes with content, and lists files in order | state:110 diffHash | lib/state.js | integration | integration/state.test.js ST-13 |
+| ST-14 | The diff uses baseSha instead of HEAD, and the empty tree without commits | state:122 baseSha and empty tree | lib/state.js | integration | integration/state.test.js ST-14 |
+| ST-15 | An unreachable baseSha gives a non-empty diff and a warning | state:137 unreachable baseSha | lib/state.js | integration | integration/state.test.js ST-15 |
+| ST-16 | Sensitive files never appear in the diff; the count of changed sensitive files does | state:144 sensitive files | lib/state.js | integration | integration/state.test.js ST-16 |
+| ST-17 | baseSha helpers round-trip and treat garbage as absent | state:158 baseSha helpers | lib/state.js | unit | unit/state.test.js ST-17 |
+| ST-18 | Verdicts are one atomic file per hash and agent type; corrupt JSON reads as absent | state:167 verdict files | lib/state.js | unit | unit/state.test.js ST-18 |
+| ST-19 | A diff file is written once and never overwritten | state:180 diff file once | lib/state.js | unit | unit/state.test.js ST-19 |
+| ST-20 | Git is never run from the project directory (a `git.exe` in the project is not used) | state:193 git not run from project dir (skip: not win32) | lib/state.js | integration | integration/state.test.js ST-20 |
+| ST-21 | A nested repository is compared without running the programs its configuration names; the hash follows its content | state:206 nested repository | lib/state.js | integration | integration/state.test.js ST-21 |
+| ST-22 | The diff shows where an untracked link points, never what is behind it | state:233 untracked link (skip: no symlink privilege) | lib/state.js | integration | integration/state.test.js ST-22 |
+| ST-23 | Untracked names with leading spaces are read as they are and start on their own line | state:252 leading spaces | lib/state.js | integration | integration/state.test.js ST-23 |
+| ST-24 | The review snapshot is empty for an exempt-only diff, and never empty when git cannot list the changes (unreachable baseSha, non-git cwd) | stop:498 review snapshot never empty | lib/state.js, lib/review-exemption.js | integration | integration/state.test.js ST-24 |
+| ST-25 | The diff hash changes when a binary file or a sensitive file changes, although the diff text does not show it | stop:507 changes the diff text cannot show | lib/state.js | integration | integration/state.test.js ST-25 |
+| ST-26 | A diff that git cannot compute is reported as failed, not as empty | stop:523 git cannot compute, review-gate:637 empty vs failed | lib/state.js | integration | integration/state.test.js ST-26 |
 
 ## S7 Gate and stop
 
@@ -207,7 +207,7 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 | SG-01 | Changes the diff text cannot show (binary, sensitive) are never taken as already validated: the next stop checks and blocks again | stop:507 not taken as validated | stop.js (body) | integration | |
 | SG-02 | A diff that git cannot compute blocks, then releases as not validated, and is never validated | stop:523 git cannot compute | stop.js (body) | integration | |
 | SG-03 | A commit that differs from the checked files does not become the new starting point | stop:537 commit differs from checked files | stop.js (body), lib/state.js | integration | |
-| VD-01 | The last strictly matching verdict line wins; malformed, indented, quoted, lower-case or missing lines record nothing | review-gate:213 parsing | lib/verdicts.js | unit | |
+| VD-01 | The last strictly matching verdict line wins; malformed, indented, quoted, lower-case or missing lines record nothing | review-gate:213 parsing | lib/verdicts.js | unit | unit/verdict-parsing.test.js VD-01 |
 | VD-02 | subagent-stop records the verdict under the hash saved at start, even if the diff changed since | review-gate:192 subagent-stop under start hash | lib/verdicts.js, subagent-stop.js | integration | |
 | VD-03 | subagent-stop records nothing without a start record | review-gate:205 no start record | lib/verdicts.js | integration | |
 | VD-04 | post-handback records the verdict of the delivered report under the hash saved at start | review-gate:237 post-handback | lib/verdicts.js, post-handback.js | integration | |

@@ -9,22 +9,22 @@ const sensitive = { ignoreCase: false };
 
 test('MA-01 backslashes are normalized to forward slashes', () => assert.equal(normalizePath('tests\\unit\\a.js'), 'tests/unit/a.js'));
 
-// [path, pattern, options, expected]
+// [behavior, path, pattern, options, expected]
 const globRows = [
-  ['tests\\unit\\a.js', 'tests/**', insensitive, true],
-  ['tests/unit/a.js', 'tests/**', insensitive, true],
-  ['tests/unit/a.js', 'tests\\**', insensitive, true],
-  ['Tests/Unit/A.TEST.ts', '**/*.test.ts', insensitive, true],
-  ['Tests/Unit/A.TEST.ts', '**/*.test.ts', sensitive, false],
-  ['a.test.ts', '**/*.test.ts', sensitive, true],
-  ['src/deep/a.test.ts', '**/*.test.ts', sensitive, true],
-  ['src/a.ts', '**/*.test.ts', sensitive, false],
-  ['src/a.ts', 'src/*.ts', sensitive, true],
-  ['src/x/a.ts', 'src/*.ts', sensitive, false],
-  ['src/aXts', 'src/a.ts', sensitive, false],
+  ['slash: backslash path', 'tests\\unit\\a.js', 'tests/**', insensitive, true],
+  ['slash: forward slash path', 'tests/unit/a.js', 'tests/**', insensitive, true],
+  ['slash: backslash pattern', 'tests/unit/a.js', 'tests\\**', insensitive, true],
+  ['case: ignored', 'Tests/Unit/A.TEST.ts', '**/*.test.ts', insensitive, true],
+  ['case: kept', 'Tests/Unit/A.TEST.ts', '**/*.test.ts', sensitive, false],
+  ['**: zero folders', 'a.test.ts', '**/*.test.ts', sensitive, true],
+  ['**: many folders', 'src/deep/a.test.ts', '**/*.test.ts', sensitive, true],
+  ['**: no match', 'src/a.ts', '**/*.test.ts', sensitive, false],
+  ['*: within one folder', 'src/a.ts', 'src/*.ts', sensitive, true],
+  ['*: does not cross a slash', 'src/x/a.ts', 'src/*.ts', sensitive, false],
+  ['literal: a dot is not a wildcard', 'src/aXts', 'src/a.ts', sensitive, false],
 ];
-for (const [file, pattern, options, expected] of globRows) {
-  test(`MA-02..05 matchesGlob(${JSON.stringify(file)}, ${JSON.stringify(pattern)}, ignoreCase ${options.ignoreCase}) is ${expected}`, () => assert.equal(matchesGlob(file, pattern, options), expected));
+for (const [label, file, pattern, options, expected] of globRows) {
+  test(`MA-02..05 ${label}: matchesGlob(${JSON.stringify(file)}, ${JSON.stringify(pattern)}, ignoreCase ${options.ignoreCase}) is ${expected}`, () => assert.equal(matchesGlob(file, pattern, options), expected));
 }
 
 test('MA-06 matchesAnyGlob works with toProjectRelativePath', () => {

@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { makeProject, runScript } = require('../helpers');
 
@@ -13,6 +14,16 @@ test('pre-file denies a sensitive file on stdout with exit 0', () => {
   const { hookSpecificOutput } = JSON.parse(result.stdout);
   assert.equal(hookSpecificOutput.hookEventName, 'PreToolUse');
   assert.equal(hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('pre-file started from a subfolder of the project finds the project root through git', () => {
+  const root = makeProject({ config: { level: 'full' }, repo: true });
+  const subfolder = path.join(root, 'sub');
+  fs.mkdirSync(subfolder);
+  // The config file of the project asks in full only if the root, not the subfolder, was used.
+  const result = runScript('pre-file', { cwd: subfolder, tool_name: 'Write', agent_type: 'cimosa:needle', tool_input: { file_path: path.join(root, '.cimosa', 'config.json') } }, { cwd: subfolder });
+  assert.equal(result.status, 0);
+  assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, 'ask');
 });
 
 test('pre-file is silent with exit 0 for an ordinary file', () => {

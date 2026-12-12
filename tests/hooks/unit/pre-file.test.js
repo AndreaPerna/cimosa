@@ -248,17 +248,19 @@ const aimedGlobs = [
 const ordinaryGlobs = [
   '*', '**', '**/*', '*.*', '.*', '*.js', '*.{js,ts}', '*.[jt]s', '*.json', '**/*.json', '*.p*', 'c*', 'c*.json', 'i*', '[a-z]*', '.env.example', '.github/**', '.git*', 'src/*/index.?s', '!.env', '!*.pem', '!.env *.js', '*.md,*.txt', 'key*', '*key*.ts',
 ];
+// Only a Grep glob can be a space or comma list, or start with `!`; a Glob pattern is a single glob, so these rows stay Grep-only.
+const grepOnlyGlobs = new Set(['*.js .env*', '*.js,*.pem', '!*.js .env', '!.env', '!*.pem', '!.env *.js']);
 for (const glob of aimedGlobs) {
   test(`PF-20 denies the Grep glob ${glob}`, () => assert.equal(decisionOf('Grep', { pattern: 'x', glob }, { cwd: lite }), 'deny'));
-  if (!/[ !]|s,/.test(glob)) test(`PF-20 denies the Glob pattern ${glob}`, () => assert.equal(decisionOf('Glob', { pattern: glob }, { cwd: lite }), 'deny'));
+  if (!grepOnlyGlobs.has(glob)) test(`PF-20 denies the Glob pattern ${glob}`, () => assert.equal(decisionOf('Glob', { pattern: glob }, { cwd: lite }), 'deny'));
 }
 for (const glob of ordinaryGlobs) {
   test(`PF-21 is silent on the Grep glob ${glob}`, () => assert.equal(decide('Grep', { pattern: 'x', glob }, { cwd: lite, agentType: needle }), null));
-  if (!/[ !]/.test(glob)) test(`PF-21 is silent on the Glob pattern ${glob}`, () => assert.equal(decide('Glob', { pattern: glob }, { cwd: lite }), null));
+  if (!grepOnlyGlobs.has(glob)) test(`PF-21 is silent on the Glob pattern ${glob}`, () => assert.equal(decide('Glob', { pattern: glob }, { cwd: lite }), null));
 }
 
 // PF-22: the throw becomes exit 2 in the wrapper (PF-14, smoke).
-test('PF-22 throws on a glob with too many alternatives to check', () => assert.throws(() => decide('Grep', { pattern: 'x', glob: '{a,b}'.repeat(30) }, { cwd: lite })));
+test('PF-22 throws on a glob with too many alternatives to check', () => assert.throws(() => decide('Grep', { pattern: 'x', glob: '{a,b}'.repeat(30) }, { cwd: lite }), { message: /too many alternatives/ }));
 
 // PF-23: the owner of the leading-tilde rule, with the home taken from env (homeDirOf is tested in match.test.js).
 const tildeHome = makeTempDirectory();

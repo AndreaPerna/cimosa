@@ -56,7 +56,7 @@ S1 blocks everything. S2 comes before S3. S4, S5 and S8 need S3. S7 needs S6's h
   Replaces `pre-bash.test.js`, `bash-syntax.test.js`, `gh-rules.test.js`; config fallbacks in `config.test.js` (D9). Closed when the pre-bash rows of `coverage.md` name new tests and the old files are gone.
 - [x] **S5 File rules in process** (test): pre-file `run` tested with one table of tool x path.
   Closed as S4 for the pre-file rows.
-- [ ] **S6 State integration** (test): `lib/state.js` git tests in `integration/`, with one shared helper; unit tests for `verdicts.js` and `review-agents.js`.
+- [x] **S6 State integration** (test): `lib/state.js` git tests in `integration/`, with one shared helper; unit tests for `verdicts.js` and `review-agents.js`.
   `tests/hooks/helpers.js` holds the temp dir and git repo helpers. Closed when the state rows are owned and no test file defines its own git helper.
 - [ ] **S7 Gate and stop** (logic, test): replace `review-gate.test.js` and `stop.test.js`.
   R1 refactor first if needed. New files: `unit/gate-decision.test.js` (verdicts, failed rounds, exemptions, missing reviewers), `unit/verdict-parsing.test.js` (subagent-stop and handback lines), `unit/stop-checks.test.js` (which commands run and how results are reported), `integration/stop-kill.test.js` (D6). Closed when the gate and stop rows are owned.

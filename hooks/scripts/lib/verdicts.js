@@ -14,14 +14,13 @@ function parseVerdict(message) {
 
 // Records the verdict in a reviewer's handback report or final message, under the hash saved when it started.
 // An agent can send both: a message without a verdict changes nothing, and its FAIL is never replaced by its own PASS.
-function recordVerdict(input, message) {
+function recordVerdict(input, message, { cwd: workingDirectory = input.cwd || process.cwd(), env = process.env } = {}) {
   if (typeof input.agent_id !== 'string' || !input.agent_id || !isReviewAgentType(input.agent_type)) return;
   const verdict = parseVerdict(message);
   if (!verdict) return;
-  const workingDirectory = input.cwd || process.cwd();
   const gitState = state.getGitState(workingDirectory);
   if (loadConfig(gitState.root || workingDirectory).level !== 'full' || !gitState.isRepository) return;
-  const { dir: stateDir } = state.resolveStateDir(gitState.root);
+  const { dir: stateDir } = state.resolveStateDir(gitState.root, env);
   if (!stateDir) return;
   const startedHash = state.readAgentHash(stateDir, input.agent_id);
   if (!startedHash) return;
@@ -30,4 +29,4 @@ function recordVerdict(input, message) {
   state.writeVerdict(stateDir, startedHash, input.agent_type, { verdict, agentId: input.agent_id });
 }
 
-module.exports = { recordVerdict };
+module.exports = { parseVerdict, recordVerdict };
