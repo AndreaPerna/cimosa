@@ -17,6 +17,7 @@
     },
     "testPaths": { "type": "array", "items": { "type": "string" } },
     "planPreview": { "type": "boolean" },
+    "testShape": { "enum": ["pyramid", "diamond"], "description": "Test shape the rules enforce: pyramid (default) or diamond." },
     "release": {
       "type": "object",
       "properties": {

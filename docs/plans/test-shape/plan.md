@@ -25,7 +25,7 @@ Each project chooses a test shape (pyramid or diamond) in `.cimosa/config.json`,
 - `node --test tests/hooks` passes.
 
 ## Steps
-- [ ] **S1 testShape key** (config): schema and `loadConfig` accept and validate `testShape`.
+- [x] **S1 testShape key** (config): schema and `loadConfig` accept and validate `testShape`.
   `schema/config.schema.json`: `testShape` enum `["pyramid","diamond"]`. `hooks/scripts/lib/config.js`: add `pickTestShape` and put it in `emptyConfig` and in the return value. Tests in `tests/hooks/config.test.js`: absent gives pyramid with no warning, diamond is kept, a bad value gives a warning naming both values and falls back to pyramid, and the schema has the entry. Check: `node --test tests/hooks`.
 - [ ] **S2 Inject the shape** (logic): session-start names the shape and its default level.
   `hooks/scripts/session-start.js`: build the shape line from `config.testShape` in `buildContext` (or in a small helper that `buildContext` calls). It is not part of the static `CORE_RULES`. Pyramid: "test shape pyramid: new tests are unit tests of the behavior by default". Diamond: "test shape diamond: new tests are integration tests through the real module boundary by default". Tests in `tests/hooks/session-start.test.js`: each shape, the absent key, and the worst-case length (R2). Check: `node --test tests/hooks`.
