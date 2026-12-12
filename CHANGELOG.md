@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`/cimosa:study`.** Studies a codebase area or a topic, writes the findings to `docs/study/<slug>/study.md` and opens a visual map of them in your browser. Questions copied from the page can be pasted in the chat to go deeper.
+- `modern-web-guidance` is now one of the recommended plugins.
+
+### Changed
+
+- At session start, warnings now come before the plugin recommendations in the context.
+
 ## 0.5.2 (2026-12-11)
 
 ### Fixed

@@ -101,6 +101,7 @@ Start with `lite` for everyday safety. Switch to `full` when the code matters: i
 | `/cimosa:level lite\|full` | Switches level, effective immediately |
 | `/cimosa:plan-workflow` | Researches and plans a feature before any code is written, and shows you the plan as a visual page |
 | `/cimosa:plan-preview on\|off` | Turns that page on or off for the project. It is on by default |
+| `/cimosa:study <topic\|path\|question>` | Studies a codebase area or a topic, writes the findings to `docs/study/<slug>/study.md` and shows them as a visual map |
 | `/cimosa:test-first` | Reproduces the bug in a test, then fixes it |
 | `/cimosa:property-testing` | Finds the edge cases you did not think of |
 | `/cimosa:e2e-playwright` | Tests your app in a real browser |

@@ -68,6 +68,7 @@ Skills (`/cimosa:<name>`; those marked "user-only" cannot be invoked by the mode
 - `review`: the review gate, with the judge and the two reviewers. In `lite` it runs only on request, records no verdict and blocks nothing; the reviewers read the work since the main branch (`origin/HEAD`, else `main` or `master`), committed or not. On the main branch that is what is not pushed, or not committed when there is no remote or no main branch is found.
 - `level` (user-only): set the level.
 - `plan-preview` (user-only): turn the visual preview of plans on or off.
+- `study` (user-only): study a codebase area or a topic and show the findings as a visual map (see Study).
 - `release` (user-only): prepare a release commit.
 - `security-audit` (user-only): vulnerability review of a codebase.
 
@@ -98,6 +99,16 @@ Before asking you to approve a plan, `/cimosa:plan-workflow` opens it in your br
 - Over SSH, or on Linux without a screen, the page is made but not opened: use the path that Claude gives you.
 - The skill pre-approves this one command. If you answer after the turn has ended, Claude Code may ask for your permission again.
 - `/cimosa:plan-preview off` turns it off for the project, `on` turns it back on. The edit of `.cimosa/config.json` asks for your confirmation.
+
+## Study
+
+`/cimosa:study <topic | path | question>` studies a codebase area (Explore agents, one per main area) or a topic (web research, with a source URL for every claim), writes the findings to `docs/study/<slug>/study.md` and opens a visual map of them in your browser: areas, concepts, the links between them and an optional reading path.
+
+- Claude writes `study.md` and a script makes the page from it, as for the plan preview. If the file already exists and is the same study, it is updated in place; for a different study Claude asks before choosing another slug.
+- The page is one file that loads nothing from the network. It is saved in the temporary folder of your system (`cimosa-study-*`), never in the project, and the next study deletes the ones older than a day.
+- To go deeper, write a question next to a concept, copy them all with the `Copy questions` button and paste them in the chat: Claude researches further, updates `study.md` and opens the page again. Questions are not saved: copy them before you close the page.
+- There is no config toggle. The skill is user-only and pre-approves its one command.
+- If a line of `study.md` cannot be read, the script names the line and makes no page.
 
 ## Release and security audit
 
@@ -173,6 +184,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Files you edit by hand between two turns are not checked until a turn changes code.
 - A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
 - The plan preview is a summary to read faster, not a check: `design.md` and `research.md` are not in it, and showing it before the approval is an instruction to the model.
+- The study page shows what Claude wrote, not a verified fact: web sources are cited as text and can be wrong. A study holds at most 8 areas, 30 concepts and 60 links, and `Files:` and `Sources:` lines are split on `, `, so a path or URL containing a comma is cut.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
 - A project that already contains `.cimosa/config.json` with the `full` level is trusted: its commands run without a confirmation. Read that file before you work in a project you downloaded.

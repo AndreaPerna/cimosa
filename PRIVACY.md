@@ -17,9 +17,10 @@ To know which changes were already checked and reviewed, Cimosa keeps a small st
 
 The copies of large changes are deleted when the work is validated in `full`, or at the next review in `lite`. The rest stays until you delete it. The folder is in the Claude Code plugin data directory, normally `~/.claude/plugins/data/`, and you can delete Cimosa's folder there at any time: Cimosa then starts from scratch.
 
-Three features write more files, only when you use them:
+Four features write more files, only when you use them:
 
 - `/cimosa:plan-workflow` saves a page with a copy of your plan in the temporary folder of your system and opens it in your browser. The page loads and sends nothing. The next preview deletes the pages older than a day; `/cimosa:plan-preview off` stops making them.
+- `/cimosa:study` writes the study into your project, in `docs/study/`, and saves a page of it in the temporary folder of your system, which it opens in your browser. The page loads and sends nothing; the next study deletes the pages older than a day. For a topic, Claude may search the web with its own WebSearch and WebFetch tools, under your Claude Code permissions: Cimosa sends nothing itself.
 - `/cimosa:security-audit` saves its report on your computer, outside the project, by default in `~/security-audit-skill/`.
 - If you set the `CIMOSA_EVAL_TELEMETRY` variable, Cimosa logs its own decisions to the local file you choose. The log is not sent anywhere.
 

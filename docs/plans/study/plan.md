@@ -42,5 +42,5 @@ A user-only skill `/cimosa:study <topic or path>` studies a codebase or a topic 
   It supports `--no-open`, prints `Study page: <path>`, and on an error prints `Study page not made: ...` and exits 1. Check: CLI tests in a temp project, plus cleanup. Commit.
 - [x] **S4 Skill** (docs): `skills/study/SKILL.md` with `disable-model-invocation: true` and `allowed-tools: Bash(node "${CLAUDE_SKILL_DIR}/study.js" *)`.
   It describes the flow from design.md and the exact format with a small example. Add `study` to the user-only list in `tests/hooks/skills.test.js`, and add a test that the SKILL.md example parses. Check: `node --test tests/hooks`. Commit.
-- [ ] **S5 Docs** (docs): document `/cimosa:study`.
+- [x] **S5 Docs** (docs): document `/cimosa:study`.
   Add a README commands table row, a `docs/reference.md` skills list entry and a short "Study" section, a `PRIVACY.md` note (web research, temp page), and a CHANGELOG entry. There is no version bump: releases go through `/cimosa:release`. Check: `node --test tests/hooks`. Commit.
