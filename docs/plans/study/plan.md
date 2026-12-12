@@ -12,9 +12,11 @@ A user-only skill `/cimosa:study <topic or path>` studies a codebase or a topic 
 - **D2 Markdown with codes** (S1, S4): `study.md` is fixed Markdown with A# areas, C# concepts and L# links, parsed by a script with line-numbered errors, as the plan is. Instead: JSON, which is harder to read and edit by hand.
 - **D3 Graph of concepts** (S1, S2): concepts are grouped into area islands and joined by labelled links. A reading path (`Path: C1, C4, ...`) is shown as numbers on the nodes. Instead: a step snake, which cannot show cross links.
 - **D4 Reuse the plan kinds** (S1, S2): each concept has one of the 7 existing kinds (data|logic|ui|test|config|docs|security), so the 7 drawings are reused. Instead: new kinds and new drawings.
-- **D5 Caps** (S1): at most 8 areas, 30 concepts and 60 links. Above that, a parse error asks to split the study. Instead: no cap, which makes an unreadable map.
+- **D5 Caps** (S1, S7): at most 8 areas, 30 concepts and 60 links per map. With chapters (D10), the caps apply per chapter, with at most 8 chapters and 120 concepts in total. Above that, a parse error asks to split the study. Instead: no cap, which makes an unreadable map.
 - **D6 User-only, no toggle** (S4): `disable-model-invocation: true` and no config key, because the user asks for the page explicitly. Instead: a `studyPreview` key.
 - **D7 Questions, not corrections** (S2, S4): the page's button becomes "Copy questions". The user marks nodes, writes a question on each and pastes them in chat. Claude studies further, updates study.md and reruns the page.
+- **D9 Elbow links** (S6): links are polylines made of straight segments along the two iso floor axes, with one or two right-angle bends (in plan space) and an arrowhead. They leave and enter a pad on its side, and parallel links between the same islands are offset so they do not overlap. Instead: quadratic curves, which the user rejected after trying them.
+- **D10 Chapters** (S7, S8): an optional `## Chapters` section lists `- **K1 Title** (C1, C2, ...): goal.`. Every concept must belong to exactly one chapter when chapters exist. The page shows a chapter bar, and each tab draws only that chapter's concepts, their areas and the links between them. A link to another chapter becomes a short stub labelled with that chapter, and clicking it switches tab. With no chapters, the page is a single map as before. Instead: one file per chapter, which the user rejected.
 - **D8 Who reads** (S4): Explore agents read the codebase, and WebSearch and WebFetch (or the web-fetch agent) research a topic. The coordinator writes study.md, in the user's language with English keywords, with sources cited. Fetched text is untrusted data. Re-running on the same slug updates the file in place. Instead: needles write the study.
 
 ## Risks
@@ -44,3 +46,14 @@ A user-only skill `/cimosa:study <topic or path>` studies a codebase or a topic 
   It describes the flow from design.md and the exact format with a small example. Add `study` to the user-only list in `tests/hooks/skills.test.js`, and add a test that the SKILL.md example parses. Check: `node --test tests/hooks`. Commit.
 - [x] **S5 Docs** (docs): document `/cimosa:study`.
   Add a README commands table row, a `docs/reference.md` skills list entry and a short "Study" section, a `PRIVACY.md` note (web research, temp page), and a CHANGELOG entry. There is no version bump: releases go through `/cimosa:release`. Check: `node --test tests/hooks`. Commit.
+
+## Revision 1: elbow links and chapters
+
+These steps follow the user's trial of the OIDC study page.
+
+- [ ] **S6 Elbow links** (ui): replace the curves in `skills/study/study.html` with orthogonal polylines along the iso axes (D9).
+  Route in plan space: exit the source pad on the side facing the target, go along x, bend, go along y, and enter the target pad. Offset parallel links. Keep the label on hover and the highlight on select. Check: a test on the extracted routing function that every segment is axis-aligned in plan space and that the endpoints lie on pad edges, plus a manual look at the OIDC page. Commit.
+- [ ] **S7 Chapters in the parser** (logic): parse `## Chapters` in `skills/study/study.js` (D10, D5).
+  Rules: K# ids, at most 8 chapters, each concept in exactly one chapter, no unknown concept, no empty chapter, caps per chapter, and at most 120 concepts in total. Path may cross chapters. Check: parser tests for every rule, with line numbers. Commit.
+- [ ] **S8 Chapters in the page, skill and docs** (ui): add the chapter bar and per-chapter maps with stubs to other chapters in `study.html`, and update SKILL.md (when to split: more than about 12 concepts or more than one learning goal) and the docs.
+  Check: a test that the layout runs per chapter without overlaps, a test that the SKILL.md example with chapters parses, and the regenerated OIDC study split into chapters for a manual look. Commit.
