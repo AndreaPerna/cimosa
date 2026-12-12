@@ -68,7 +68,8 @@ The page is copied from `preview.html` (D1). It keeps the iso projection, the to
 - **Layout.**
   - Areas are islands placed on a `ceil(sqrt(areas))` grid.
   - Inside an island, concepts sit on a small grid. Each island has a hull and a label.
-  - Links are quadratic curves drawn under the nodes, with the label shown on hover (R1).
+  - Links are elbow lines along the iso axes, drawn under the nodes, with the label shown on hover (D9, R1).
+  - With chapters, a tab bar shows one map per chapter. Cross-chapter links are listed in the panel and marked with a `↗ K#` badge, and are not drawn (D10).
   - Path order is shown as a number badge in place of the plan's D/R pins.
 - **Interaction.**
   - Clicking a concept highlights its links and dims the rest.

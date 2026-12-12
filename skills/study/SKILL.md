@@ -42,6 +42,31 @@ Free overview paragraph.
 - **L2** C3 -> C2: writes to.
 ```
 
+Chapters split a large study into steps of learning. Example of a study with a `## Chapters` section (areas, concepts and links as above, shortened here):
+
+```markdown
+# Study: Payment flow
+Scope: codebase src/payments
+
+## Areas
+- **A1 API**: HTTP entry points.
+- **A2 Core**: domain logic.
+
+## Concepts
+- **C1 Checkout handler** (A1, ui): receives the cart and starts payment.
+- **C2 Ledger** (A2, data): stores every movement.
+- **C3 Charge** (A2, logic): charges the card.
+
+## Links
+- **L1** C1 -> C3: calls.
+- **L2** C3 -> C2: writes to.
+
+## Chapters
+- **K1 Taking a payment** (C1, C3): how a cart becomes a charge.
+  Indented details, any Markdown text.
+- **K2 Keeping the books** (C2): where the money is recorded.
+```
+
 Rules:
 - Areas are `- **A# Title**: sentence.`, concepts `- **C# Title** (A#, kind): sentence.` and links `- **L#** C# -> C#: label.`. Ids are unique.
 - The kind is one of `data|logic|ui|test|config|docs|security`.
@@ -50,4 +75,7 @@ Rules:
 - `Files:` and `Sources:` lines go indented under a concept, split by `, `. Sources are shown as text, never as links.
 - Any other `##` section is shown as free text.
 - Text is in the user's language. The keywords (`Scope:`, `Path:`, `Files:`, `Sources:`, section names, `->`) stay in English.
-- At most 8 areas, 30 concepts and 60 links: split a larger study.
+- Without chapters: at most 8 areas, 30 concepts and 60 links; split a larger study.
+- Chapters are `- **K# Title** (C#, C#): goal sentence.` under `## Chapters`, with indented details like a concept. Split into chapters when the study has more than about 12 concepts or more than one learning goal. Each chapter is a coherent step of learning, in the order to learn them, ideally 5 to 12 concepts.
+- With chapters every concept is in exactly one chapter, and every chapter has at least one concept. The page shows one map per chapter: a link between two chapters is not drawn on the map, it is only listed (a `↗ K2` badge on the concept and an "Other chapters" list in its panel), so keep most links inside a chapter. `Path:` can cross chapters.
+- Caps with chapters: per chapter at most 8 areas, 30 concepts and 60 links (links with both ends in it); in all at most 8 chapters, 120 concepts, 24 areas and 240 links.

@@ -107,6 +107,7 @@ Before asking you to approve a plan, `/cimosa:plan-workflow` opens it in your br
 - Claude writes `study.md` and a script makes the page from it, as for the plan preview. If the file already exists and is the same study, it is updated in place; for a different study Claude asks before choosing another slug.
 - The page is one file that loads nothing from the network. It is saved in the temporary folder of your system (`cimosa-study-*`), never in the project, and the next study deletes the ones older than a day.
 - To go deeper, write a question next to a concept, copy them all with the `Copy questions` button and paste them in the chat: Claude researches further, updates `study.md` and opens the page again. Questions are not saved: copy them before you close the page.
+- A large study (more than about 12 concepts, or more than one learning goal) is split into chapters (`## Chapters` in `study.md`). The page shows a tab per chapter with its own map; a link to a concept in another chapter is not drawn: the concept gets a `↗ K2` badge, and its panel has an "Other chapters" list (like `→ K2 Title · C5 Concept: label`) where a click goes there. `Copy questions` collects the questions of all chapters.
 - There is no config toggle. The skill is user-only and pre-approves its one command.
 - If a line of `study.md` cannot be read, the script names the line and makes no page.
 
@@ -184,7 +185,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Files you edit by hand between two turns are not checked until a turn changes code.
 - A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
 - The plan preview is a summary to read faster, not a check: `design.md` and `research.md` are not in it, and showing it before the approval is an instruction to the model.
-- The study page shows what Claude wrote, not a verified fact: web sources are cited as text and can be wrong. A study holds at most 8 areas, 30 concepts and 60 links, and `Files:` and `Sources:` lines are split on `, `, so a path or URL containing a comma is cut.
+- The study page shows what Claude wrote, not a verified fact: web sources are cited as text and can be wrong. A study holds at most 8 areas, 30 concepts and 60 links; with chapters, at most that per chapter and 8 chapters, 24 areas, 120 concepts and 240 links in all. `Files:` and `Sources:` lines are split on `, `, so a path or URL containing a comma is cut.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
 - A project that already contains `.cimosa/config.json` with the `full` level is trusted: its commands run without a confirmation. Read that file before you work in a project you downloaded.

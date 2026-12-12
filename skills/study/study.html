@@ -43,6 +43,9 @@ button, summary { cursor: pointer; }
 .scene { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .intro { padding: 22px 26px 8px; flex: none; }
 .intro p { max-width: 62ch; margin-top: 5px; color: var(--soft); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 26px 8px; flex: none; }
+.tab { padding: 4px 12px; border: 1.6px solid var(--ink); border-bottom-width: 3px; border-radius: 10px; background: var(--label); font-size: 14px; font-weight: 600; }
+.tab[aria-pressed=true] { background: var(--pick); }
 .stage { flex: 1; min-height: 0; overflow: auto; }
 #map { display: block; width: 100%; height: 100%; }
 .hull { fill: var(--label); fill-opacity: .35; stroke: var(--soft); stroke-width: 1.6; stroke-dasharray: 7 6; }
@@ -59,7 +62,11 @@ button, summary { cursor: pointer; }
 .step .halo { opacity: 0; fill: var(--pick); stroke: var(--thread); stroke-width: 2.5; }
 .step[aria-pressed=true] .halo, .step.linked .halo, .step:focus-visible .halo { opacity: 1; }
 .dim .step:not(.linked) { opacity: .35; }
-.tag { display: flex; justify-content: center; }
+.tag { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.tag > .cross {
+  padding: 0 8px; border: 1.4px solid var(--ink); border-radius: 8px; background: var(--ink); color: var(--panel);
+  font-size: 13px; line-height: 1.5; font-weight: 700; white-space: nowrap;
+}
 .tag > div {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   padding: 4px 10px 5px; border: 1.6px solid var(--ink); border-bottom-width: 3px; border-radius: 11px; background: var(--label);
@@ -107,6 +114,7 @@ details .blocks { margin-top: 7px; }
 <body>
 <main class="scene">
   <div class="intro"><h1 id="title"></h1><p id="scope"></p></div>
+  <div class="tabs" id="tabs" role="group" aria-label="Chapters" hidden></div>
   <div class="stage" id="stage"><svg id="map" role="group" aria-label="Study map"></svg></div>
 </main>
 <aside class="side" aria-label="Study details">
@@ -296,6 +304,35 @@ function routeLinks(links, nodes, pad, cell) {
 }
 // route:end
 
+// chapter:start
+// The part of the study that one chapter shows: its concepts, the areas they belong to and the links with both ends inside.
+// Without chapters (or with an unknown id) it is the whole study.
+function subset(data, chapterId) {
+  const chapter = (data.chapters || []).find(({ id }) => id === chapterId);
+  if (!chapter) return { areas: data.areas, concepts: data.concepts, links: data.links };
+  const inside = new Set(chapter.concepts);
+  const concepts = data.concepts.filter(({ id }) => inside.has(id));
+  const used = new Set(concepts.map(({ area }) => area));
+  return {
+    areas: data.areas.filter(({ id }) => used.has(id)),
+    concepts,
+    links: data.links.filter(({ from, to }) => inside.has(from) && inside.has(to)),
+  };
+}
+// The links of a concept whose other end is in another chapter: [{ link, otherId, chapter (of the other end), outgoing }].
+function crossLinks(data, conceptId) {
+  const chapterOfId = (id) => (data.chapters || []).find((chapter) => chapter.concepts.includes(id));
+  const own = chapterOfId(conceptId);
+  return data.links.flatMap((link) => {
+    const outgoing = link.from === conceptId;
+    if (!outgoing && link.to !== conceptId) return [];
+    const otherId = outgoing ? link.to : link.from;
+    const chapter = chapterOfId(otherId);
+    return own && chapter && chapter !== own ? [{ link, otherId, chapter, outgoing }] : [];
+  });
+}
+// chapter:end
+
 const MIN_SCALE = .75; // below this the labels are hard to read, so the map scrolls
 const map = byId('map');
 const conceptNodes = new Map();
@@ -303,8 +340,11 @@ const linkNodes = new Map();
 const questions = new Map();
 let picked = null;
 let copied = true;
+let current = study.chapters.length ? study.chapters[0].id : null; // the chapter on show; null when the study has none
+let view = subset(study, current);
 
 const conceptOf = (id) => study.concepts.find((concept) => concept.id === id);
+const chapterOf = (conceptId) => study.chapters.find((chapter) => chapter.concepts.includes(conceptId));
 const pathBadges = (id) => study.path.flatMap((step, i) => (step === id ? [i + 1] : []));
 
 function drawDefinitions() {
@@ -336,10 +376,12 @@ const hideTip = () => { byId('tip').style.visibility = 'hidden'; };
 
 function drawConcept(concept, center) {
   const draw = Object.hasOwn(drawings, concept.kind) ? drawings[concept.kind] : drawings.logic;
+  const chapters = [...new Set(crossLinks(study, concept.id).map(({ chapter }) => chapter.id))].sort();
   const node = svg('g', { class: 'step', transform: `translate(${center})`, tabindex: 0, role: 'button', 'aria-pressed': false, 'aria-label': `${concept.id}, ${concept.title}. ${concept.text}` },
     svg('polygon', { class: 'halo', points: toPoints(raise(roundedRect(148, 148, 24), 0)) }),
     svg('g', { class: 'lift' }, prism(roundedRect(PAD, PAD, 18), 0, TOP, 'pad'), ...draw(), ...drawBadges(concept.id)),
-    svg('foreignObject', { x: -88, y: 54, width: 176, height: 62 }, el('div', { class: 'tag' }, el('div', {}, el('b', {}, concept.id), concept.title))));
+    svg('foreignObject', { x: -88, y: 54, width: 176, height: chapters.length ? 88 : 62 },
+      el('div', { class: 'tag' }, el('div', {}, el('b', {}, concept.id), concept.title), ...(chapters.length ? [el('div', { class: 'cross' }, `↗ ${chapters.join(', ')}`)] : []))));
   node.onmouseenter = node.onfocus = () => showTip(node.getBoundingClientRect(), concept.title, concept.text);
   node.onmouseleave = node.onblur = hideTip;
   node.onclick = () => pick(picked === concept.id ? null : concept.id);
@@ -373,34 +415,51 @@ function drawIsland(island, area) {
 }
 
 function drawMap() {
-  const { nodes, islands } = layout(study);
-  const routes = routeLinks(study.links, nodes, PAD, CELL);
+  const { nodes, islands } = layout(view);
+  const routes = routeLinks(view.links, nodes, PAD, CELL);
   const corners = islands.flatMap(({ box: [x0, y0, x1, y1] }) => [iso(x0, y0), iso(x1, y0), iso(x0, y1), iso(x1, y1)]);
   const [xs, ys] = [0, 1].map((axis) => corners.map((corner) => corner[axis]));
-  const left = Math.min(...xs) - 60;
+  const room = 60;
+  const left = Math.min(...xs) - room;
   const top = Math.min(...ys) - 70;
-  const width = Math.max(...xs) + 60 - left;
+  const width = Math.max(...xs) + room - left;
   const height = Math.max(...ys) + 130 - top;
   map.setAttribute('viewBox', [left, top, width, height].join(' '));
   map.style.minWidth = `${width * MIN_SCALE}px`;
   map.style.minHeight = `${height * MIN_SCALE}px`;
 
-  map.append(drawDefinitions(),
+  conceptNodes.clear();
+  linkNodes.clear();
+  map.replaceChildren(drawDefinitions(),
     svg('rect', { class: 'bg', x: left - 3000, y: top - 3000, width: width + 6000, height: height + 6000, fill: 'url(#grid)' }),
-    ...islands.flatMap((island, i) => drawIsland(island, study.areas[i])));
-  for (const link of study.links) {
+    ...islands.flatMap((island, i) => drawIsland(island, view.areas[i])));
+  for (const link of view.links) {
     linkNodes.set(link.id, drawLink(link, routes[link.id]));
     map.append(linkNodes.get(link.id));
   }
   // The nodes further down the screen are drawn last, so they stand in front.
-  for (const concept of [...study.concepts].sort((a, b) => nodes[a.id][0] + nodes[a.id][1] - nodes[b.id][0] - nodes[b.id][1])) {
+  for (const concept of [...view.concepts].sort((a, b) => nodes[a.id][0] + nodes[a.id][1] - nodes[b.id][0] - nodes[b.id][1])) {
     conceptNodes.set(concept.id, drawConcept(concept, iso(...nodes[concept.id])));
     map.append(conceptNodes.get(concept.id));
   }
 }
 
+function showChapter(chapterId) {
+  current = chapterId;
+  view = subset(study, current);
+  picked = null;
+  drawMap();
+  for (const tab of byId('tabs').children) tab.setAttribute('aria-pressed', tab.dataset.chapter === chapterId);
+  renderPanel();
+}
+function drawTabs() {
+  byId('tabs').hidden = !study.chapters.length;
+  byId('tabs').append(...study.chapters.map((chapter) => el('button', { class: 'tab', 'data-chapter': chapter.id, 'aria-pressed': chapter.id === current, onclick: () => showChapter(chapter.id) }, `${chapter.id} ${chapter.title}`)));
+}
+
 function pick(conceptId) {
   const previous = picked;
+  if (conceptId && chapterOf(conceptId) && chapterOf(conceptId).id !== current) showChapter(chapterOf(conceptId).id);
   picked = conceptId;
   for (const [id, node] of conceptNodes) node.setAttribute('aria-pressed', id === conceptId);
   renderPanel();
@@ -451,8 +510,10 @@ function conceptPanel(concept) {
     el('div', { class: 'blocks', style: 'margin-top:8px' }, el('p', {}, ...rich(concept.text)), ...blockNodes(concept.details)),
     listOf('Files', concept.files),
     listOf('Sources', concept.sources),
-    group('Links out', study.links.filter((link) => link.from === concept.id).map((link) => linkItem(link, link.to, ' to'))),
-    group('Links in', study.links.filter((link) => link.to === concept.id).map((link) => linkItem(link, link.from, ' from'))),
+    group('Links out', view.links.filter((link) => link.from === concept.id).map((link) => linkItem(link, link.to, ' to'))),
+    group('Links in', view.links.filter((link) => link.to === concept.id).map((link) => linkItem(link, link.from, ' from'))),
+    group('Other chapters', crossLinks(study, concept.id).map(({ link, otherId, chapter, outgoing }) => el('div', { class: 'item' },
+      el('button', { class: 'plain', onclick: () => pick(otherId) }, `${outgoing ? '→' : '←'} ${chapter.id} ${chapter.title} · ${otherId} ${conceptOf(otherId).title}: ${link.label}`)))),
     el('section', { class: 'group' }, el('h3', {}, 'Your question'), questionBox(concept)),
   ];
 }
@@ -463,7 +524,21 @@ function foldedSection(section, index) {
   node.open = index === 0;
   return node;
 }
+function chapterPanel(chapter) {
+  const rank = (id) => (study.path.includes(id) ? study.path.indexOf(id) : 1e9);
+  const ordered = view.concepts.toSorted((a, b) => rank(a.id) - rank(b.id)); // stable: the rest keep their order
+  return [
+    el('h2', {}, `${chapter.id} `, ...rich(chapter.title)),
+    el('div', { class: 'blocks', style: 'margin-top:8px;color:var(--soft)' }, el('p', {}, ...rich(chapter.goal)), ...blockNodes(chapter.details), ...blockNodes(study.overview)),
+    group('Concepts', [el('ol', {}, ...ordered.map((concept) => el('li', {}, el('button', { class: 'plain', onclick: () => pick(concept.id) }, `${concept.id} ${concept.title}`, ...(pathBadges(concept.id).length ? [` (step ${pathBadges(concept.id).join(', ')})`] : [])))))]),
+    group('Areas', view.areas.map((area) => el('div', { class: 'item' },
+      el('strong', {}, el('span', { class: 'code' }, area.id), ...rich(area.title)),
+      el('div', { class: 'blocks' }, el('p', {}, ...rich(area.text)))))),
+    study.sections.length ? el('section', { class: 'group' }, el('h3', {}, 'The rest of the study'), ...study.sections.map(foldedSection)) : null,
+  ];
+}
 function overviewPanel() {
+  if (current) return chapterPanel(study.chapters.find(({ id }) => id === current));
   return [
     el('h2', {}, `${study.concepts.length} concepts in ${study.areas.length} areas`),
     study.overview.length ? el('div', { class: 'blocks', style: 'margin-top:8px;color:var(--soft)' }, ...blockNodes(study.overview)) : null,
@@ -510,6 +585,7 @@ byId('stage').onscroll = hideTip;
 document.title = study.title;
 byId('title').append(...rich(study.title));
 byId('scope').textContent = study.scope;
+drawTabs();
 drawMap();
 renderPanel();
 updateCount();

@@ -4,7 +4,8 @@
 
 ### Added
 
-- **`/cimosa:study`.** Studies a codebase area or a topic, writes the findings to `docs/study/<slug>/study.md` and opens a visual map of them in your browser. Questions copied from the page can be pasted in the chat to go deeper.
+- **`/cimosa:study`.** Studies a codebase area or a topic, writes the findings to `docs/study/<slug>/study.md` and opens a visual map of them in your browser. Questions copied from the page can be pasted in the chat to go deeper. Links are drawn as elbow lines, and a large study is split into chapters, one tab and one map each, with a `↗` badge and an "Other chapters" list in the panel for links across chapters.
+- The needle agent can use `Monitor`, so it can wait for a long test run in the background until the summary appears.
 - `modern-web-guidance` is now one of the recommended plugins.
 
 ### Changed

@@ -76,6 +76,7 @@ function checkChapters({ chapters, areas, concepts, links }) {
     if (!listed.length) throw lineError(index, `${id} has no concepts`);
     for (const concept of listed) {
       if (!conceptIds.has(concept)) throw lineError(index, `${id} refers to ${concept}, which is not a concept`);
+      if (owner.get(concept) === id) throw lineError(index, `${concept} is listed twice in ${id}`);
       if (owner.has(concept)) throw lineError(index, `${concept} is in ${owner.get(concept)} and in ${id}: a concept belongs to one chapter`);
       owner.set(concept, id);
     }
@@ -126,7 +127,7 @@ function checkStudy({ areas, concepts, links, chapters, path, pathIndex }) {
   if (chapters.length) checkChapters({ chapters, areas, concepts, links });
 }
 
-// Only the codes (A1, C1, L1) inside "## Areas", "## Concepts" and "## Links" decide what an item is. Other text is kept.
+// Only the codes (A1, C1, L1, K1) inside "## Areas", "## Concepts", "## Links" and "## Chapters" decide what an item is. Other text is kept.
 function parseStudy(source) {
   const lines = source.replace(/^﻿/, '').split(/\r?\n/);
   const intro = { title: '', lines: [] };

@@ -126,6 +126,33 @@ test('a companion plugin disabled explicitly is still recommended', () => {
   assert.deepEqual(listRecommended(runSessionStart(root).context), RECOMMENDED);
 });
 
+test('warnings come before the recommendation', () => {
+  const root = makeRepository({ withCommit: true });
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify({ level: 'strict' }));
+  const { context } = runSessionStart(root);
+  assert.ok(context.includes('Warning') && context.includes('- ponytail '));
+  assert.ok(context.indexOf('Warning') < context.indexOf('- ponytail '));
+});
+
+test('a long warning list plus the recommendation is cut at the limit and the warnings survive', () => {
+  const root = makeRepository({ withCommit: true });
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  const commands = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`bad${i}`, 'x'.repeat(40)]));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify({ level: 'strict', commands, testPaths: 'x', ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`unknown${i}`, 1])) }));
+  const { context } = runSessionStart(root);
+  assert.equal(context.length, 1900);
+  assert.match(context, /"strict" is invalid/);
+});
+
+test('modern-web-guidance@googlechrome installed and enabled is not recommended', () => {
+  const root = makeRepository({ withCommit: true });
+  writeSettings(root, '.claude/settings.json', { enabledPlugins: { 'modern-web-guidance@googlechrome': true } });
+  const { context } = runSessionStart(root);
+  assert.ok(!listRecommended(context).includes('modern-web-guidance'));
+  assert.ok(!context.includes('claude plugin install modern-web-guidance@googlechrome'));
+});
+
 test('the recommendation is not repeated when a session continues', () => {
   for (const source of ['resume', 'compact', 'fork']) {
     assert.deepEqual(listRecommended(runSessionStart(makeRepository({ withCommit: true }), { source }).context), [], source);

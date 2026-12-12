@@ -135,6 +135,7 @@ const chapterErrors = [
   ['an unknown concept', withChapters('- **K1 A** (C1, C2, C9): g.'), /^line 10: K1 refers to C9/],
   ['a concept in no chapter', withChapters('- **K1 A** (C1): g.'), /^line 6: C2 is in no chapter/],
   ['a concept in two chapters', withChapters('- **K1 A** (C1, C2): g.\n- **K2 B** (C2): g.'), /^line 11: C2 is in K1 and in K2/],
+  ['a concept listed twice in one chapter', withChapters('- **K1 A** (C1, C1, C2): g.'), /^line 10: C1 is listed twice in K1/],
   ['an empty chapter', withChapters('- **K1 A** (C1, C2): g.\n- **K2 B**: g.'), /^line 11: K2 has no concepts/],
   ['more than 30 concepts in a chapter', withChapters(`- **K1 A** (${many(31, (i) => `C${i}`).replaceAll('\n', ', ')}): g.`, { concepts: many(31, (i) => `- **C${i} C** (A1, ui): c.`) }), /^line 39: K1 has more than 30 concepts/],
   ['more than 60 links in a chapter', withChapters('- **K1 A** (C1, C2): g.', { links: many(61, (i) => `- **L${i}** C1 -> C2: x`) }), /^line 70: K1 has more than 60 links/],
@@ -166,6 +167,14 @@ test('with chapters, 120 concepts, 24 areas and a path across chapters are allow
   const study = parseStudy(text);
   assert.equal(study.chapters.length, 4);
   assert.deepEqual(study.path, ['C1', 'C120']);
+});
+
+test('a chapter with 60 inside links and some links across chapters still parses', () => {
+  const inside = many(60, (i) => `- **L${i}** C${(i % 4) + 1} -> C${((i + 1) % 4) + 1}: x`);
+  const across = many(5, (i) => `- **L${60 + i}** C1 -> C5: y\n- **L${70 + i}** C6 -> C2: y`);
+  const concepts = many(6, (i) => `- **C${i} C** (A1, ui): c.`);
+  const study = parseStudy(withChapters('- **K1 A** (C1, C2, C3, C4): g.\n- **K2 B** (C5, C6): g.', { concepts, links: `${inside}\n${across}` }));
+  assert.equal(study.links.length, 70);
 });
 
 // S2: the page
@@ -288,12 +297,13 @@ test('a click on a badge inside a concept does not count as a background click',
 const skillText = fs.readFileSync(path.join(skillsDir, 'study', 'SKILL.md'), 'utf8');
 
 test('the SKILL.md example parses and uses only known kinds', () => {
-  const block = /```markdown\r?\n(.*?)```/s.exec(skillText)[1];
-  const study = parseStudy(block);
-  assert.ok(study.concepts.length > 0 && study.links.length > 0);
+  const blocks = [...skillText.matchAll(/```markdown\r?\n(.*?)```/gs)].map((match) => parseStudy(match[1]));
+  assert.equal(blocks.length, 2, 'the plain example and the chapters example');
+  assert.ok(blocks[0].concepts.length > 0 && blocks[0].links.length > 0);
+  assert.ok(blocks[1].chapters.length >= 2);
   const kinds = /data\|logic\|ui\|test\|config\|docs\|security/.exec(skillText);
   assert.ok(kinds, 'the kinds list is in the rules');
-  for (const { kind } of study.concepts) assert.ok(kinds[0].split('|').includes(kind), kind);
+  for (const study of blocks) for (const { kind } of study.concepts) assert.ok(kinds[0].split('|').includes(kind), kind);
 });
 
 test('allowed-tools names the study.js that exists', () => {
@@ -316,11 +326,28 @@ const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[
 // One crowded area (23 concepts) next to seven areas of one concept: 30 concepts in all.
 const unevenStudy = parseStudy(`# Study: Uneven\n## Areas\n${many(8, (i) => `- **A${i} Area ${i}**: a.`)}\n## Concepts\n${many(30, (i) => `- **C${i} Concept ${i}** (A${i <= 23 ? 1 : i - 22}, logic): c.`)}\n`);
 
-for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy]]) test(`the layout puts no two islands or nodes on top of each other (${name})`, () => {
+// S8: three chapters of 14 concepts over 6 areas, with links inside and across chapters.
+const extract = (marker) => new RegExp(`// ${marker}:start\\r?\\n(.*?)// ${marker}:end`, 's').exec(studyHtml)[1];
+const chapterStudy = parseStudy([
+  '# Study: Chapters',
+  '## Areas', many(6, (i) => `- **A${i} Area ${i}**: a.`),
+  '## Concepts', many(42, (i) => `- **C${i} Concept ${i}** (A${((i - 1) % 6) + 1}, logic): c.`),
+  '## Links', many(100, (i) => `- **L${i}** C${(i * 5) % 42 + 1} -> C${(i * 5 + (i % 2 ? 13 : 1) + (i % 3)) % 42 + 1}: link ${i}.`),
+  '## Chapters', many(3, (k) => `- **K${k} Chapter ${k}** (${Array.from({ length: 14 }, (_, j) => `C${(k - 1) * 14 + j + 1}`).join(', ')}): goal.`),
+].join('\n'));
+const chapterSubsets = chapterStudy.chapters.map(({ id }) => [id, new Function(`${extract('chapter')}; return subset;`)()(chapterStudy, id)]);
+
+test('the chapter fixture has inside links in every chapter', () => {
+  assert.equal(chapterSubsets.length, 3);
+  for (const [id, view] of chapterSubsets) assert.ok(view.links.length > 3, id);
+  assert.equal(chapterSubsets.reduce((total, [, view]) => total + view.concepts.length, 0), 42);
+});
+
+for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy], ...chapterSubsets.map(([id, view]) => [id, view])]) test(`the layout puts no two islands or nodes on top of each other (${name})`, () => {
   const code = /\/\/ layout:start\r?\n(.*?)\/\/ layout:end/s.exec(studyHtml)[1];
   const { nodes, islands, pad } = new Function(`${code}; return layout;`)()(study);
   const boxes = Object.entries(nodes).map(([id, [x, y]]) => [id, [x - pad / 2, y - pad / 2, x + pad / 2, y + pad / 2]]);
-  assert.equal(boxes.length, 30);
+  assert.equal(boxes.length, study.concepts.length);
   for (const [i, [a, boxA]] of boxes.entries()) {
     for (const [b, boxB] of boxes.slice(i + 1)) assert.ok(!overlap(boxA, boxB), `${a} and ${b} overlap`);
   }
@@ -333,7 +360,7 @@ for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy]]) te
   }
 });
 
-for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy]]) test(`every link is an axis-aligned route from pad edge to pad edge with at most 2 bends (${name})`, () => {
+for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy], ...chapterSubsets.map(([id, view]) => [id, view])]) test(`every link is an axis-aligned route from pad edge to pad edge with at most 2 bends (${name})`, () => {
   const pick = (marker) => new RegExp(`// ${marker}:start\\r?\\n(.*?)// ${marker}:end`, 's').exec(studyHtml)[1];
   const { nodes, pad } = new Function(`${pick('layout')}; return layout;`)()(study);
   const cell = new Function(`${pick('layout')}; return CELL;`)();
@@ -369,6 +396,66 @@ for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy]]) te
       }
     }
   }
+});
+
+test('crossLinks lists, per concept, the links to and from other chapters with the right direction', () => {
+  const crossLinks = new Function(`${extract('chapter')}; return crossLinks;`)();
+  const chapterOf = (id) => chapterStudy.chapters.find((chapter) => chapter.concepts.includes(id)).id;
+  let total = 0;
+  for (const { id } of chapterStudy.concepts) {
+    const expected = chapterStudy.links.filter(({ from, to }) => (from === id || to === id) && chapterOf(from) !== chapterOf(to));
+    const found = crossLinks(chapterStudy, id);
+    total += found.length;
+    assert.deepEqual(found.map(({ link }) => link.id), expected.map(({ id: linkId }) => linkId), id);
+    for (const { link, otherId, chapter, outgoing } of found) {
+      assert.equal(outgoing, link.from === id, link.id);
+      assert.equal(otherId, outgoing ? link.to : link.from);
+      assert.equal(chapter.id, chapterOf(otherId));
+      assert.notEqual(chapter.id, chapterOf(id));
+    }
+  }
+  assert.ok(total > 10 && chapterSubsets.every(([, view]) => !('stubs' in view)));
+  assert.deepEqual(crossLinks(parseStudy(skillText.match(/```markdown\r?\n(.*?)```/s)[1]), 'C1'), [], 'no chapters, no cross-chapter links');
+});
+
+test('subset keeps only the chapter areas and links with both ends inside, and falls back to the whole study', () => {
+  const subset = new Function(`${extract('chapter')}; return subset;`)();
+  for (const chapter of chapterStudy.chapters) {
+    const inside = new Set(chapter.concepts);
+    const view = subset(chapterStudy, chapter.id);
+    const areas = new Set(chapterStudy.concepts.filter(({ id }) => inside.has(id)).map(({ area }) => area));
+    assert.deepEqual(view.areas.map(({ id }) => id), chapterStudy.areas.filter(({ id }) => areas.has(id)).map(({ id }) => id), chapter.id);
+    assert.deepEqual(view.links.map(({ id }) => id), chapterStudy.links.filter(({ from, to }) => inside.has(from) && inside.has(to)).map(({ id }) => id), chapter.id);
+  }
+  const whole = subset(chapterStudy, 'K99');
+  assert.deepEqual([whole.areas, whole.concepts, whole.links], [chapterStudy.areas, chapterStudy.concepts, chapterStudy.links]);
+});
+
+test('the concept panel lists inside links from the chapter view, so no link is also under Other chapters', () => {
+  assert.match(studyHtml, /group\('Links out', view\.links\.filter\(/);
+  assert.match(studyHtml, /group\('Links in', view\.links\.filter\(/);
+  const subset = new Function(`${extract('chapter')}; return subset;`)();
+  const crossLinks = new Function(`${extract('chapter')}; return crossLinks;`)();
+  for (const chapter of chapterStudy.chapters) {
+    const view = subset(chapterStudy, chapter.id);
+    for (const id of chapter.concepts) {
+      const inside = view.links.filter(({ from, to }) => from === id || to === id).map((link) => link.id);
+      const cross = crossLinks(chapterStudy, id).map(({ link }) => link.id);
+      assert.deepEqual(inside.filter((linkId) => cross.includes(linkId)), [], id);
+      assert.equal(inside.length + cross.length, chapterStudy.links.filter(({ from, to }) => from === id || to === id).length, id);
+    }
+  }
+});
+
+test('the page has chapter tabs, a cross-chapter badge and panel section, built with text nodes only', () => {
+  assert.match(studyHtml, /el\('button', \{ class: 'tab', 'data-chapter': chapter\.id, 'aria-pressed': chapter\.id === current, onclick: \(\) => showChapter\(chapter\.id\) \}, `\$\{chapter\.id\} \$\{chapter\.title\}`\)/);
+  assert.match(studyHtml, /el\('div', \{ class: 'cross' \}, `↗ \$\{chapters\.join\(', '\)\}`\)/);
+  assert.match(studyHtml, /group\('Other chapters', crossLinks\(study, concept\.id\)/);
+  assert.match(studyHtml, /`\$\{outgoing \? '→' : '←'\} \$\{chapter\.id\} \$\{chapter\.title\} · \$\{otherId\} /);
+  assert.match(studyHtml, /onclick: \(\) => pick\(otherId\)/);
+  assert.doesNotMatch(studyHtml, /stub/i);
+  assert.match(studyHtml, /chapterOf\(conceptId\)\.id !== current\) showChapter\(/);
+  assert.match(studyHtml, /\.\.\.study\.concepts\.filter\(\(\{ id \}\) => questions\.has\(id\)\)/);
 });
 
 // Set CIMOSA_STUDY_SMOKE=1 to write a big page to the temp folder and look at it by hand.
