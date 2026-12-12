@@ -78,6 +78,7 @@ test('shipped template parses and is lite', () => {
   const template = path.join(__dirname, '..', '..', 'skills', 'level', 'config.template.json');
   const parsed = JSON.parse(fs.readFileSync(template, 'utf8'));
   assert.equal(parsed.level, 'lite');
+  assert.equal(parsed.testShape, 'pyramid');
   const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schema', 'config.schema.json'), 'utf8'));
   assert.deepEqual(schema.properties.level.enum, ['lite', 'full']);
 });

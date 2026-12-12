@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- **`testShape` config key.** `"pyramid"` (default) or `"diamond"` chooses the test level that `test-first` and `reviewer-tests` expect, and the session start message states it. Existing projects with a diamond-style suite now get pyramid flags unless they set `"testShape": "diamond"`. Suite targets are guidance: pyramid about 80% unit tests, diamond about 70% integration tests. Older plugin versions reject `testShape` in schema validation, so a project config with the key fails there.
+- **Tests tied to behavior.** `test-first` and `reviewer-tests` require each test to be tied to a stated behavior.
+
 ### Changed
 
 - **`Explore` runs on Sonnet.** Wherever the coordinator is told to use the built-in `Explore` agent for questions, it launches it with `model: "sonnet"`, never Opus.

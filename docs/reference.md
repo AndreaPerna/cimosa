@@ -41,6 +41,7 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
     "architecture": "npx depcruise src"
   },
   "testPaths": ["tests/**", "**/*.test.ts", "**/*.spec.ts"],
+  "testShape": "pyramid",
   "planPreview": true,
   "release": {
     "checks": ["npm run e2e"],
@@ -53,6 +54,7 @@ Security blocks, active at both levels. When one of these hooks cannot run (Node
 - `{file}` in `format` is replaced with the edited path, quoted as one argument. On Windows a file whose name contains `%` is not formatted, with a notice. A missing command disables its rule with a warning.
 - `release` (optional, read only by `/cimosa:release`): `checks` are extra commands run after the standard ones, `steps` are the release edits to apply, `publish` is what makes the release public, as commands or sentences in order. Hooks ignore it.
 - `testPaths` marks the test files: in `full` a change to one is always reviewed, even when it has a document extension. Cimosa does not ask before test files or dependency manifests are edited, or packages installed: only Claude Code's own permissions apply.
+- `testShape` (optional): `"pyramid"` (default) or `"diamond"`; any other value warns and falls back to `pyramid`. It sets the test level `test-first` and `reviewer-tests` expect: pyramid favors unit tests (suite target about 80% unit tests), diamond favors integration tests (about 70% integration tests). The targets are guidance and nothing measures them; the session start message states the shape. Projects that follow the trophy shape write `"diamond"`.
 - `planPreview` (optional, on by default): `false` turns off the visual preview of plans (see Plan preview).
 - Not configurable: sensitive files, destructive and publish/deploy commands.
 
