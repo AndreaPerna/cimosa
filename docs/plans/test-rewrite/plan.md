@@ -52,7 +52,7 @@ S1 blocks everything. S2 comes before S3. S4, S5 and S8 need S3. S7 needs S6's h
   Pins today's stdin/stdout contract, exit codes, crash and invalid-stdin behavior (R6). Closed when they pass against today's scripts.
 - [x] **S3 Export run from hook scripts** (logic): the scripts with logic in their body export `run(input, context)` (D2, R2).
   No behavior change. Closed when the smoke tests and the current suite pass unchanged.
-- [ ] **S4 Bash rules as unit tables** (test): `lib/bash-tokenizer.js`, `lib/command-rules.js` and pre-bash `run` tested in process.
+- [x] **S4 Bash rules as unit tables** (test): `lib/bash-tokenizer.js`, `lib/command-rules.js` and pre-bash `run` tested in process.
   Replaces `pre-bash.test.js`, `bash-syntax.test.js`, `gh-rules.test.js`; config fallbacks in `config.test.js` (D9). Closed when the pre-bash rows of `coverage.md` name new tests and the old files are gone.
 - [ ] **S5 File rules in process** (test): pre-file `run` tested with one table of tool x path.
   Closed as S4 for the pre-file rows.

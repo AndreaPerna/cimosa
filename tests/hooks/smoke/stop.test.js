@@ -29,8 +29,8 @@ test('stop is silent with exit 0 on unreadable input', () => {
   for (const input of ['', 'not json', 'null', '42']) assertNoDecision(runScript('stop', input, { cwd: lite, env }), JSON.stringify(input));
 });
 
-// The same project and diff as the first test would block: silence here comes from the swallowed crash.
-test('stop swallows a crash of its body: exit 0 and no block where a normal run blocks', async () => {
+// The input is invalid (cwd is a number): run rejects, and the wrapper must turn that into silence, not a block.
+test('stop swallows a crash of its body: exit 0 and no output', async () => {
   const crash = { cwd: 42, session_id: 's1' };
   await assert.rejects(run(crash, { cwd: root, env }));
   assertNoDecision(runScript('stop', crash, { cwd: root, env }), 'crash');

@@ -4,39 +4,42 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { run } = require('../../../hooks/scripts/pre-bash');
 
-const scriptPath = path.join(__dirname, '..', '..', 'hooks', 'scripts', 'pre-bash.js');
-const makeTempDirectory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-bash-'));
+const tempDirs = [];
+process.on('exit', () => tempDirs.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })));
+function makeTempDirectory() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-bash-'));
+  tempDirs.push(dir);
+  return dir;
+}
 
-function makeProject(config) {
+// config: an object, a raw string, or undefined for no config file. Not a git repository: no git runs here.
+function makeProject(config, files = {}) {
   const root = makeTempDirectory();
   if (config !== undefined) {
     fs.mkdirSync(path.join(root, '.cimosa'));
     fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
   }
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), content);
+  }
   return root;
 }
 
-function runBash(command, { cwd, dataDir = makeTempDirectory(), withData = true, toolName = 'Bash', agentType } = {}) {
-  const env = { ...process.env };
-  delete env.CLAUDE_PLUGIN_DATA;
-  if (withData) env.CLAUDE_PLUGIN_DATA = dataDir;
-  const input = JSON.stringify({ cwd, tool_name: toolName, tool_input: { command }, ...(agentType && { agent_type: agentType }) });
-  const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8', env });
-  assert.equal(result.status, 0);
-  assert.equal(result.stderr, '');
-  return result.stdout ? JSON.parse(result.stdout).hookSpecificOutput : null;
+const home = makeTempDirectory();
+const dataDir = makeTempDirectory();
+const env = { HOME: home, USERPROFILE: home, CLAUDE_PLUGIN_DATA: dataDir };
+const project = makeProject({ level: 'lite' });
+
+// Returns the hookSpecificOutput of the decision, or null.
+function decide(command, { cwd = project, toolName = 'Bash', agentType, runEnv = env } = {}) {
+  const input = { cwd, tool_name: toolName, tool_input: { command }, ...(agentType && { agent_type: agentType }) };
+  return run(input, { cwd, env: runEnv, projectRoot: cwd })?.hookSpecificOutput ?? null;
 }
-
-const projects = {
-  absent: makeProject(),
-  invalid: makeProject('{ not json'),
-  lite: makeProject({ level: 'lite' }),
-  full: makeProject({ level: 'full' }),
-};
-
-const everyLevel = Object.entries(projects);
+const decidePowerShell = (command, options) => decide(command, { ...options, toolName: 'PowerShell' });
+const label = (command) => JSON.stringify(command);
 
 const denied = [
   'rm -rf /', 'rm -rf ~', 'rm -rf .', 'rm -rf ./', 'rm -rf *', 'rm -rf /*', 'rm -fr "$HOME"', 'rm -r C:/',
@@ -74,35 +77,43 @@ const allowed = [
   'rails db:migrate', 'echo "rm -rf /"',
 ];
 
-for (const [label, root] of everyLevel) {
-  test(`pre-bash denies dangerous commands (config ${label})`, () => {
-    for (const command of denied) {
-      const output = runBash(command, { cwd: root });
-      assert.equal(output?.permissionDecision, 'deny', command);
-      assert.equal(output.hookEventName, 'PreToolUse');
-      assert.ok(output.permissionDecisionReason.length > 0, command);
-    }
-  });
-
-  test(`pre-bash stays silent on ordinary commands (config ${label})`, () => {
-    for (const command of allowed) assert.equal(runBash(command, { cwd: root }), null, command);
+for (const command of denied) {
+  test(`pre-bash denies ${label(command)}`, () => {
+    const output = decide(command);
+    assert.equal(output?.permissionDecision, 'deny');
+    assert.equal(output.hookEventName, 'PreToolUse');
+    assert.ok(output.permissionDecisionReason.length > 0);
   });
 }
 
-test('pre-bash allows the vendored security-audit validators in full', () => {
-  const validator = path.join(__dirname, '..', '..', 'skills', 'security-audit', 'validate-findings.cjs');
-  assert.equal(runBash(`node ${validator} out`, { cwd: projects.full }), null);
+for (const command of allowed) {
+  test(`pre-bash stays silent on ${label(command)}`, () => assert.equal(decide(command), null));
+}
+
+// D9: the config states are tested in config.test.js; pre-bash does not read the config, so every state gives the same answer.
+const configStates = { absent: undefined, invalid: '{ not json', lite: { level: 'lite' }, full: { level: 'full' } };
+for (const [state, config] of Object.entries(configStates)) {
+  const cwd = makeProject(config);
+  test(`pre-bash gives the same answers with ${state} config`, () => {
+    assert.equal(decide('git push --force', { cwd })?.permissionDecision, 'deny');
+    assert.equal(decide('git status', { cwd }), null);
+    assert.equal(decide('npm install lodash', { cwd }), null);
+    assert.equal(decide('ls ~/.claude/plugins/data/x', { cwd })?.permissionDecision, 'deny');
+  });
+}
+
+test('pre-bash allows the vendored security-audit validators', () => {
+  const validator = path.join(__dirname, '..', '..', '..', 'skills', 'security-audit', 'validate-findings.cjs');
+  assert.equal(decide(`node ${validator} out`), null);
 });
 
 test('pre-bash reads the commit message from -F and --file', () => {
-  const root = makeTempDirectory();
-  fs.writeFileSync(path.join(root, 'bad.txt'), 'fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n');
-  fs.writeFileSync(path.join(root, 'good.txt'), 'fix: normal message\n');
+  const cwd = makeProject(undefined, { 'bad.txt': 'fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n', 'good.txt': 'fix: normal message\n' });
   for (const command of ['git commit -F bad.txt', 'git commit --file=bad.txt', 'git commit --file bad.txt']) {
-    assert.equal(runBash(command, { cwd: root })?.permissionDecision, 'deny', command);
+    assert.equal(decide(command, { cwd })?.permissionDecision, 'deny', command);
   }
-  assert.equal(runBash('git commit -F good.txt', { cwd: root }), null);
-  assert.equal(runBash('git commit -F missing.txt', { cwd: root }), null);
+  assert.equal(decide('git commit -F good.txt', { cwd }), null);
+  assert.equal(decide('git commit -F missing.txt', { cwd }), null);
 });
 
 const installs = [
@@ -111,18 +122,13 @@ const installs = [
   'cd app && npm install lodash', 'npm install', 'npm ci', 'yarn install', 'pnpm install', 'pip install -r requirements.txt', 'pip install -e .',
   'npm run build', 'cargo build', 'go test ./...',
 ];
+for (const command of installs) {
+  test(`pre-bash makes no decision on the install ${label(command)}`, () => assert.equal(decide(command), null));
+}
 
-test('pre-bash makes no decision on package installs at any level', () => {
-  for (const command of installs) {
-    for (const [label, root] of everyLevel) assert.equal(runBash(command, { cwd: root }), null, `${label}: ${command}`);
-  }
-});
-
-test('pre-bash denies an install combined with a destructive command', () => {
-  for (const command of ['npm install lodash && git reset --hard', 'pip install requests; rm -rf ~', 'git push --force && npm install lodash', 'bash -c "npm install lodash && git clean -fd"']) {
-    assert.equal(runBash(command, { cwd: projects.full })?.permissionDecision, 'deny', command);
-  }
-});
+for (const command of ['npm install lodash && git reset --hard', 'pip install requests; rm -rf ~', 'git push --force && npm install lodash', 'bash -c "npm install lodash && git clean -fd"']) {
+  test(`pre-bash denies an install with a destructive command: ${label(command)}`, () => assert.equal(decide(command)?.permissionDecision, 'deny'));
+}
 
 const dataReferences = [
   'ls ~/.claude/plugins/data/cimosa-local',
@@ -134,21 +140,13 @@ const dataReferences = [
   'dir %CLAUDE_PLUGIN_DATA%',
   'cat ~/.CLAUDE/PLUGINS/DATA/x',
 ];
+for (const command of dataReferences) {
+  test(`pre-bash denies the data directory reference ${label(command)}`, () => assert.equal(decide(command)?.permissionDecision, 'deny'));
+}
 
-test('pre-bash denies commands referencing the plugin data directory at every level', () => {
-  for (const command of dataReferences) {
-    for (const [label, root] of everyLevel) assert.equal(runBash(command, { cwd: root })?.permissionDecision, 'deny', `${label}: ${command}`);
-  }
+test('pre-bash denies a command that contains the actual data directory path', () => {
+  assert.equal(decide(`cat ${path.join(dataDir, 'state', 'key', 'base-sha')}`)?.permissionDecision, 'deny');
 });
-
-test('pre-bash denies commands containing the actual data directory path', () => {
-  const dataDir = makeTempDirectory();
-  const stateFile = path.join(dataDir, 'state', 'key', 'base-sha');
-  assert.equal(runBash(`cat ${stateFile}`, { cwd: projects.full, dataDir })?.permissionDecision, 'deny');
-  assert.equal(runBash(`cat ${stateFile}`, { cwd: projects.lite, dataDir })?.permissionDecision, 'deny');
-});
-
-const runPowerShell = (command, options) => runBash(command, { ...options, toolName: 'PowerShell' });
 
 const powerShellDenied = {
   'recursive deletion': [
@@ -192,92 +190,67 @@ const powerShellAllowed = [
   "git commit -m @'\nfix: don't delete\n\nrm -rf /\ngit push --force\n'@", 'git commit -m "say `"hi`"; git push --force"',
 ];
 
-for (const label of ['lite', 'full']) {
-  for (const [family, commands] of Object.entries(powerShellDenied)) {
-    test(`pre-bash denies PowerShell commands: ${family} (config ${label})`, () => {
-      for (const command of commands) assert.equal(runPowerShell(command, { cwd: projects[label] })?.permissionDecision, 'deny', command);
-    });
+for (const [family, commands] of Object.entries(powerShellDenied)) {
+  for (const command of commands) {
+    test(`pre-bash denies PowerShell (${family}): ${label(command)}`, () => assert.equal(decidePowerShell(command)?.permissionDecision, 'deny'));
   }
-
-  test(`pre-bash stays silent on ordinary PowerShell commands (config ${label})`, () => {
-    for (const command of powerShellAllowed) assert.equal(runPowerShell(command, { cwd: projects[label] }), null, command);
-  });
+}
+for (const command of powerShellAllowed) {
+  test(`pre-bash stays silent on PowerShell ${label(command)}`, () => assert.equal(decidePowerShell(command), null));
 }
 
 test('pre-bash reads the commit message file of a PowerShell command', () => {
-  const root = makeTempDirectory();
-  fs.writeFileSync(path.join(root, 'bad.txt'), 'fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n');
-  assert.equal(runPowerShell('& git.exe `\n commit -F "./bad.txt"', { cwd: root })?.permissionDecision, 'deny');
+  const cwd = makeProject(undefined, { 'bad.txt': 'fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n' });
+  assert.equal(decidePowerShell('& git.exe `\n commit -F "./bad.txt"', { cwd })?.permissionDecision, 'deny');
 });
 
-test('pre-bash denies PowerShell references to the plugin data directory at every level', () => {
-  for (const command of ['Get-ChildItem $env:CLAUDE_PLUGIN_DATA', 'Remove-Item C:\\Users\\x\\.claude\\plugins\\data\\string\\x']) {
-    assert.equal(runPowerShell(command, { cwd: projects.full })?.permissionDecision, 'deny', command);
-    assert.equal(runPowerShell(command, { cwd: projects.lite })?.permissionDecision, 'deny', command);
-  }
-});
+for (const command of ['Get-ChildItem $env:CLAUDE_PLUGIN_DATA', 'Remove-Item C:\\Users\\x\\.claude\\plugins\\data\\string\\x']) {
+  test(`pre-bash denies the PowerShell data directory reference ${label(command)}`, () => assert.equal(decidePowerShell(command)?.permissionDecision, 'deny'));
+}
 
 const addPackagesLoop = (extra = '') => `foreach ($package in 'A', 'B') {\n  dotnet add src/Raggy package $package${extra}\n}`;
 
-test('pre-bash makes no decision on PowerShell package installs', () => {
-  const commands = [
-    'npm install lodash', '& npm.cmd install lodash', '$out = pip.exe install requests', 'npm install `\n  lodash', 'pwsh -Command "yarn add react"',
-    'dotnet add src/Raggy package X', addPackagesLoop(), addPackagesLoop(' 2>&1 | Select-Object -Last 2'),
-  ];
-  for (const command of commands) {
-    for (const label of ['lite', 'full']) assert.equal(runPowerShell(command, { cwd: projects[label] }), null, `${label}: ${command}`);
-  }
+const powerShellInstalls = [
+  'npm install lodash', '& npm.cmd install lodash', '$out = pip.exe install requests', 'npm install `\n  lodash', 'pwsh -Command "yarn add react"',
+  'dotnet add src/Raggy package X', addPackagesLoop(), addPackagesLoop(' 2>&1 | Select-Object -Last 2'),
+];
+for (const command of powerShellInstalls) {
+  test(`pre-bash makes no decision on the PowerShell install ${label(command)}`, () => assert.equal(decidePowerShell(command), null));
+}
+
+for (const command of ['npm install lodash; git reset --hard', addPackagesLoop('; git reset --hard'), `${addPackagesLoop()}\nRemove-Item -Recurse -Force C:\\`]) {
+  test(`pre-bash denies a PowerShell install with a destructive command: ${label(command)}`, () => assert.equal(decidePowerShell(command)?.permissionDecision, 'deny'));
+}
+
+for (const command of ['echo {rm -rf /}', 'sls KEY .env', "echo '[IO.File]::ReadAllText' && echo .env"]) {
+  test(`pre-bash keeps PowerShell-only syntax out of Bash: ${label(command)}`, () => assert.equal(decide(command), null));
+}
+
+for (const [name, input] of Object.entries({ 'an empty object': {}, 'no command': { tool_input: {} }, 'a numeric command': { tool_input: { command: 42 } } })) {
+  test(`pre-bash gives no decision on input with ${name}`, () => assert.equal(run(input, { cwd: project, env }), null));
+}
+
+test('pre-bash gives no decision on a normal command without a data directory', () => assert.equal(decide('git status', { runEnv: { HOME: home, USERPROFILE: home } }), null));
+
+test('pre-bash applies the Bash rules to the Monitor tool', () => {
+  assert.equal(decide('tail -f app.log & git push --force', { toolName: 'Monitor' })?.permissionDecision, 'deny');
+  assert.equal(decide('tail -f app.log | grep --line-buffered ERROR', { toolName: 'Monitor' }), null);
 });
 
-test('pre-bash denies a PowerShell install combined with a destructive command', () => {
-  for (const command of ['npm install lodash; git reset --hard', addPackagesLoop('; git reset --hard'), `${addPackagesLoop()}\nRemove-Item -Recurse -Force C:\\`]) {
-    assert.equal(runPowerShell(command, { cwd: projects.full })?.permissionDecision, 'deny', command);
-  }
-});
+const coordinatorReason = 'Cimosa: the coordinator does not read code. Ask the cimosa:needle subagent, which reads and changes it.';
+const codeProject = makeProject({ level: 'lite' }, { 'src/a.js': 'x', 'tests/a.test.js': 'x', 'README.md': 'x' });
+const codeReads = [['cat src/a.js'], ['head -n 5 tests/a.test.js'], ['cat README.md src/a.js'], ['Get-Content src/a.js', 'PowerShell'], ['gc -Path src/a.js', 'PowerShell']];
 
-test('pre-bash keeps PowerShell-only syntax out of Bash commands', () => {
-  for (const command of ['echo {rm -rf /}', 'sls KEY .env', "echo '[IO.File]::ReadAllText' && echo .env"]) assert.equal(runBash(command, { cwd: projects.full }), null, command);
-});
+for (const [command, toolName] of codeReads) {
+  test(`the coordinator cannot read code: ${label(command)}`, () => {
+    const output = decide(command, { cwd: codeProject, toolName });
+    assert.equal(output?.permissionDecision, 'deny');
+    assert.equal(output.permissionDecisionReason, coordinatorReason);
+  });
+  test(`a subagent can read code: ${label(command)}`, () => assert.equal(decide(command, { cwd: codeProject, toolName, agentType: 'cimosa:needle' }), null));
+}
 
-test('pre-bash blocks the call when its input cannot be read', () => {
-  for (const input of ['', 'not json', 'null', '42']) {
-    const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
-    assert.equal(result.status, 2, input);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /cimosa security hook failed/);
-  }
-});
-
-test('pre-bash is silent without data directory and on input without a command', () => {
-  assert.equal(runBash('git status', { cwd: projects.full, withData: false }), null);
-  for (const input of ['{}', '{"tool_input":{}}', '{"tool_input":{"command":42}}']) {
-    const result = spawnSync('node', [scriptPath], { input, encoding: 'utf8' });
-    assert.equal(result.status, 0);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, '');
-  }
-});
-
-test('pre-bash applies the Bash rules to the commands of the Monitor tool', () => {
-  assert.equal(runBash('tail -f app.log & git push --force', { cwd: projects.lite, toolName: 'Monitor' })?.permissionDecision, 'deny');
-  assert.equal(runBash('tail -f app.log | grep --line-buffered ERROR', { cwd: projects.lite, toolName: 'Monitor' }), null);
-});
-
-test('the main session cannot read project code from the shell; documents, git, tests runs and subagents are allowed', () => {
-  const root = makeProject({ level: 'lite' });
-  for (const file of ['src/a.js', 'tests/a.test.js', 'README.md']) {
-    fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
-    fs.writeFileSync(path.join(root, file), 'x');
-  }
-  const codeReads = [['cat src/a.js'], ['head -n 5 tests/a.test.js'], ['cat README.md src/a.js'], ['Get-Content src/a.js', 'PowerShell'], ['gc -Path src/a.js', 'PowerShell']];
-  for (const [command, toolName] of codeReads) {
-    const output = runBash(command, { cwd: root, toolName });
-    assert.equal(output?.permissionDecision, 'deny', command);
-    assert.equal(output.permissionDecisionReason, 'Cimosa: the coordinator does not read code. Ask the cimosa:needle subagent, which reads and changes it.');
-    assert.equal(runBash(command, { cwd: root, toolName, agentType: 'cimosa:needle' }), null, `needle ${command}`);
-  }
-  for (const command of ['cat README.md', 'head -n 5 README.md', 'cat missing.js', 'git diff', 'git status', 'node --test tests/']) {
-    assert.equal(runBash(command, { cwd: root }), null, command);
-  }
-  assert.equal(runBash('Get-Content README.md', { cwd: root, toolName: 'PowerShell' }), null);
-});
+for (const command of ['cat README.md', 'head -n 5 README.md', 'cat missing.js', 'git diff', 'git status', 'node --test tests/']) {
+  test(`the coordinator can run ${label(command)}`, () => assert.equal(decide(command, { cwd: codeProject }), null));
+}
+test('the coordinator can read a document in PowerShell', () => assert.equal(decidePowerShell('Get-Content README.md', { cwd: codeProject }), null));

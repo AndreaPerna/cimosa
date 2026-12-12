@@ -1,6 +1,6 @@
 'use strict';
 const { runSecurityHook, buildPreToolUseDeny } = require('./lib/io');
-const { normalizePath } = require('./lib/match');
+const { homeDirOf, normalizePath } = require('./lib/match');
 const { findDenyReason, findAiAttributionReason } = require('./lib/command-rules');
 
 const PLUGIN_DATA_REFERENCE = /plugins[\\/]+data|CLAUDE_PLUGIN_DATA/i;
@@ -12,12 +12,12 @@ function referencesPluginData(command, env) {
   return Boolean(dataDirectory) && normalizePath(command).toLowerCase().includes(normalizePath(dataDirectory).toLowerCase());
 }
 
-function run(input, { cwd, env }) {
+function run(input, { cwd, env, projectRoot }) {
   const command = input.tool_input && input.tool_input.command;
   if (typeof command !== 'string' || command.trim() === '') return null;
   const workingDirectory = input.cwd || cwd;
   const isPowerShell = input.tool_name === 'PowerShell';
-  const denyReason = findDenyReason(command, { isPowerShell, workingDirectory, isCoordinator: typeof input.agent_type !== 'string' }) || findAiAttributionReason(command, workingDirectory, isPowerShell);
+  const denyReason = findDenyReason(command, { isPowerShell, workingDirectory, homeDirectory: homeDirOf(env), isCoordinator: typeof input.agent_type !== 'string', projectRoot }) || findAiAttributionReason(command, workingDirectory, isPowerShell);
   if (denyReason) return buildPreToolUseDeny(denyReason);
   return referencesPluginData(command, env) ? buildPreToolUseDeny(PLUGIN_DATA_DENY_REASON) : null;
 }
