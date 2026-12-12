@@ -259,6 +259,42 @@ function layout(data) {
 }
 // layout:end
 
+// route:start
+// Returns { linkId: [[x, y], ...] } in plan space; every segment is axis-aligned, the first point is on the source pad's edge and the last on the target pad's edge.
+function routeLinks(links, nodes, pad, cell) {
+  const half = pad / 2;
+  // Offsets that fan out the items sharing a key, centred on 0 and at most `span` wide.
+  const spread = (keys, span) => {
+    const total = new Map();
+    const seen = new Map();
+    for (const key of keys) total.set(key, (total.get(key) || 0) + 1);
+    return keys.map((key) => {
+      const [n, rank] = [total.get(key), seen.get(key) || 0];
+      seen.set(key, rank + 1);
+      return (rank - (n - 1) / 2) * Math.min(14, span / Math.max(1, n - 1));
+    });
+  };
+  const plans = links.map((link) => {
+    const [s, t] = [nodes[link.from], nodes[link.to]];
+    const a = Math.abs(t[0] - s[0]) >= Math.abs(t[1] - s[1]) ? 0 : 1;
+    const dir = Math.sign(t[a] - s[a]) || 1;
+    return { link, s, t, a, dir, mid: s[a] + dir * cell / 2 };
+  });
+  const sides = spread(plans.flatMap((p) => [`${p.link.from}|${p.a}|${p.dir}`, `${p.link.to}|${p.a}|${-p.dir}`]), pad - 30);
+  const lanes = spread(plans.map((p) => `${p.a}|${p.mid}`), cell - pad - 20);
+  const routes = {};
+  plans.forEach(({ link, s, t, a, dir, mid }, i) => {
+    const b = 1 - a;
+    const at = (along, across) => (a === 0 ? [along, across] : [across, along]);
+    const [o1, o2, lane] = [sides[2 * i], sides[2 * i + 1], mid + dir * lanes[i]];
+    const points = [at(s[a] + dir * half, s[b] + o1), at(lane, s[b] + o1), at(lane, t[b] + o2), at(t[a] - dir * half, t[b] + o2)];
+    // Drop a middle point that lies on the line through its neighbours.
+    routes[link.id] = points.filter((p, j) => !j || j === points.length - 1 || !((points[j - 1][0] === p[0] && p[0] === points[j + 1][0]) || (points[j - 1][1] === p[1] && p[1] === points[j + 1][1])));
+  });
+  return routes;
+}
+// route:end
+
 const MIN_SCALE = .75; // below this the labels are hard to read, so the map scrolls
 const map = byId('map');
 const conceptNodes = new Map();
@@ -314,18 +350,11 @@ function drawConcept(concept, center) {
   return node;
 }
 
-// A quadratic curve on the ground between two pads, bent to the side so a link and its reverse do not lie on each other.
-function drawLink(link, from, to) {
-  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
-  const control = [(from[0] + to[0]) / 2 - dy * .22, (from[1] + to[1]) / 2 + dx * .22];
-  const shorten = (point, toward) => {
-    const [ux, uy] = [toward[0] - point[0], toward[1] - point[1]];
-    const length = Math.hypot(ux, uy) || 1;
-    const cut = PAD / 2 + 4;
-    return [point[0] + ux / length * cut, point[1] + uy / length * cut];
-  };
-  const [start, end, middle] = [shorten(from, control), shorten(to, control), control].map((point) => iso(...point));
-  const d = `M${start.map((value) => value.toFixed(1))} Q${middle.map((value) => value.toFixed(1))} ${end.map((value) => value.toFixed(1))}`;
+// A link is a polyline on the ground: out of the source pad on the side facing the target along the longer axis, across in the
+// gap between two pad columns (or rows), then into the target pad on its facing side. Links that share a pad side or a gap line
+// are spread side by side. shortcut: legs may pass under pads that lie between the two, since links are drawn under the pads.
+function drawLink(link, points) {
+  const d = points.map((point, i) => `${i ? 'L' : 'M'}${iso(...point).map((value) => value.toFixed(1))}`).join('');
   const node = svg('g', { class: 'link', 'aria-hidden': true },
     svg('path', { class: 'vis', d, 'marker-end': 'url(#arrow)' }),
     svg('path', { class: 'hit', d }));
@@ -344,6 +373,7 @@ function drawIsland(island, area) {
 
 function drawMap() {
   const { nodes, islands } = layout(study);
+  const routes = routeLinks(study.links, nodes, PAD, CELL);
   const corners = islands.flatMap(({ box: [x0, y0, x1, y1] }) => [iso(x0, y0), iso(x1, y0), iso(x0, y1), iso(x1, y1)]);
   const [xs, ys] = [0, 1].map((axis) => corners.map((corner) => corner[axis]));
   const left = Math.min(...xs) - 60;
@@ -358,7 +388,7 @@ function drawMap() {
     svg('rect', { class: 'bg', x: left - 3000, y: top - 3000, width: width + 6000, height: height + 6000, fill: 'url(#grid)' }),
     ...islands.flatMap((island, i) => drawIsland(island, study.areas[i])));
   for (const link of study.links) {
-    linkNodes.set(link.id, drawLink(link, nodes[link.from], nodes[link.to]));
+    linkNodes.set(link.id, drawLink(link, routes[link.id]));
     map.append(linkNodes.get(link.id));
   }
   // The nodes further down the screen are drawn last, so they stand in front.

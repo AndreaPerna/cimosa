@@ -51,7 +51,7 @@ A user-only skill `/cimosa:study <topic or path>` studies a codebase or a topic 
 
 These steps follow the user's trial of the OIDC study page.
 
-- [ ] **S6 Elbow links** (ui): replace the curves in `skills/study/study.html` with orthogonal polylines along the iso axes (D9).
+- [x] **S6 Elbow links** (ui): replace the curves in `skills/study/study.html` with orthogonal polylines along the iso axes (D9).
   Route in plan space: exit the source pad on the side facing the target, go along x, bend, go along y, and enter the target pad. Offset parallel links. Keep the label on hover and the highlight on select. Check: a test on the extracted routing function that every segment is axis-aligned in plan space and that the endpoints lie on pad edges, plus a manual look at the OIDC page. Commit.
 - [ ] **S7 Chapters in the parser** (logic): parse `## Chapters` in `skills/study/study.js` (D10, D5).
   Rules: K# ids, at most 8 chapters, each concept in exactly one chapter, no unknown concept, no empty chapter, caps per chapter, and at most 120 concepts in total. Path may cross chapters. Check: parser tests for every rule, with line numbers. Commit.

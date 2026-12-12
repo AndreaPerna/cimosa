@@ -288,6 +288,20 @@ for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy]]) te
   }
 });
 
+for (const [name, study] of [['big', bigStudyData], ['uneven', unevenStudy]]) test(`every link is an axis-aligned route from pad edge to pad edge with at most 3 bends (${name})`, () => {
+  const pick = (marker) => new RegExp(`// ${marker}:start\\r?\\n(.*?)// ${marker}:end`, 's').exec(studyHtml)[1];
+  const { nodes, pad } = new Function(`${pick('layout')}; return layout;`)()(study);
+  const routes = new Function(`${pick('route')}; return routeLinks;`)()(study.links, nodes, pad, 206);
+  const onEdge = ([x, y], [cx, cy]) => Math.max(Math.abs(x - cx), Math.abs(y - cy)) === pad / 2 && Math.abs(x - cx) <= pad / 2 && Math.abs(y - cy) <= pad / 2;
+  for (const link of study.links) {
+    const points = routes[link.id];
+    assert.ok(points.length >= 2 && points.length <= 5, `${link.id} has ${points.length} points`);
+    for (let i = 1; i < points.length; i++) assert.ok(points[i][0] === points[i - 1][0] || points[i][1] === points[i - 1][1], `${link.id} has a slanted segment`);
+    assert.ok(onEdge(points[0], nodes[link.from]), `${link.id} does not start on the source edge`);
+    assert.ok(onEdge(points.at(-1), nodes[link.to]), `${link.id} does not end on the target edge`);
+  }
+});
+
 // Set CIMOSA_STUDY_SMOKE=1 to write a big page to the temp folder and look at it by hand.
 test('writes the smoke page to the temp folder', { skip: !process.env.CIMOSA_STUDY_SMOKE }, () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-study-smoke-'));
