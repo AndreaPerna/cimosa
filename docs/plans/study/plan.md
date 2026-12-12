@@ -34,7 +34,7 @@ A user-only skill `/cimosa:study <topic or path>` studies a codebase or a topic 
 
 ## Steps
 
-- [ ] **S1 Parser** (logic): `parseStudy` turns study.md into `{title, scope, overview, areas, concepts, links, path}`.
+- [x] **S1 Parser** (logic): `parseStudy` turns study.md into `{title, scope, overview, areas, concepts, links, path}`.
   File `skills/study/study.js`, exported. The format is in design.md. Errors are given with line numbers: a malformed item, a duplicate id, an unknown area or concept, an unknown kind, a cap exceeded (D5), or a path naming an unknown C#. Check: new `tests/hooks/study.test.js` parser cases, including hostile text. Commit.
 - [ ] **S2 Page** (ui): `skills/study/study.html`, copied from `preview.html`, draws islands, concept pads with kind drawings, link curves and path numbers.
   Clicking a node opens a panel with its details, files or sources, and links in and out. A per-node question box feeds "Copy questions" (D7). `renderPage` injects `__STUDY__` with `<` escaped. The CSP stays the same as the plan page. Largest step: the layout is new code (R4). Check: tests for the CSP, no network URLs, escaping, the placeholder, and the drift test (R3). Also a manual smoke check of the 30/60 fixture page. Commit.
