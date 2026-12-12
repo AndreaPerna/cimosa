@@ -102,6 +102,7 @@ Start with `lite` for everyday safety. Switch to `full` when the code matters: i
 | `/cimosa:level lite\|full` | Switches level, effective immediately |
 | `/cimosa:plan-workflow` | Researches and plans a feature before any code is written, and shows you the plan as a visual page |
 | `/cimosa:plan-preview on\|off` | Turns that page on or off for the project. It is on by default |
+| `/cimosa:study <topic\|path\|question>` | Studies a codebase area or a topic, writes the findings to `docs/study/<slug>/study.md` and shows them as a visual map |
 | `/cimosa:test-first` | Reproduces the bug in a test, then fixes it |
 | `/cimosa:property-testing` | Finds the edge cases you did not think of |
 | `/cimosa:e2e-playwright` | Tests your app in a real browser |
@@ -113,13 +114,14 @@ Claude also picks up the planning, testing and review skills on its own when the
 
 ## Works best with
 
-Three separate plugins complete the setup. Cimosa does not include them: at the start of a session Claude tells you which ones are missing and offers to install them.
+Four separate plugins complete the setup. Cimosa does not include them: at the start of a session Claude tells you which ones are missing and offers to install them.
 
 | Plugin | What it adds | Install |
 |---|---|---|
 | `ponytail` | Keeps changes small | `claude plugin marketplace add DietrichGebert/ponytail`, then `claude plugin install ponytail@ponytail` |
 | `context7` | Up-to-date library docs | `claude plugin install context7@claude-plugins-official` |
 | `playwright` | A real browser for end-to-end tests | `claude plugin install playwright@claude-plugins-official` |
+| `modern-web-guidance` | Modern web platform guidance for HTML, CSS and browser APIs | `claude plugin marketplace add GoogleChrome/modern-web-guidance`, then `claude plugin install modern-web-guidance@googlechrome` |
 
 ## FAQ
 

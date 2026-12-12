@@ -72,6 +72,8 @@ test('invalid level falls back to lite with a warning', () => {
   assert.match(context, /"strict" is invalid/);
 });
 
+const RECOMMENDED = ['ponytail', 'context7', 'playwright', 'modern-web-guidance'];
+
 function writeConfig(root, config) {
   fs.mkdirSync(path.join(root, '.cimosa'));
   fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify(config));
@@ -99,14 +101,12 @@ test('worst case keeps the shape line and the testShape warning within the cap',
   assert.deepEqual(listRecommended(context), RECOMMENDED);
   assert.ok(context.length <= 1900, String(context.length));
 });
-
-const RECOMMENDED = ['ponytail', 'context7', 'playwright'];
 const listRecommended = (context) => RECOMMENDED.filter((name) => new RegExp(`^- ${name} `, 'm').test(context));
 
 test('recommends the companion plugins that are missing, with the commands to install them', () => {
   const { context } = runSessionStart(makeRepository({ withCommit: true }));
   assert.deepEqual(listRecommended(context), RECOMMENDED);
-  for (const command of ['claude plugin marketplace add DietrichGebert/ponytail', 'claude plugin install ponytail@ponytail', 'claude plugin install context7@claude-plugins-official', 'claude plugin install playwright@claude-plugins-official']) {
+  for (const command of ['claude plugin marketplace add DietrichGebert/ponytail', 'claude plugin install ponytail@ponytail', 'claude plugin install context7@claude-plugins-official', 'claude plugin install playwright@claude-plugins-official', 'claude plugin marketplace add GoogleChrome/modern-web-guidance', 'claude plugin install modern-web-guidance@googlechrome']) {
     assert.ok(context.includes(command), command);
   }
   assert.ok(context.length < 1900);
@@ -144,14 +144,41 @@ test('context7 and playwright also count when configured as MCP servers', () => 
     const root = makeRepository({ withCommit: true });
     const home = makeTempDirectory();
     setUp(home, root);
-    assert.deepEqual(listRecommended(runSessionStart(root, { home }).context), ['ponytail'], label);
+    assert.deepEqual(listRecommended(runSessionStart(root, { home }).context), ['ponytail', 'modern-web-guidance'], label);
   }
 });
 
 test('a companion plugin disabled explicitly is still recommended', () => {
   const root = makeRepository({ withCommit: true });
-  writeSettings(root, '.claude/settings.json', { enabledPlugins: { 'ponytail@ponytail': false, 'context7@claude-plugins-official': false } });
+  writeSettings(root, '.claude/settings.json', { enabledPlugins: { 'ponytail@ponytail': false, 'context7@claude-plugins-official': false, 'modern-web-guidance@googlechrome': false } });
   assert.deepEqual(listRecommended(runSessionStart(root).context), RECOMMENDED);
+});
+
+test('warnings come before the recommendation', () => {
+  const root = makeRepository({ withCommit: true });
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify({ level: 'strict' }));
+  const { context } = runSessionStart(root);
+  assert.ok(context.includes('Warning') && context.includes('- ponytail '));
+  assert.ok(context.indexOf('Warning') < context.indexOf('- ponytail '));
+});
+
+test('a long warning list plus the recommendation is cut at the limit and the warnings survive', () => {
+  const root = makeRepository({ withCommit: true });
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  const commands = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`bad${i}`, 'x'.repeat(40)]));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify({ level: 'strict', commands, testPaths: 'x', ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`unknown${i}`, 1])) }));
+  const { context } = runSessionStart(root);
+  assert.equal(context.length, 1900);
+  assert.match(context, /"strict" is invalid/);
+});
+
+test('modern-web-guidance@googlechrome installed and enabled is not recommended', () => {
+  const root = makeRepository({ withCommit: true });
+  writeSettings(root, '.claude/settings.json', { enabledPlugins: { 'modern-web-guidance@googlechrome': true } });
+  const { context } = runSessionStart(root);
+  assert.ok(!listRecommended(context).includes('modern-web-guidance'));
+  assert.ok(!context.includes('claude plugin install modern-web-guidance@googlechrome'));
 });
 
 test('the recommendation is not repeated when a session continues', () => {

@@ -10,7 +10,7 @@ const frontmatterOf = (text) => text.split('---')[1];
 const runOutputFiles = new Set(['run-metadata.json', 'architecture.md', 'coverage-ledger.json', 'findings.json', 'REPORT.md', 'FINDINGS-DETAIL.md', 'NEEDS-VALIDATION.md']);
 
 test('user-only skills disable model invocation', () => {
-  for (const name of ['level', 'plan-preview', 'release', 'security-audit']) {
+  for (const name of ['level', 'plan-preview', 'release', 'security-audit', 'study']) {
     assert.match(frontmatterOf(readSkillFile(name, 'SKILL.md')), /^disable-model-invocation: true$/m, name);
   }
 });
@@ -111,6 +111,6 @@ test('the needle runs on Sonnet, can write and run commands, and cannot launch a
   assert.match(frontmatter, /^name: needle$/m);
   assert.match(frontmatter, /^model: sonnet$/m);
   const listOf = (key) => (frontmatter.match(new RegExp(`^${key}: (.*)$`, 'm'))?.[1] || '').split(',').map((name) => name.trim());
-  for (const tool of ['Read', 'Edit', 'Write', 'MultiEdit', 'Bash', 'PowerShell', 'Grep', 'Glob']) assert.ok(listOf('tools').includes(tool), tool);
+  for (const tool of ['Read', 'Edit', 'Write', 'MultiEdit', 'Bash', 'PowerShell', 'Grep', 'Glob', 'Monitor']) assert.ok(listOf('tools').includes(tool), tool);
   for (const tool of ['Agent', 'AskUserQuestion']) assert.ok(listOf('disallowedTools').includes(tool) && !listOf('tools').includes(tool), tool);
 });

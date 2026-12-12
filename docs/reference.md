@@ -8,7 +8,7 @@ Developed and used on Windows 11. The automated hook tests also pass on macOS an
 
 - Node.js: the enforcement hooks run on Node. Without it the plugin checks nothing, and shell and file calls are blocked (see Levels). Tested with v26.13.1; no minimum version has been established.
 - git: needed for diff tracking and the review gate. Outside a git repository the Stop checks always run in `full` and the review gate is off.
-- Recommended: the `ponytail`, `context7` and `playwright` plugins (see Companion plugins).
+- Recommended: the `ponytail`, `context7`, `playwright` and `modern-web-guidance` plugins (see Companion plugins).
 - Recommended: the official LSP plugins from `claude-plugins-official` for code navigation (`typescript-lsp`, `pyright-lsp`, `rust-analyzer-lsp`, `gopls-lsp`, ...).
 
 ## Levels and `/cimosa:level`
@@ -70,6 +70,7 @@ Skills (`/cimosa:<name>`; those marked "user-only" cannot be invoked by the mode
 - `review`: the review gate, with the judge and the two reviewers. In `lite` it runs only on request, records no verdict and blocks nothing; the reviewers read the work since the main branch (`origin/HEAD`, else `main` or `master`), committed or not. On the main branch that is what is not pushed, or not committed when there is no remote or no main branch is found.
 - `level` (user-only): set the level.
 - `plan-preview` (user-only): turn the visual preview of plans on or off.
+- `study` (user-only): study a codebase area or a topic and show the findings as a visual map (see Study).
 - `release` (user-only): prepare a release commit.
 - `security-audit` (user-only): vulnerability review of a codebase.
 
@@ -100,6 +101,17 @@ Before asking you to approve a plan, `/cimosa:plan-workflow` opens it in your br
 - Over SSH, or on Linux without a screen, the page is made but not opened: use the path that Claude gives you.
 - The skill pre-approves this one command. If you answer after the turn has ended, Claude Code may ask for your permission again.
 - `/cimosa:plan-preview off` turns it off for the project, `on` turns it back on. The edit of `.cimosa/config.json` asks for your confirmation.
+
+## Study
+
+`/cimosa:study <topic | path | question>` studies a codebase area (Explore agents, one per main area) or a topic (web research, with a source URL for every claim), writes the findings to `docs/study/<slug>/study.md` and opens a visual map of them in your browser: areas, concepts, the links between them and an optional reading path.
+
+- Claude writes `study.md` and a script makes the page from it, as for the plan preview. If the file already exists and is the same study, it is updated in place; for a different study Claude asks before choosing another slug.
+- The page is one file that loads nothing from the network. It is saved in the temporary folder of your system (`cimosa-study-*`), never in the project, and the next study deletes the ones older than a day.
+- To go deeper, write a question next to a concept, copy them all with the `Copy questions` button and paste them in the chat: Claude researches further, updates `study.md` and opens the page again. Questions are not saved: copy them before you close the page.
+- A large study (more than about 12 concepts, or more than one learning goal) is split into chapters (`## Chapters` in `study.md`). The page shows a tab per chapter with its own map; a link to a concept in another chapter is not drawn: the concept gets a `↗ K2` badge, and its panel has an "Other chapters" list (like `→ K2 Title · C5 Concept: label`) where a click goes there. `Copy questions` collects the questions of all chapters.
+- There is no config toggle. The skill is user-only and pre-approves its one command.
+- If a line of `study.md` cannot be read, the script names the line and makes no page.
 
 ## Release and security audit
 
@@ -134,11 +146,12 @@ At the end of a turn that changed code, in `full`, the Stop hook runs lint, type
 
 ## Companion plugins
 
-Cimosa installs no MCP server and no other plugin. When a new session starts it looks for three plugins and, if any is missing, asks Claude to tell you and to offer the installation, unless it is already available in the session:
+Cimosa installs no MCP server and no other plugin. When a new session starts it looks for four plugins and, if any is missing, asks Claude to tell you and to offer the installation, unless it is already available in the session:
 
 - `ponytail`: minimal-change discipline.
 - `context7`: documentation lookup. A configured MCP server with this name counts too.
 - `playwright`: browser for `/cimosa:e2e-playwright`. A configured MCP server with this name counts too. The official plugin does not limit the browser to local addresses: only the skill asks Claude to stay on them.
+- `modern-web-guidance`: modern web platform guidance for HTML, CSS and browser APIs, from the `googlechrome` marketplace.
 
 The check reads the user, project and local settings, `~/.claude.json` and the project `.mcp.json`; plugins and connectors added in other ways, such as those of your claude.ai account, are not seen by the hook: Claude is told to skip the ones it already has. For GitHub, Claude can use the `gh` CLI with your own login.
 
@@ -174,6 +187,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Files you edit by hand between two turns are not checked until a turn changes code.
 - A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
 - The plan preview is a summary to read faster, not a check: `design.md` and `research.md` are not in it, and showing it before the approval is an instruction to the model.
+- The study page shows what Claude wrote, not a verified fact: web sources are cited as text and can be wrong. A study holds at most 8 areas, 30 concepts and 60 links; with chapters, at most that per chapter and 8 chapters, 24 areas, 120 concepts and 240 links in all. `Files:` and `Sources:` lines are split on `, `, so a path or URL containing a comma is cut.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
 - A project that already contains `.cimosa/config.json` with the `full` level is trusted: its commands run without a confirmation. Read that file before you work in a project you downloaded.

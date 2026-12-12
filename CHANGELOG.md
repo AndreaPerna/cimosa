@@ -4,12 +4,16 @@
 
 ### Added
 
+- **`/cimosa:study`.** Studies a codebase area or a topic, writes the findings to `docs/study/<slug>/study.md` and opens a visual map of them in your browser. Questions copied from the page can be pasted in the chat to go deeper. Links are drawn as elbow lines, and a large study is split into chapters, one tab and one map each, with a `↗` badge and an "Other chapters" list in the panel for links across chapters.
+- The needle agent can use `Monitor`, so it can wait for a long test run in the background until the summary appears.
+- `modern-web-guidance` is now one of the recommended plugins.
 - **`testShape` config key.** `"pyramid"` (default) or `"diamond"` chooses the test level that `test-first` and `reviewer-tests` expect, and the session start message states it. Existing projects with a diamond-style suite now get pyramid flags unless they set `"testShape": "diamond"`. Suite targets are guidance: pyramid about 80% unit tests, diamond about 70% integration tests. Older plugin versions reject `testShape` in schema validation, so a project config with the key fails there.
 - **Tests tied to behavior.** `test-first` and `reviewer-tests` require each test to be tied to a stated behavior.
 
 ### Changed
 
 - **`Explore` runs on Sonnet.** Wherever the coordinator is told to use the built-in `Explore` agent for questions, it launches it with `model: "sonnet"`, never Opus.
+- At session start, warnings now come before the plugin recommendations in the context.
 
 ## 0.5.2 (2026-12-11)
 
