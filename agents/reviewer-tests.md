@@ -12,6 +12,16 @@ Review the diff for tests: is every changed behavior covered, do the tests fail 
 
 Read the project's spec and plan documents if present (e.g. SPEC.md, README.md, `docs/plans/<topic>/design.md` and `plan.md`). For each rule or contract they state that the change touches, ask for a test that exercises it directly (for example calling the parts as the spec describes, not only through one entry point). A missing one is a finding.
 
+## Test shape and behavior
+
+Take the test shape (pyramid or diamond) from your brief, pyramid if absent; never read the config. Flag only clear cases and never count proportions:
+
+- A new test clearly at a level the shape does not call for. Give the right level. Examples:
+  - A new rule in a pure price calculator: a unit test in both shapes.
+  - A new filter in a repository query: pyramid wants a unit test on the service with the repository faked, plus one integration test of the query; diamond wants one integration test through the service with the test database, and a unit test with the repository mocked is flagged.
+  - A pure parser tested only through its HTTP endpoint: flagged under pyramid (it should be a unit test), accepted under diamond.
+- A test tied to the implementation: a private helper tested directly, mocks between parts of the same module, assertions on internal calls. Name the rule it should state.
+
 Follow the REVIEW.md rules (template in `templates/REVIEW.md` of the plugin; the project may have its own `REVIEW.md`): at most about five nits, the listed exclusions, and `file:line` on every finding. FAIL only on blocking findings, not on nits.
 
 ## Ground rules
