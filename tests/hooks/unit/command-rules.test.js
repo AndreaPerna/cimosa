@@ -96,10 +96,9 @@ const ghAllowed = [
 ];
 
 for (const isPowerShell of [false, true]) {
-  for (const command of ghDenied) {
-    // the single-quoted mutation is Bash quoting; it is not a PowerShell row today
-    const skip = isPowerShell && command.includes("'mutation");
-    test(`GH denies (PowerShell: ${isPowerShell}): ${command}`, { skip }, () => assert.match(find(command, { isPowerShell }) || '', /blocked/));
+  // the single-quoted mutation is Bash quoting; it is not a PowerShell row today
+  for (const command of ghDenied.filter((row) => !(isPowerShell && row.includes("'mutation")))) {
+    test(`GH denies (PowerShell: ${isPowerShell}): ${command}`, () => assert.match(find(command, { isPowerShell }) || '', /blocked/));
   }
   for (const command of ghAllowed) {
     test(`GH allows (PowerShell: ${isPowerShell}): ${command}`, () => assert.equal(find(command, { isPowerShell }), null));

@@ -26,7 +26,7 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 | PB-07 | A dangerous command inside `bash -c "..."` is denied | pre-bash:78 | lib/command-rules.js | unit | unit/pre-bash.test.js (pre-bash denies `<command>`) |
 | PB-08 | A deny output has `hookEventName: PreToolUse` and a non-empty reason | pre-bash:78 | pre-bash.js (body), lib/io.js | unit | unit/pre-bash.test.js (pre-bash denies `<command>`, asserts shape and reason) |
 | PB-09 | Ordinary commands give no decision (git status/diff/log/push, safe rm, npm test, `cat .env.example`, `echo "rm -rf /"`, dry runs) | pre-bash:87 stays silent (loop) | lib/command-rules.js | unit | unit/pre-bash.test.js (pre-bash stays silent on `<command>`) |
-| PB-10 | The Bash rules give the same answer with absent, invalid, lite and full config (D9: tested once, through the config object) | pre-bash:78, pre-bash:87, pre-bash:115, pre-bash:138 | pre-bash.js (body), lib/config.js | unit | unit/pre-bash.test.js (same answers with `<state>` config: pre-bash never reads the config, so one row per state, 4 commands); the fallbacks themselves in unit/config.test.js |
+| PB-10 | The Bash rules give the same answer with absent, invalid, lite and full config (D9: tested once, through the config object) | pre-bash:78, pre-bash:87, pre-bash:115, pre-bash:138 | pre-bash.js (body), lib/config.js | unit | unit/pre-bash.test.js (same answers with `<state>` config: the only config key pre-bash reads is testPaths, so the level states give the same answer: one row per state, 4 commands; the testPaths exemption has its own row, "the coordinator can read a file that testPaths exempts"); the fallbacks themselves in unit/config.test.js |
 | PB-11 | The vendored security-audit validators are allowed in full | pre-bash:92 validators | lib/command-rules.js | unit | unit/pre-bash.test.js (allows the vendored security-audit validators; the level is not read, see PB-10) |
 | PB-12 | The commit message is read from `-F file`, `--file=file`, `--file file`: a bad file is denied; a good or missing file gives no decision | pre-bash:97 -F and --file | lib/command-rules.js | unit | unit/pre-bash.test.js (reads the commit message from -F and --file) |
 | PB-13 | Package installs and builds give no decision at any level | pre-bash:115 no decision on installs | lib/command-rules.js | unit | unit/pre-bash.test.js (no decision on the install `<command>`; any level: see PB-10) |
@@ -79,41 +79,41 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 
 | id | behavior | current tests | module | layer | new owner |
 |---|---|---|---|---|---|
-| MA-01 | Backslashes are normalized to forward slashes | match:9 backslashes | lib/match.js | unit | |
-| MA-02 | Backslash and slash paths match the same pattern | match:13 same pattern | lib/match.js | unit | |
-| MA-03 | Matching is case-insensitive when requested and case-sensitive otherwise | match:19 case | lib/match.js | unit | |
-| MA-04 | `**` spans directories and `**/` also matches the root | match:24 double star | lib/match.js | unit | |
-| MA-05 | A single `*` does not cross directories and dots are literal | match:30 single star | lib/match.js | unit | |
-| MA-06 | matchesAnyGlob works with toProjectRelativePath | match:36 any glob | lib/match.js | unit | |
-| MA-07 | The sensitive path list covers `.env*`, `.pem`, `.key`, `id_rsa*`, `credentials.json`, `.git/config`, `.git/hooks/*` and spares env templates | match:45 sensitive list | lib/match.js | unit | |
-| PF-01 | Sensitive files are denied for Read, Edit, Write, MultiEdit, NotebookEdit, Grep, Glob | pre-file:55 denies sensitive (loop) | pre-file.js (body), lib/match.js | unit | |
-| PF-02 | Ordinary reads and searches give no decision (env templates, source, README, `.github`, Grep pattern without path, relative path) | pre-file:65 silent on ordinary (loop) | pre-file.js (body) | unit | |
-| PF-03 | The file rules give the same answer with absent, invalid, lite and full config (D9) | pre-file:55, pre-file:65 | pre-file.js (body), lib/config.js | unit | |
-| PF-04 | Glob patterns and Grep globs that name sensitive files are denied (`**/*.pem`, `**/.env`, `*.key`) | pre-file:77 Glob and Grep globs | pre-file.js (body) | unit | |
-| PF-05 | Writes to the config file ask at every level; reads never | pre-file:84 config asks | pre-file.js (body) | unit | |
-| PF-06 | Dependency manifests written by the needle give no decision (package.json, pyproject, Cargo, requirements, go.mod, csproj) | pre-file:99 manifests | pre-file.js (body) | unit | |
-| PF-07 | Writes under the plugin directory, Claude settings and agent files ask in full only; reads and other `.claude` folders do not | pre-file:109 plugin dir and settings | pre-file.js (body) | unit | |
-| PF-08 | Every tool is denied on the plugin state directory (verdicts, base-sha, diffs, other projects, the state root) from a project at any level | pre-file:134 state directory | pre-file.js (body) | unit | |
-| PF-09 | Without a data directory no state path is decided | pre-file:134 | pre-file.js (body) | unit | |
-| PF-10 | Read of the diff file is allowed for the judge and the two reviewers only | pre-file:153 diff file exception | pre-file.js (body) | unit | |
-| PF-11 | The diff exception is narrow: not verdict files, other projects, `.json`, and not write or search tools, even for the judge | pre-file:163 exception narrow | pre-file.js (body) | unit | |
-| PF-12 | When the caller is not identified, Read of the diff file is allowed and Read of a verdict file is denied | pre-file:177 caller not identified | pre-file.js (body) | unit | |
+| MA-01 | Backslashes are normalized to forward slashes | match:9 backslashes | lib/match.js | unit | unit/match.test.js (MA-01) |
+| MA-02 | Backslash and slash paths match the same pattern | match:13 same pattern | lib/match.js | unit | unit/match.test.js (MA-02..05 matchesGlob rows) |
+| MA-03 | Matching is case-insensitive when requested and case-sensitive otherwise | match:19 case | lib/match.js | unit | unit/match.test.js (MA-02..05 matchesGlob rows) |
+| MA-04 | `**` spans directories and `**/` also matches the root | match:24 double star | lib/match.js | unit | unit/match.test.js (MA-02..05 matchesGlob rows) |
+| MA-05 | A single `*` does not cross directories and dots are literal | match:30 single star | lib/match.js | unit | unit/match.test.js (MA-02..05 matchesGlob rows) |
+| MA-06 | matchesAnyGlob works with toProjectRelativePath | match:36 any glob | lib/match.js | unit | unit/match.test.js (MA-06) |
+| MA-07 | The sensitive path list covers `.env*`, `.pem`, `.key`, `id_rsa*`, `credentials.json`, `.git/config`, `.git/hooks/*` and spares env templates | match:45 sensitive list | lib/match.js | unit | unit/match.test.js (MA-07 `<file>` is / is not sensitive); homeDirOf (new rows, no old test): unit/match.test.js |
+| PF-01 | Sensitive files are denied for Read, Edit, Write, MultiEdit, NotebookEdit, Grep, Glob | pre-file:55 denies sensitive (loop) | pre-file.js (body), lib/match.js | unit | unit/pre-file.test.js (PF-01 denies `<tool>` on `<file>`, lite config) |
+| PF-02 | Ordinary reads and searches give no decision (env templates, source, README, `.github`, Grep pattern without path, relative path) | pre-file:65 silent on ordinary (loop) | pre-file.js (body) | unit | unit/pre-file.test.js (PF-02 rows, lite config) |
+| PF-03 | The file rules give the same answer with absent, invalid, lite and full config (D9) | pre-file:55, pre-file:65 | pre-file.js (body), lib/config.js | unit | unit/pre-file.test.js uses one config for PF-01/02 (D9); fallbacks in unit/config.test.js |
+| PF-04 | Glob patterns and Grep globs that name sensitive files are denied (`**/*.pem`, `**/.env`, `*.key`) | pre-file:77 Glob and Grep globs | pre-file.js (body) | unit | unit/pre-file.test.js (PF-04 rows) |
+| PF-05 | Writes to the config file ask at every level; reads never | pre-file:84 config asks | pre-file.js (body) | unit | unit/pre-file.test.js (PF-05 rows: 4 tools in full, absent/invalid/lite) |
+| PF-06 | Dependency manifests written by the needle give no decision (package.json, pyproject, Cargo, requirements, go.mod, csproj) | pre-file:99 manifests | pre-file.js (body) | unit | unit/pre-file.test.js (PF-06 rows) |
+| PF-07 | Writes under the plugin directory, Claude settings and agent files ask in full only; reads and other `.claude` folders do not | pre-file:109 plugin dir and settings | pre-file.js (body) | unit | unit/pre-file.test.js (PF-07 rows) |
+| PF-08 | Every tool is denied on the plugin state directory (verdicts, base-sha, diffs, other projects, the state root) from a project at any level | pre-file:134 state directory | pre-file.js (body) | unit | unit/pre-file.test.js (PF-08 rows) |
+| PF-09 | Without a data directory no state path is decided | pre-file:134 | pre-file.js (body) | unit | unit/pre-file.test.js (PF-09) |
+| PF-10 | Read of the diff file is allowed for the judge and the two reviewers only | pre-file:153 diff file exception | pre-file.js (body) | unit | unit/pre-file.test.js (PF-10 rows per agent type) |
+| PF-11 | The diff exception is narrow: not verdict files, other projects, `.json`, and not write or search tools, even for the judge | pre-file:163 exception narrow | pre-file.js (body) | unit | unit/pre-file.test.js (PF-11 rows) |
+| PF-12 | When the caller is not identified, Read of the diff file is allowed and Read of a verdict file is denied | pre-file:177 caller not identified | pre-file.js (body) | unit | unit/pre-file.test.js (PF-12 rows) |
 | PF-13 | Unreadable input blocks the call: exit 2, empty stdout, hook-failed message | pre-file:183 blocks on unreadable input | lib/io.js (runSecurityHook) | smoke | tests/hooks/smoke/pre-file.test.js (unreadable input) |
 | PF-14 | A check that throws blocks the call (exit 2) | pre-file:192 blocks when the check throws | lib/io.js (runSecurityHook), pre-file.js (body) | smoke | tests/hooks/smoke/pre-file.test.js (check throws) |
-| PF-15 | Sensitive files reached through a linked directory are denied for every tool, also a new file under the link and a Glob into it | pre-file:202 linked directory | pre-file.js (body) | unit | |
-| PF-16 | File links are followed, also to a missing target; links to ordinary files and link loops are allowed | pre-file:216 file links (skip: no symlink privilege) | pre-file.js (body) | unit | |
-| PF-17 | The full-level protections (config ask, `.claude` ask, state deny) hold through links in both directions | pre-file:237 protections through links | pre-file.js (body) | unit | |
-| PF-18 | Input without a usable path gives exit 0 and no output | pre-file:253 no usable path | pre-file.js (body) | unit | |
-| PF-19 | Files matching testPaths give no decision, but protected files among them still ask | pre-file:262 testPaths | pre-file.js (body) | unit | |
-| PF-20 | Globs aimed at sensitive files are denied however they are written (wildcards, classes, braces, nested braces, several globs, negation) | pre-file:272 globs aimed at sensitive | pre-file.js (body) | unit | |
-| PF-21 | Ordinary globs give no decision | pre-file:272 | pre-file.js (body) | unit | |
-| PF-22 | A glob with too many alternatives blocks the call | pre-file:291 too many alternatives | pre-file.js (body) | unit | |
-| PF-23 | A leading `~` is read as the home directory | pre-file:296 leading tilde | pre-file.js (body) | unit | |
-| PF-24 | The coordinator cannot edit project files except documents and exempt config files (also relative paths and paths through a link), with a reason naming `cimosa:needle` | pre-file:308 coordinator cannot edit | pre-file.js (body) | unit | |
-| PF-25 | Allowed for the coordinator: documents, files outside the project; the config file asks; subagents (needle, general-purpose) can edit | pre-file:308 | pre-file.js (body) | unit | |
-| PF-26 | The coordinator cannot Read project code (source, tests, manifests, CLAUDE.md), with the exact reason | pre-file:334 coordinator cannot read | pre-file.js (body) | unit | |
-| PF-27 | The coordinator cannot Grep the project (project root, subfolder, relative path, no path, glob only, type only) | pre-file:334 | pre-file.js (body) | unit | |
-| PF-28 | Allowed for the coordinator: reading documents and exempt files, files outside the project, any Glob; subagents can Read and Grep | pre-file:334 | pre-file.js (body) | unit | |
+| PF-15 | Sensitive files reached through a linked directory are denied for every tool, also a new file under the link and a Glob into it | pre-file:202 linked directory | pre-file.js (body) | unit | unit/pre-file.test.js (PF-15 rows) |
+| PF-16 | File links are followed, also to a missing target; links to ordinary files and link loops are allowed | pre-file:216 file links (skip: no symlink privilege) | pre-file.js (body) | unit | unit/pre-file.test.js (PF-16 rows, skipped on EPERM) |
+| PF-17 | The full-level protections (config ask, `.claude` ask, state deny) hold through links in both directions | pre-file:237 protections through links | pre-file.js (body) | unit | unit/pre-file.test.js (PF-17, 3 rows) |
+| PF-18 | Input without a usable path gives exit 0 and no output | pre-file:253 no usable path | pre-file.js (body) | unit | unit/pre-file.test.js (PF-18: null decision; exit 0 and empty output stay in smoke) |
+| PF-19 | Files matching testPaths give no decision, but protected files among them still ask | pre-file:262 testPaths | pre-file.js (body) | unit | unit/pre-file.test.js (PF-19 rows) |
+| PF-20 | Globs aimed at sensitive files are denied however they are written (wildcards, classes, braces, nested braces, several globs, negation) | pre-file:272 globs aimed at sensitive | pre-file.js (body) | unit | unit/pre-file.test.js (PF-20 rows) |
+| PF-21 | Ordinary globs give no decision | pre-file:272 | pre-file.js (body) | unit | unit/pre-file.test.js (PF-21 rows) |
+| PF-22 | A glob with too many alternatives blocks the call | pre-file:291 too many alternatives | pre-file.js (body) | unit | unit/pre-file.test.js (PF-22: run throws; the exit 2 is the wrapper, PF-14) |
+| PF-23 | A leading `~` is read as the home directory | pre-file:296 leading tilde | pre-file.js (body) | unit | unit/pre-file.test.js (PF-23, 4 rows with an injected home); homeDirOf itself in unit/match.test.js |
+| PF-24 | The coordinator cannot edit project files except documents and exempt config files (also relative paths and paths through a link), with a reason naming `cimosa:needle` | pre-file:308 coordinator cannot edit | pre-file.js (body) | unit | unit/pre-file.test.js (PF-24 rows, lite and full) |
+| PF-25 | Allowed for the coordinator: documents, files outside the project; the config file asks; subagents (needle, general-purpose) can edit | pre-file:308 | pre-file.js (body) | unit | unit/pre-file.test.js (PF-25 rows, lite and full) |
+| PF-26 | The coordinator cannot Read project code (source, tests, manifests, CLAUDE.md), with the exact reason | pre-file:334 coordinator cannot read | pre-file.js (body) | unit | unit/pre-file.test.js (PF-26 rows, lite and full) |
+| PF-27 | The coordinator cannot Grep the project (project root, subfolder, relative path, no path, glob only, type only) | pre-file:334 | pre-file.js (body) | unit | unit/pre-file.test.js (PF-27 rows, lite and full) |
+| PF-28 | Allowed for the coordinator: reading documents and exempt files, files outside the project, any Glob; subagents can Read and Grep | pre-file:334 | pre-file.js (body) | unit | unit/pre-file.test.js (PF-28 rows, lite and full) |
 
 ## S6 State
 

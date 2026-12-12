@@ -62,12 +62,12 @@ function getStateRoot(workingDirectory, env) {
   return dataDirectory ? toComparablePath(workingDirectory, path.join(dataDirectory, 'state')) : null;
 }
 
-function isFullLevel(workingDirectory) {
-  return loadConfig(getProjectRoot(workingDirectory)).level === 'full';
+function isFullLevel(projectRoot) {
+  return loadConfig(projectRoot).level === 'full';
 }
 
-function isDiffFileOfProject(target, workingDirectory, env) {
-  const { dir } = resolveStateDir(getProjectRoot(workingDirectory), env);
+function isDiffFileOfProject(target, workingDirectory, env, projectRoot) {
+  const { dir } = resolveStateDir(projectRoot, env);
   if (!dir) return false;
   const diffsDirectory = toComparablePath(workingDirectory, getDiffsDir(dir));
   return path.posix.dirname(target) === diffsDirectory && target.endsWith('.diff');
@@ -78,14 +78,13 @@ function isAllowedDiffReader(input) {
   return typeof input.agent_type !== 'string' || DIFF_READER_AGENT_TYPE.test(input.agent_type);
 }
 
-function isAllowedDiffRead(input, targets, workingDirectory, env) {
-  return input.tool_name === 'Read' && targets.length === 1 && isDiffFileOfProject(targets[0], workingDirectory, env) && isAllowedDiffReader(input);
+function isAllowedDiffRead(input, targets, workingDirectory, env, projectRoot) {
+  return input.tool_name === 'Read' && targets.length === 1 && isDiffFileOfProject(targets[0], workingDirectory, env, projectRoot) && isAllowedDiffReader(input);
 }
 
 // The main session (no agent_type) edits only documents, exempt config files and files outside the project: the needle writes the rest.
-function isMainSessionDenied(input, paths, workingDirectory) {
+function isMainSessionDenied(input, paths, workingDirectory, projectRoot) {
   if (typeof input.agent_type === 'string') return false;
-  const projectRoot = getProjectRoot(workingDirectory);
   const root = toComparablePath(workingDirectory, projectRoot);
   const { testPaths } = loadConfig(projectRoot);
   return paths.some((target) => isInside(root, target)
@@ -110,8 +109,8 @@ function findFullLevelAskReason(targets, { cwd, env }) {
   return null;
 }
 
-function decideStateAccess(input, targets, workingDirectory, env) {
-  if (isAllowedDiffRead(input, targets, workingDirectory, env)) return null;
+function decideStateAccess(input, targets, workingDirectory, env, projectRoot) {
+  if (isAllowedDiffRead(input, targets, workingDirectory, env, projectRoot)) return null;
   return buildPreToolUseDeny('The cimosa plugin state directory is protected and cannot be accessed with file tools.');
 }
 
@@ -120,13 +119,15 @@ function run(input, context) {
   const { globs, paths: pathInputs } = collectInputs(input.tool_name, input.tool_input, env);
   if (pathInputs.length === 0 && globs.length === 0 && input.tool_name !== 'Grep') return null;
   const workingDirectory = input.cwd || context.cwd;
+  // context.projectRoot lets in-process tests skip the git lookup.
+  const projectRoot = context.projectRoot || getProjectRoot(workingDirectory);
   const targets = pathInputs.map((value) => toComparablePath(workingDirectory, value));
   if ([...pathInputs, ...targets].some(isSensitivePath) || globs.some(isSensitiveGlob)) return buildPreToolUseDeny('Sensitive files (.env, keys, credentials, .git) cannot be accessed.');
 
   const stateRoot = getStateRoot(workingDirectory, env);
-  if (stateRoot && targets.some((target) => isInside(stateRoot, target))) return decideStateAccess(input, targets, workingDirectory, env);
+  if (stateRoot && targets.some((target) => isInside(stateRoot, target))) return decideStateAccess(input, targets, workingDirectory, env, projectRoot);
 
-  if (isMainSessionDenied(input, getMainSessionReadTargets(input, targets, workingDirectory, env), workingDirectory)) return buildPreToolUseDeny(MAIN_SESSION_READ_REASON);
+  if (isMainSessionDenied(input, getMainSessionReadTargets(input, targets, workingDirectory, env), workingDirectory, projectRoot)) return buildPreToolUseDeny(MAIN_SESSION_READ_REASON);
 
   if (!WRITE_TOOLS.has(input.tool_name)) return null;
   const writtenPaths = [...pathInputs.map((value) => toComparable(path.resolve(workingDirectory, value))), ...targets];
@@ -134,8 +135,8 @@ function run(input, context) {
   if (writtenPaths.some((target) => target.endsWith(CONFIG_FILE_SUFFIX))) {
     return buildPreToolUseAsk('This changes the cimosa plugin configuration (.cimosa/config.json): the rule level and the commands that Cimosa runs.');
   }
-  if (isMainSessionDenied(input, writtenPaths, workingDirectory)) return buildPreToolUseDeny(MAIN_SESSION_WRITE_REASON);
-  const askReason = isFullLevel(workingDirectory) ? findFullLevelAskReason(writtenPaths, context) : null;
+  if (isMainSessionDenied(input, writtenPaths, workingDirectory, projectRoot)) return buildPreToolUseDeny(MAIN_SESSION_WRITE_REASON);
+  const askReason = isFullLevel(projectRoot) ? findFullLevelAskReason(writtenPaths, context) : null;
   return askReason ? buildPreToolUseAsk(askReason) : null;
 }
 

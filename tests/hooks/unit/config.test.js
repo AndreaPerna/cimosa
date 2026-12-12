@@ -2,18 +2,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { loadConfig, COMMAND_NAMES } = require('../../../hooks/scripts/lib/config');
-
-function makeProject(configContent) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-config-'));
-  if (configContent !== undefined) {
-    fs.mkdirSync(path.join(root, '.cimosa'));
-    fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), configContent);
-  }
-  return root;
-}
+const { makeProject } = require('./fixtures');
 
 const fullCommands = { format: 'f {file}', lint: 'l', typecheck: 't', test: 'x', architecture: 'a' };
 

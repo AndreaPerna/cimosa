@@ -54,7 +54,7 @@ S1 blocks everything. S2 comes before S3. S4, S5 and S8 need S3. S7 needs S6's h
   No behavior change. Closed when the smoke tests and the current suite pass unchanged.
 - [x] **S4 Bash rules as unit tables** (test): `lib/bash-tokenizer.js`, `lib/command-rules.js` and pre-bash `run` tested in process.
   Replaces `pre-bash.test.js`, `bash-syntax.test.js`, `gh-rules.test.js`; config fallbacks in `config.test.js` (D9). Closed when the pre-bash rows of `coverage.md` name new tests and the old files are gone.
-- [ ] **S5 File rules in process** (test): pre-file `run` tested with one table of tool x path.
+- [x] **S5 File rules in process** (test): pre-file `run` tested with one table of tool x path.
   Closed as S4 for the pre-file rows.
 - [ ] **S6 State integration** (test): `lib/state.js` git tests in `integration/`, with one shared helper; unit tests for `verdicts.js` and `review-agents.js`.
   `tests/hooks/helpers.js` holds the temp dir and git repo helpers. Closed when the state rows are owned and no test file defines its own git helper.

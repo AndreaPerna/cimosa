@@ -1,32 +1,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { run } = require('../../../hooks/scripts/pre-bash');
-
-const tempDirs = [];
-process.on('exit', () => tempDirs.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })));
-function makeTempDirectory() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-bash-'));
-  tempDirs.push(dir);
-  return dir;
-}
-
-// config: an object, a raw string, or undefined for no config file. Not a git repository: no git runs here.
-function makeProject(config, files = {}) {
-  const root = makeTempDirectory();
-  if (config !== undefined) {
-    fs.mkdirSync(path.join(root, '.cimosa'));
-    fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
-  }
-  for (const [file, content] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    fs.writeFileSync(path.join(root, file), content);
-  }
-  return root;
-}
+const { makeTempDirectory, makeProject } = require('./fixtures');
 
 const home = makeTempDirectory();
 const dataDir = makeTempDirectory();
@@ -90,7 +67,7 @@ for (const command of allowed) {
   test(`pre-bash stays silent on ${label(command)}`, () => assert.equal(decide(command), null));
 }
 
-// D9: the config states are tested in config.test.js; pre-bash does not read the config, so every state gives the same answer.
+// D9: the config states are tested in config.test.js; the only config key pre-bash reads is testPaths (see the coordinator rows), so the level states give the same answer.
 const configStates = { absent: undefined, invalid: '{ not json', lite: { level: 'lite' }, full: { level: 'full' } };
 for (const [state, config] of Object.entries(configStates)) {
   const cwd = makeProject(config);
@@ -253,4 +230,12 @@ for (const [command, toolName] of codeReads) {
 for (const command of ['cat README.md', 'head -n 5 README.md', 'cat missing.js', 'git diff', 'git status', 'node --test tests/']) {
   test(`the coordinator can run ${label(command)}`, () => assert.equal(decide(command, { cwd: codeProject }), null));
 }
+// testPaths takes documents out of the exempt set: a note under tests/ is read like code.
+test('testPaths makes a document under tests/ unreadable for the coordinator', () => {
+  const files = { 'tests/notes.md': 'x', 'docs/notes.md': 'x' };
+  assert.equal(decide('cat tests/notes.md', { cwd: makeProject({ level: 'lite' }, files) }), null);
+  const cwd = makeProject({ level: 'lite', testPaths: ['tests/**'] }, files);
+  assert.equal(decide('cat tests/notes.md', { cwd })?.permissionDecision, 'deny');
+  assert.equal(decide('cat docs/notes.md', { cwd }), null);
+});
 test('the coordinator can read a document in PowerShell', () => assert.equal(decidePowerShell('Get-Content README.md', { cwd: codeProject }), null));
