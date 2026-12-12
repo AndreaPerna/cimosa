@@ -44,7 +44,7 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 | PB-25 | PowerShell: package installs, also in loops and with redirections, give no decision | pre-bash:222 PowerShell installs | lib/command-rules.js | unit | |
 | PB-26 | PowerShell: an install combined with a destructive command is denied | pre-bash:232 PowerShell install plus destructive | lib/command-rules.js | unit | |
 | PB-27 | PowerShell-only syntax is not interpreted in a Bash command (`echo {rm -rf /}`, `sls KEY .env`) | pre-bash:238 PowerShell syntax out of Bash | lib/command-rules.js | unit | |
-| PB-28 | Unreadable input (empty, not JSON, `null`, `42`) blocks the call: exit 2, empty stdout, "cimosa security hook failed" on stderr | pre-bash:242 blocks on unreadable input | lib/io.js (runSecurityHook) | smoke | |
+| PB-28 | Unreadable input (empty, not JSON, `null`, `42`) blocks the call: exit 2, empty stdout, "cimosa security hook failed" on stderr | pre-bash:242 blocks on unreadable input | lib/io.js (runSecurityHook) | smoke | tests/hooks/smoke/pre-bash.test.js (unreadable input) |
 | PB-29 | Input without a usable command (`{}`, no `command`, non-string command) gives exit 0 and no output | pre-bash:251 silent without command | pre-bash.js (body) | unit | |
 | PB-30 | Without `CLAUDE_PLUGIN_DATA` a normal command still gives no decision and no output | pre-bash:251 | pre-bash.js (body) | unit | |
 | PB-31 | The Monitor tool gets the Bash rules | pre-bash:261 Monitor | pre-bash.js (body) | unit | |
@@ -98,8 +98,8 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 | PF-10 | Read of the diff file is allowed for the judge and the two reviewers only | pre-file:153 diff file exception | pre-file.js (body) | unit | |
 | PF-11 | The diff exception is narrow: not verdict files, other projects, `.json`, and not write or search tools, even for the judge | pre-file:163 exception narrow | pre-file.js (body) | unit | |
 | PF-12 | When the caller is not identified, Read of the diff file is allowed and Read of a verdict file is denied | pre-file:177 caller not identified | pre-file.js (body) | unit | |
-| PF-13 | Unreadable input blocks the call: exit 2, empty stdout, hook-failed message | pre-file:183 blocks on unreadable input | lib/io.js (runSecurityHook) | smoke | |
-| PF-14 | A check that throws blocks the call (exit 2) | pre-file:192 blocks when the check throws | lib/io.js (runSecurityHook), pre-file.js (body) | smoke | |
+| PF-13 | Unreadable input blocks the call: exit 2, empty stdout, hook-failed message | pre-file:183 blocks on unreadable input | lib/io.js (runSecurityHook) | smoke | tests/hooks/smoke/pre-file.test.js (unreadable input) |
+| PF-14 | A check that throws blocks the call (exit 2) | pre-file:192 blocks when the check throws | lib/io.js (runSecurityHook), pre-file.js (body) | smoke | tests/hooks/smoke/pre-file.test.js (check throws) |
 | PF-15 | Sensitive files reached through a linked directory are denied for every tool, also a new file under the link and a Glob into it | pre-file:202 linked directory | pre-file.js (body) | unit | |
 | PF-16 | File links are followed, also to a missing target; links to ordinary files and link loops are allowed | pre-file:216 file links (skip: no symlink privilege) | pre-file.js (body) | unit | |
 | PF-17 | The full-level protections (config ask, `.claude` ask, state deny) hold through links in both directions | pre-file:237 protections through links | pre-file.js (body) | unit | |
@@ -232,7 +232,7 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 | HJ-02 | hooks.json registers the expected events, matchers and timeouts in exec form | scripts:13 registers events | hooks/hooks.json | unit | |
 | HJ-03 | The plugin adds no MCP server | scripts:36 no MCP server | .claude-plugin/plugin.json | unit | |
 | HJ-04 | Only the PreToolUse security hooks block the action when they fail | scripts:42 onFailure | hooks/hooks.json | unit | |
-| HJ-05 | post-edit, post-handback, subagent-start, subagent-stop, turn-start and stop are silent no-ops that exit 0 on empty, invalid and irrelevant input | scripts:54 silent no-op (loop, 6 scripts) | lib/io.js (runHook) | smoke | |
+| HJ-05 | post-edit, post-handback, subagent-start, subagent-stop, turn-start and stop are silent no-ops that exit 0 on empty, invalid and irrelevant input | scripts:54 silent no-op (loop, 6 scripts) | lib/io.js (runHook) | smoke | tests/hooks/smoke/{post-edit,post-handback,subagent-start,subagent-stop,turn-start,stop}.test.js (unreadable input, crash) |
 | TS-01 | A turn without changes runs nothing and only warns about pending work | turn-start:62 no changes | turn-start.js (body), stop.js (body) | integration | |
 | TS-02 | A turn that writes only documents runs nothing; silent without other pending work, warns with it | turn-start:71 only documents | turn-start.js (body), stop.js (body) | integration | |
 | TS-03 | A turn that changes code, agent instructions or the plugin config runs the checks | turn-start:83 code runs checks | turn-start.js (body), stop.js (body) | integration | |
@@ -265,7 +265,7 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 | SS-16 | First start sets baseSha to HEAD; a later start keeps it | session-start:190 baseSha first start | session-start.js (body), lib/state.js | integration | |
 | SS-17 | First start in a repository without commits sets baseSha to the empty tree | session-start:204 baseSha empty tree | session-start.js (body), lib/state.js | integration | |
 | SS-18 | Full level warns about missing plugin data and non-git projects; lite stays quiet | session-start:211 full warns | session-start.js (body) | integration | |
-| SS-19 | Garbage input gives exit 0 and no stderr | session-start:225 garbage input | lib/io.js (runHook) | smoke | |
+| SS-19 | Garbage input gives exit 0 and no stderr | session-start:225 garbage input | lib/io.js (runHook) | smoke | tests/hooks/smoke/session-start.test.js (unreadable input) |
 | PE-01 | post-edit runs nothing and prints nothing in lite and with absent config | post-edit:41 lite and absent | post-edit.js (body) | unit | |
 | PE-02 | post-edit formats the edited file silently on success, passing its absolute path (also with spaces) | post-edit:50 formats silently | post-edit.js (body) | smoke | |
 | PE-03 | A failing formatter gives block feedback with the formatter output | post-edit:58 formatter fails | post-edit.js (body) | unit | |

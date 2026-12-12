@@ -48,7 +48,7 @@ S1 blocks everything. S2 comes before S3. S4, S5 and S8 need S3. S7 needs S6's h
 
 - [x] **S1 Coverage map** (docs): list every behavior the current tests check.
   `docs/plans/test-rewrite/coverage.md`: one row per behavior, its current test(s), the new owning test (filled in later). Closed when every `test(` in both suites appears in it.
-- [ ] **S2 Smoke tests first** (test): `tests/hooks/smoke/`, one real spawn per hook script.
+- [x] **S2 Smoke tests first** (test): `tests/hooks/smoke/`, one real spawn per hook script.
   Pins today's stdin/stdout contract, exit codes, crash and invalid-stdin behavior (R6). Closed when they pass against today's scripts.
 - [ ] **S3 Export run from hook scripts** (logic): the scripts with logic in their body export `run(input, context)` (D2, R2).
   No behavior change. Closed when the smoke tests and the current suite pass unchanged.
