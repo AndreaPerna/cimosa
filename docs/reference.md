@@ -78,7 +78,7 @@ Agents. The needle is the only one that writes; the others are read-only:
 The main session is a coordinator and reads no project code:
 
 - Denied to it: Read of non-exempt project files, any Grep inside the project unless its path is an exempt file, and the shell readers (`cat`, `head`, `Get-Content`, ...) that name such a file. Allowed: documents, exempt config files, files outside the project, Glob, `git status`, `git diff`. Subagents are not restricted.
-- Questions about the code go to `Explore`; changes go to the needle. The coordinator looks at `git diff --stat` before the full diff, copies the test evidence from the needle's report, and commits after the review.
+- Questions about the code go to `Explore` (launched with `model: "sonnet"`); changes go to the needle. The coordinator looks at `git diff --stat` before the full diff, copies the test evidence from the needle's report, and commits after the review.
 - A pre-agent hook sets `run_in_background: false` on its `Agent` calls, so each agent runs in the foreground.
 
 - `anti-cheat-judge`: reads only the diff and looks for test gaming and special-casing.

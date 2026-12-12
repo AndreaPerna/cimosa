@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **`Explore` runs on Sonnet.** Wherever the coordinator is told to use the built-in `Explore` agent for questions, it launches it with `model: "sonnet"`, never Opus.
+
 ## 0.5.2 (2026-12-11)
 
 ### Fixed
