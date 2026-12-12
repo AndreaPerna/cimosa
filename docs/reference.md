@@ -8,7 +8,7 @@ Developed and used on Windows 11. The automated hook tests also pass on macOS an
 
 - Node.js: the enforcement hooks run on Node. Without it the plugin checks nothing, and shell and file calls are blocked (see Levels). Tested with v26.13.1; no minimum version has been established.
 - git: needed for diff tracking and the review gate. Outside a git repository the Stop checks always run in `full` and the review gate is off.
-- Recommended: the `ponytail`, `context7` and `playwright` plugins (see Companion plugins).
+- Recommended: the `ponytail`, `context7`, `playwright` and `modern-web-guidance` plugins (see Companion plugins).
 - Recommended: the official LSP plugins from `claude-plugins-official` for code navigation (`typescript-lsp`, `pyright-lsp`, `rust-analyzer-lsp`, `gopls-lsp`, ...).
 
 ## Levels and `/cimosa:level`
@@ -132,11 +132,12 @@ At the end of a turn that changed code, in `full`, the Stop hook runs lint, type
 
 ## Companion plugins
 
-Cimosa installs no MCP server and no other plugin. When a new session starts it looks for three plugins and, if any is missing, asks Claude to tell you and to offer the installation, unless it is already available in the session:
+Cimosa installs no MCP server and no other plugin. When a new session starts it looks for four plugins and, if any is missing, asks Claude to tell you and to offer the installation, unless it is already available in the session:
 
 - `ponytail`: minimal-change discipline.
 - `context7`: documentation lookup. A configured MCP server with this name counts too.
 - `playwright`: browser for `/cimosa:e2e-playwright`. A configured MCP server with this name counts too. The official plugin does not limit the browser to local addresses: only the skill asks Claude to stay on them.
+- `modern-web-guidance`: modern web platform guidance for HTML, CSS and browser APIs, from the `googlechrome` marketplace.
 
 The check reads the user, project and local settings, `~/.claude.json` and the project `.mcp.json`; plugins and connectors added in other ways, such as those of your claude.ai account, are not seen by the hook: Claude is told to skip the ones it already has. For GitHub, Claude can use the `gh` CLI with your own login.
 

@@ -72,13 +72,13 @@ test('invalid level falls back to lite with a warning', () => {
   assert.match(context, /"strict" is invalid/);
 });
 
-const RECOMMENDED = ['ponytail', 'context7', 'playwright'];
+const RECOMMENDED = ['ponytail', 'context7', 'playwright', 'modern-web-guidance'];
 const listRecommended = (context) => RECOMMENDED.filter((name) => new RegExp(`^- ${name} `, 'm').test(context));
 
 test('recommends the companion plugins that are missing, with the commands to install them', () => {
   const { context } = runSessionStart(makeRepository({ withCommit: true }));
   assert.deepEqual(listRecommended(context), RECOMMENDED);
-  for (const command of ['claude plugin marketplace add DietrichGebert/ponytail', 'claude plugin install ponytail@ponytail', 'claude plugin install context7@claude-plugins-official', 'claude plugin install playwright@claude-plugins-official']) {
+  for (const command of ['claude plugin marketplace add DietrichGebert/ponytail', 'claude plugin install ponytail@ponytail', 'claude plugin install context7@claude-plugins-official', 'claude plugin install playwright@claude-plugins-official', 'claude plugin marketplace add GoogleChrome/modern-web-guidance', 'claude plugin install modern-web-guidance@googlechrome']) {
     assert.ok(context.includes(command), command);
   }
   assert.ok(context.length < 1900);
@@ -116,13 +116,13 @@ test('context7 and playwright also count when configured as MCP servers', () => 
     const root = makeRepository({ withCommit: true });
     const home = makeTempDirectory();
     setUp(home, root);
-    assert.deepEqual(listRecommended(runSessionStart(root, { home }).context), ['ponytail'], label);
+    assert.deepEqual(listRecommended(runSessionStart(root, { home }).context), ['ponytail', 'modern-web-guidance'], label);
   }
 });
 
 test('a companion plugin disabled explicitly is still recommended', () => {
   const root = makeRepository({ withCommit: true });
-  writeSettings(root, '.claude/settings.json', { enabledPlugins: { 'ponytail@ponytail': false, 'context7@claude-plugins-official': false } });
+  writeSettings(root, '.claude/settings.json', { enabledPlugins: { 'ponytail@ponytail': false, 'context7@claude-plugins-official': false, 'modern-web-guidance@googlechrome': false } });
   assert.deepEqual(listRecommended(runSessionStart(root).context), RECOMMENDED);
 });
 

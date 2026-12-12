@@ -12,6 +12,7 @@ const RECOMMENDED_PLUGINS = [
   { name: 'ponytail', purpose: 'keeps changes small', install: 'claude plugin marketplace add DietrichGebert/ponytail, then claude plugin install ponytail@ponytail' },
   { name: 'context7', purpose: 'up-to-date library docs', install: 'claude plugin install context7@claude-plugins-official', isMcpServer: true },
   { name: 'playwright', purpose: 'real browser for end-to-end tests', install: 'claude plugin install playwright@claude-plugins-official', isMcpServer: true },
+  { name: 'modern-web-guidance', purpose: 'modern web platform guidance for HTML, CSS and browser APIs', install: 'claude plugin marketplace add GoogleChrome/modern-web-guidance, then claude plugin install modern-web-guidance@googlechrome' },
 ];
 const CONTINUED_SESSION_SOURCES = new Set(['resume', 'compact', 'fork']);
 
@@ -79,7 +80,7 @@ function initializeBaseShaSafely(workingDirectory) {
 }
 
 function buildContext(level, warnings, recommendation) {
-  const lines = [`cimosa plugin active, level: ${level}.`, CORE_RULES, ...recommendation, ...warnings.map((warning) => `Warning: ${warning}`)];
+  const lines = [`cimosa plugin active, level: ${level}.`, CORE_RULES, ...warnings.map((warning) => `Warning: ${warning}`), ...recommendation];
   return lines.join('\n').slice(0, MAX_CONTEXT_LENGTH);
 }
 
