@@ -46,7 +46,7 @@ S1 blocks everything. S2 comes before S3. S4, S5 and S8 need S3. S7 needs S6's h
 
 ## Steps
 
-- [ ] **S1 Coverage map** (docs): list every behavior the current tests check.
+- [x] **S1 Coverage map** (docs): list every behavior the current tests check.
   `docs/plans/test-rewrite/coverage.md`: one row per behavior, its current test(s), the new owning test (filled in later). Closed when every `test(` in both suites appears in it.
 - [ ] **S2 Smoke tests first** (test): `tests/hooks/smoke/`, one real spawn per hook script.
   Pins today's stdin/stdout contract, exit codes, crash and invalid-stdin behavior (R6). Closed when they pass against today's scripts.
@@ -61,7 +61,7 @@ S1 blocks everything. S2 comes before S3. S4, S5 and S8 need S3. S7 needs S6's h
 - [ ] **S7 Gate and stop** (logic, test): replace `review-gate.test.js` and `stop.test.js`.
   R1 refactor first if needed. New files: `unit/gate-decision.test.js` (verdicts, failed rounds, exemptions, missing reviewers), `unit/verdict-parsing.test.js` (subagent-stop and handback lines), `unit/stop-checks.test.js` (which commands run and how results are reported), `integration/stop-kill.test.js` (D6). Closed when the gate and stop rows are owned.
 - [ ] **S8 Other hooks in process** (test): turn-start, session-start, post-edit, pre-agent, subagent-start, io, scripts.
-  post-edit odd file names as a table on argument building, plus the one real formatter run in smoke. `scripts.test.js` goes, replaced by S2. Closed as S4 for these rows.
+  post-edit odd file names as a table on argument building, plus the one real formatter run in smoke. `scripts.test.js` goes, replaced by S2. plan-preview, study and skills tests (the "S8 extra" rows) are only moved into the layer folders, their spawns into `smoke/`; their content is not rewritten. Closed as S4 for these rows.
 - [ ] **S9 Hook suite check** (test): no file outside `smoke/` and `integration/` spawns a process or uses git.
   Closed when a grep for `child_process` and the helpers' git functions in `unit/` finds nothing, and `node --test tests/hooks` passes.
 - [ ] **S10 eval/tests** (test): move to the folders of D10, split multi-check tests, lower the kill timeouts (D6).
