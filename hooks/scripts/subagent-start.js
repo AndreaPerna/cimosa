@@ -26,13 +26,13 @@ function buildContext({ hash, text: diffText, isFailed }, warning, stateDir) {
   ].join('\n');
 }
 
-function handleSubagentStart(input) {
+function run(input, { cwd, env }) {
   if (typeof input.agent_id !== 'string' || !input.agent_id || !isReviewAgentType(input.agent_type)) return null;
-  const workingDirectory = input.cwd || process.cwd();
+  const workingDirectory = input.cwd || cwd;
   const gitState = state.getGitState(workingDirectory);
   const { level, testPaths } = loadConfig(gitState.root || workingDirectory);
   if (!gitState.isRepository) return null;
-  const { dir: stateDir } = state.resolveStateDir(gitState.root);
+  const { dir: stateDir } = state.resolveStateDir(gitState.root, env);
   if (!stateDir) return null;
   if (level !== 'full') {
     const snapshot = state.takeBranchSnapshot(gitState.root);
@@ -44,4 +44,5 @@ function handleSubagentStart(input) {
   return buildAdditionalContext('SubagentStart', buildContext(snapshot, warning, stateDir));
 }
 
-runHook(handleSubagentStart);
+module.exports = { run };
+if (require.main === module) runHook((input) => run(input, { cwd: process.cwd(), env: process.env }));

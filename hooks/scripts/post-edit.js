@@ -38,8 +38,8 @@ function buildFormatCommand(template, filePath) {
 }
 
 // The warning is shown once per project; without state it cannot be once, so it is not shown.
-function claimMissingFormatWarning(projectRoot) {
-  const { dir: stateDir } = resolveStateDir(projectRoot);
+function claimMissingFormatWarning(projectRoot, env) {
+  const { dir: stateDir } = resolveStateDir(projectRoot, env);
   if (!stateDir) return false;
   const markerFile = path.join(stateDir, 'format-warning-shown');
   if (fs.existsSync(markerFile)) return false;
@@ -57,16 +57,17 @@ async function formatEditedFile(filePath, projectRoot, formatTemplate) {
   return buildPostToolUseFeedback(`The formatter failed (${command}):\n${tailLines(result.output, OUTPUT_TAIL_LINES)}`);
 }
 
-async function handlePostEdit(input) {
+async function run(input, { cwd, env }) {
   const filePath = input.tool_input?.file_path;
   if (typeof filePath !== 'string' || filePath === '' || isSensitivePath(filePath)) return null;
-  const projectRoot = getProjectRoot(input.cwd || process.cwd());
+  const projectRoot = getProjectRoot(input.cwd || cwd);
   const config = loadConfig(projectRoot);
   if (config.level !== 'full') return null;
   if (!config.commands.format) {
-    return claimMissingFormatWarning(projectRoot) ? buildAdditionalContext('PostToolUse', MISSING_FORMAT_WARNING) : null;
+    return claimMissingFormatWarning(projectRoot, env) ? buildAdditionalContext('PostToolUse', MISSING_FORMAT_WARNING) : null;
   }
   return formatEditedFile(filePath, projectRoot, config.commands.format);
 }
 
-runHookAsync(handlePostEdit);
+module.exports = { run };
+if (require.main === module) runHookAsync((input) => run(input, { cwd: process.cwd(), env: process.env }));

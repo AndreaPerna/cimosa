@@ -1,4 +1,5 @@
 'use strict';
+const os = require('node:os');
 const path = require('node:path');
 
 const isWindows = process.platform === 'win32';
@@ -100,4 +101,7 @@ function toProjectRelativePath(projectRoot, filePath) {
   return normalizePath(path.relative(projectRoot, absolute));
 }
 
-module.exports = { normalizePath, matchesGlob, matchesAnyGlob, isSensitivePath, isSensitiveGlob, toProjectRelativePath };
+// os.homedir() with the home of the given environment, as Node reads it (USERPROFILE on Windows, HOME elsewhere).
+const homeDirOf = (env) => (isWindows ? env.USERPROFILE : env.HOME) || os.homedir();
+
+module.exports = { homeDirOf, normalizePath, matchesGlob, matchesAnyGlob, isSensitivePath, isSensitiveGlob, toProjectRelativePath };

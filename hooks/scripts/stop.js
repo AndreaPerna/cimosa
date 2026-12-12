@@ -13,12 +13,12 @@ const VERDICT_MISSING = 'verdictMissing';
 const REVIEW_RUNNING = 'reviewRunning';
 const RELEASABLE_KINDS = [COMMAND_FAILED, REVIEW_ROUND_FAILED, VERDICT_MISSING];
 
-function openDiffTracking(gitState, warnings) {
+function openDiffTracking(gitState, warnings, env) {
   if (!gitState.isRepository) {
     warnings.push('not a git repository: the stop checks always run');
     return null;
   }
-  const { dir: stateDir, warning } = state.resolveStateDir(gitState.root);
+  const { dir: stateDir, warning } = state.resolveStateDir(gitState.root, env);
   if (!stateDir) {
     warnings.push(`${warning}; the stop checks always run`);
     return null;
@@ -211,22 +211,22 @@ async function decideStop(input, config, tracking, warnings) {
   return !output && tracking?.isBaseLost ? { systemMessage: LOST_BASE_NOTICE } : decision;
 }
 
-async function decideProject(input, projectRoot) {
+async function decideProject(input, projectRoot, env) {
   const config = { ...loadConfig(projectRoot), projectRoot };
   if (config.level !== 'full') return null;
   const warnings = [];
-  const tracking = openDiffTracking(state.getGitState(projectRoot), warnings);
+  const tracking = openDiffTracking(state.getGitState(projectRoot), warnings, env);
   const decision = await decideStop(input, config, tracking, warnings);
   if (tracking && decision?.decision !== 'block') closeTurn(tracking, input, config.testPaths);
   return decision;
 }
 
 // Checks the projects where the session received a prompt, then the one of the current directory.
-async function handleStop(input) {
-  const currentRoot = state.getProjectRoot(input.cwd || process.cwd());
+async function run(input, { cwd, env }) {
+  const currentRoot = state.getProjectRoot(input.cwd || cwd);
   const messages = [];
-  for (const root of state.listSessionRoots(input.session_id, currentRoot)) {
-    const decision = await decideProject(input, root);
+  for (const root of state.listSessionRoots(input.session_id, currentRoot, env)) {
+    const decision = await decideProject(input, root, env);
     const location = root === currentRoot ? '' : `Project ${root} (go back to that directory before running commands or reviewers):\n`;
     if (decision?.decision === 'block') return buildStopBlock(location + decision.reason);
     if (decision) messages.push(location + decision.systemMessage);
@@ -234,4 +234,5 @@ async function handleStop(input) {
   return messages.length > 0 ? { systemMessage: messages.join('\n') } : null;
 }
 
-runHookAsync(handleStop);
+module.exports = { run };
+if (require.main === module) runHookAsync((input) => run(input, { cwd: process.cwd(), env: process.env }));

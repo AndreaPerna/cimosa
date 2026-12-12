@@ -9,7 +9,23 @@ const state = require('../../hooks/scripts/lib/state');
 
 const SCRIPTS_DIR = path.join(__dirname, '..', '..', 'hooks', 'scripts');
 
-const makeTempDir = (prefix = 'cimosa-test-') => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+// Every temp dir is removed when the test process exits (each test file runs in its own process).
+const tempDirs = [];
+process.on('exit', () => {
+  for (const dir of tempDirs) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    } catch {
+      // a leftover temp dir must not fail the run
+    }
+  }
+});
+
+function makeTempDir(prefix = 'cimosa-test-') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
 

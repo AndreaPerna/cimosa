@@ -2,11 +2,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { makeProject, runScript, assertNoDecision } = require('../helpers');
+const { run } = require('../../../hooks/scripts/post-edit');
+const { makeProject, makeEnv, runScript, assertNoDecision } = require('../helpers');
+
+const failing = makeProject({ config: { level: 'full', commands: { format: 'node -e "process.exit(1)" {file}' } } });
+const env = makeEnv();
+const edit = (root) => ({ cwd: root, tool_name: 'Edit', tool_input: { file_path: path.join(root, 'a.js') } });
 
 test('post-edit reports a failing formatter as a block on stdout, exit 0', () => {
-  const root = makeProject({ config: { level: 'full', commands: { format: 'node -e "process.exit(1)" {file}' } } });
-  const result = runScript('post-edit', { cwd: root, tool_name: 'Edit', tool_input: { file_path: path.join(root, 'a.js') } }, { cwd: root });
+  const result = runScript('post-edit', edit(failing), { cwd: failing, env });
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
   const output = JSON.parse(result.stdout);
@@ -16,13 +20,16 @@ test('post-edit reports a failing formatter as a block on stdout, exit 0', () =>
 
 test('post-edit is silent when the formatter succeeds', () => {
   const root = makeProject({ config: { level: 'full', commands: { format: 'node -e "process.exit(0)" {file}' } } });
-  const result = runScript('post-edit', { cwd: root, tool_name: 'Edit', tool_input: { file_path: path.join(root, 'a.js') } }, { cwd: root });
-  assert.deepEqual(result, { status: 0, stdout: '', stderr: '' });
+  assert.deepEqual(runScript('post-edit', edit(root), { cwd: root, env }), { status: 0, stdout: '', stderr: '' });
 });
 
-test('post-edit is silent with exit 0 on unreadable input and on a crash', () => {
-  const cwd = makeProject({ config: { level: 'full' } });
-  for (const input of ['', 'not json', 'null', '42', { cwd: 42, tool_input: { file_path: 'a.js' } }]) {
-    assertNoDecision(runScript('post-edit', input, { cwd }), JSON.stringify(input));
-  }
+test('post-edit is silent with exit 0 on unreadable input', () => {
+  for (const input of ['', 'not json', 'null', '42']) assertNoDecision(runScript('post-edit', input, { cwd: failing, env }), JSON.stringify(input));
+});
+
+// The same input as the failing formatter case would block: silence here comes from the swallowed crash.
+test('post-edit swallows a crash of its body: exit 0 and no block where a normal run blocks', async () => {
+  const crash = { ...edit(failing), cwd: 42 };
+  await assert.rejects(run(crash, { cwd: failing, env }));
+  assertNoDecision(runScript('post-edit', crash, { cwd: failing, env }), 'crash');
 });
