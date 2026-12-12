@@ -355,7 +355,7 @@ function drawMap() {
   map.style.minHeight = `${height * MIN_SCALE}px`;
 
   map.append(drawDefinitions(),
-    svg('rect', { x: left - 3000, y: top - 3000, width: width + 6000, height: height + 6000, fill: 'url(#grid)' }),
+    svg('rect', { class: 'bg', x: left - 3000, y: top - 3000, width: width + 6000, height: height + 6000, fill: 'url(#grid)' }),
     ...islands.flatMap((island, i) => drawIsland(island, study.areas[i])));
   for (const link of study.links) {
     linkNodes.set(link.id, drawLink(link, nodes[link.from], nodes[link.to]));
@@ -473,7 +473,7 @@ byId('copy').onclick = async () => {
 };
 let fallback = [];
 addEventListener('beforeunload', (event) => { if (questions.size && !copied) event.preventDefault(); });
-byId('map').addEventListener('click', (event) => { if (event.target === map || event.target.tagName === 'rect' || event.target.classList.contains('hull')) pick(null); });
+byId('map').addEventListener('click', (event) => { if (event.target === map || event.target.classList.contains('bg') || event.target.classList.contains('hull')) pick(null); });
 byId('stage').onscroll = hideTip;
 
 document.title = study.title;

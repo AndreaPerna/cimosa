@@ -149,10 +149,10 @@ function renderPage(study, studyPath) {
   return template.replace('__STUDY__', () => data);
 }
 
-function deleteOldStudies() {
-  for (const name of fs.readdirSync(os.tmpdir())) {
+function deleteOldStudies(dir = os.tmpdir()) {
+  for (const name of fs.readdirSync(dir)) {
     if (!name.startsWith(FOLDER_PREFIX)) continue;
-    const folder = path.join(os.tmpdir(), name);
+    const folder = path.join(dir, name);
     try {
       const stats = fs.lstatSync(folder);
       if (stats.isDirectory() && Date.now() - stats.mtimeMs > DAY_MS) fs.rmSync(folder, { recursive: true });

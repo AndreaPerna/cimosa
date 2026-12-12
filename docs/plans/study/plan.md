@@ -40,7 +40,7 @@ A user-only skill `/cimosa:study <topic or path>` studies a codebase or a topic 
   Clicking a node opens a panel with its details, files or sources, and links in and out. A per-node question box feeds "Copy questions" (D7). `renderPage` injects `__STUDY__` with `<` escaped. The CSP stays the same as the plan page. Largest step: the layout is new code (R4). Check: tests for the CSP, no network URLs, escaping, the placeholder, and the drift test (R3). Also a manual smoke check of the 30/60 fixture page. Commit.
 - [x] **S3 CLI** (config): `main` in study.js writes `<tmpdir>/cimosa-study-XXXX/study.html`, deletes `cimosa-study-*` folders older than a day, and opens the page (the opener is copied).
   It supports `--no-open`, prints `Study page: <path>`, and on an error prints `Study page not made: ...` and exits 1. Check: CLI tests in a temp project, plus cleanup. Commit.
-- [ ] **S4 Skill** (docs): `skills/study/SKILL.md` with `disable-model-invocation: true` and `allowed-tools: Bash(node "${CLAUDE_SKILL_DIR}/study.js" *)`.
+- [x] **S4 Skill** (docs): `skills/study/SKILL.md` with `disable-model-invocation: true` and `allowed-tools: Bash(node "${CLAUDE_SKILL_DIR}/study.js" *)`.
   It describes the flow from design.md and the exact format with a small example. Add `study` to the user-only list in `tests/hooks/skills.test.js`, and add a test that the SKILL.md example parses. Check: `node --test tests/hooks`. Commit.
 - [ ] **S5 Docs** (docs): document `/cimosa:study`.
   Add a README commands table row, a `docs/reference.md` skills list entry and a short "Study" section, a `PRIVACY.md` note (web research, temp page), and a CHANGELOG entry. There is no version bump: releases go through `/cimosa:release`. Check: `node --test tests/hooks`. Commit.

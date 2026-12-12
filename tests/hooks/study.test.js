@@ -173,7 +173,13 @@ const makeProject = (text = example) => {
   fs.writeFileSync(path.join(project, 'docs', 'study.md'), text);
   return project;
 };
-const runCli = (project, ...args) => spawnSync(process.execPath, [studyJs, ...args], { cwd: project, encoding: 'utf8' });
+const runCli = (project, ...args) => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-study-tmp-'));
+  const env = { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary };
+  const result = spawnSync(process.execPath, [studyJs, ...args], { cwd: project, encoding: 'utf8', env });
+  result.temporary = temporary;
+  return result;
+};
 
 test('the CLI writes the page, prints its path and puts the study path in the data', () => {
   const project = makeProject();
@@ -186,9 +192,10 @@ test('the CLI writes the page, prints its path and puts the study path in the da
     assert.match(html, /Payment flow/);
     assert.match(html, /"studyPath":"docs[\\/]+study\.md"/);
   } finally {
-    fs.rmSync(path.dirname(page), { recursive: true, force: true });
+    fs.rmSync(result.temporary, { recursive: true, force: true });
     fs.rmSync(project, { recursive: true, force: true });
   }
+  assert.ok(page.startsWith(result.temporary), 'the page goes to the throwaway folder');
 });
 
 test('the CLI prints the error and exits 1', () => {
@@ -196,6 +203,8 @@ test('the CLI prints the error and exits 1', () => {
   const bad = runCli(project, path.join('docs', 'study.md'), '--no-open');
   const missing = runCli(project);
   fs.rmSync(project, { recursive: true, force: true });
+  fs.rmSync(bad.temporary, { recursive: true, force: true });
+  fs.rmSync(missing.temporary, { recursive: true, force: true });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /^Study page not made: line 3: A1 must look like/);
   assert.equal(bad.stdout, '');
@@ -204,8 +213,9 @@ test('the CLI prints the error and exits 1', () => {
 });
 
 test('deleteOldStudies removes old cimosa-study-* folders only', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-study-clean-'));
   const make = (name, ageMs) => {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), name));
+    const folder = fs.mkdtempSync(path.join(dir, name));
     const time = new Date(Date.now() - ageMs);
     fs.utimesSync(folder, time, time);
     return folder;
@@ -214,13 +224,37 @@ test('deleteOldStudies removes old cimosa-study-* folders only', () => {
   const fresh = make('cimosa-study-fresh-', 1000);
   const otherOld = make('cimosa-plan-preview-old-', 2 * 24 * 3600 * 1000);
   try {
-    deleteOldStudies();
+    deleteOldStudies(dir);
     assert.ok(!fs.existsSync(old));
     assert.ok(fs.existsSync(fresh));
     assert.ok(fs.existsSync(otherOld));
   } finally {
-    for (const folder of [old, fresh, otherOld]) fs.rmSync(folder, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a click on a badge inside a concept does not count as a background click', () => {
+  assert.match(studyHtml, /svg\('rect', \{ class: 'bg',/);
+  assert.match(studyHtml, /addEventListener\('click', \(event\) => \{ if \(event\.target === map \|\| event\.target\.classList\.contains\('bg'\)/);
+  assert.doesNotMatch(studyHtml, /tagName/);
+});
+
+// S4: the skill
+const skillText = fs.readFileSync(path.join(skillsDir, 'study', 'SKILL.md'), 'utf8');
+
+test('the SKILL.md example parses and uses only known kinds', () => {
+  const block = /```markdown\r?\n(.*?)```/s.exec(skillText)[1];
+  const study = parseStudy(block);
+  assert.ok(study.concepts.length > 0 && study.links.length > 0);
+  const kinds = /data\|logic\|ui\|test\|config\|docs\|security/.exec(skillText);
+  assert.ok(kinds, 'the kinds list is in the rules');
+  for (const { kind } of study.concepts) assert.ok(kinds[0].split('|').includes(kind), kind);
+});
+
+test('allowed-tools names the study.js that exists', () => {
+  const command = /^allowed-tools: Bash\(node "\$\{CLAUDE_SKILL_DIR\}\/(study\.js)" \*\)$/m.exec(skillText);
+  assert.ok(command);
+  assert.ok(fs.existsSync(path.join(skillsDir, 'study', command[1])));
 });
 
 // R4: the layout is a pure function in the page; run it on a 8-area, 30-concept, 60-link study.
