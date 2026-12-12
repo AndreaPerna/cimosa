@@ -18,6 +18,8 @@ The shape is in the session context as `tests: <shape>, <level>`. Name the level
 - pyramid (default): a new behavior test is a unit test through the public API of the module that holds it. Integration only for the boundary itself (a query, HTTP wiring, a file format). End-to-end: very few, one per critical user flow.
 - diamond: a new behavior test is an integration test through the module's real boundary, real collaborators (test or in-memory database), mocking only services outside the project. Unit only for logic with no collaborators (parsers, arithmetic, state machines, pure functions). End-to-end: few, one per user flow.
 
+Suite targets, as the user chose: under pyramid the suite targets about 80% unit tests, and under diamond about 70% integration tests. They are guidance, and nobody measures them.
+
 ## Tied to behavior
 
 Every test states a feature or a domain rule and fails only when that behavior changes, not on a refactor.

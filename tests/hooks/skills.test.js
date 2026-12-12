@@ -83,11 +83,27 @@ test('reviewer-tests takes the shape from its brief, never reads the config, and
   const text = readPluginFile('agents', 'reviewer-tests.md');
   assert.match(text, /pyramid if absent/);
   assert.match(text, /never read the config/i);
-  assert.match(text, /never count proportions/i);
+  assert.match(text, /never count the proportions of the whole suite/i);
   assert.match(text, /right level/);
   assert.match(text, /tied to the implementation/);
   assert.match(text, /rule it should state/);
   for (const example of ['price calculator', 'repository query', 'parser']) assert.ok(text.includes(example), example);
+});
+
+test('test-first states the suite targets: about 80% unit under pyramid, about 70% integration under diamond, unmeasured guidance', () => {
+  const section = readSkillFile('test-first', 'SKILL.md').split(/^## Test level$/m)[1].split(/^## /m)[0];
+  assert.match(section, /pyramid[^\n]*about 80% unit tests/);
+  assert.match(section, /diamond[^\n]*about 70% integration tests/);
+  assert.match(section, /guidance/i);
+  assert.match(section, /nobody measures/i);
+});
+
+test('reviewer-tests checks the diff against the suite target and flags a clear pull away without a reason', () => {
+  const text = readPluginFile('agents', 'reviewer-tests.md');
+  assert.match(text, /only the diff/i);
+  assert.match(text, /target/);
+  assert.match(text, /clearly pulls away from the target without a reason/);
+  assert.match(text, /mostly integration or e2e tests/);
 });
 
 test('the needle runs on Sonnet, can write and run commands, and cannot launch agents or ask the user', () => {

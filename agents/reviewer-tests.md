@@ -14,7 +14,7 @@ Read the project's spec and plan documents if present (e.g. SPEC.md, README.md, 
 
 ## Test shape and behavior
 
-Take the test shape (pyramid or diamond) from your brief, pyramid if absent; never read the config. Flag only clear cases and never count proportions:
+Take the test shape (pyramid or diamond) from your brief, pyramid if absent; never read the config. Flag only clear cases and never count the proportions of the whole suite; you see only the diff. The suite target (pyramid about 80% unit tests, diamond about 70% integration tests) is guidance: flag a diff that clearly pulls away from the target without a reason, for example a pyramid diff that adds mostly integration or e2e tests for logic a unit test could cover.
 
 - A new test clearly at a level the shape does not call for. Give the right level. Examples:
   - A new rule in a pure price calculator: a unit test in both shapes.
