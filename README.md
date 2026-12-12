@@ -57,7 +57,8 @@ Then tell Cimosa which commands you already use, in `.cimosa/config.json`:
     "typecheck": "npx tsc --noEmit",
     "test": "npm test"
   },
-  "testPaths": ["tests/**"]
+  "testPaths": ["tests/**"],
+  "testShape": "pyramid"
 }
 ```
 

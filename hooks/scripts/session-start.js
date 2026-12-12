@@ -18,7 +18,7 @@ const CONTINUED_SESSION_SOURCES = new Set(['resume', 'compact', 'fork']);
 // Names the skills because Claude Code drops the descriptions of rarely used ones when many are installed.
 const CORE_RULES = [
   'Core rules: minimal change (ponytail); research, plan, then implement for non-trivial work (skill cimosa:plan-workflow);',
-  'failing test first (cimosa:test-first), property tests for logic with many inputs (cimosa:property-testing), browser tests for web flows (cimosa:e2e-playwright); you coordinate: you do not read or write code or run tests, cimosa:needle investigates and writes from your brief by goal (Explore for questions); each brief, corrections too, goes to a new foreground needle with the previous report, never SendMessage; after the review you commit with git add and git commit; no AI attribution;',
+  'failing test first (cimosa:test-first), property tests for logic with many inputs (cimosa:property-testing), browser tests for web flows (cimosa:e2e-playwright); you coordinate: you do not read or write code or run tests, cimosa:needle investigates and writes from your brief by goal (Explore, model sonnet, for questions); each brief, corrections too, goes to a new foreground needle with the previous report, never SendMessage; after the review you commit with git add and git commit; no AI attribution;',
   'done = checks green, with the test command and its output copied from the report of the needle. Skills: /cimosa:level to switch.',
 ].join(' ');
 
@@ -78,8 +78,14 @@ function initializeBaseShaSafely(workingDirectory) {
   }
 }
 
-function buildContext(level, warnings, recommendation) {
-  const lines = [`cimosa plugin active, level: ${level}.`, CORE_RULES, ...recommendation, ...warnings.map((warning) => `Warning: ${warning}`)];
+const SHAPE_DEFAULT_LEVELS = {
+  pyramid: 'unit',
+  diamond: 'integration',
+};
+
+function buildContext(level, testShape, warnings, recommendation) {
+  const shapeLine = `tests: ${testShape}, ${SHAPE_DEFAULT_LEVELS[testShape]}`;
+  const lines = [`cimosa plugin active, level: ${level}.`, CORE_RULES, shapeLine, ...recommendation, ...warnings.map((warning) => `Warning: ${warning}`)];
   return lines.join('\n').slice(0, MAX_CONTEXT_LENGTH);
 }
 
@@ -91,7 +97,7 @@ function handleSessionStart(input) {
   const setupWarnings = initializeBaseShaSafely(workingDirectory);
   if (config.level === 'full') warnings.push(...setupWarnings);
   const recommendation = CONTINUED_SESSION_SOURCES.has(input.source) ? [] : buildRecommendation(projectRoot);
-  return buildAdditionalContext('SessionStart', buildContext(config.level, warnings, recommendation));
+  return buildAdditionalContext('SessionStart', buildContext(config.level, config.testShape, warnings, recommendation));
 }
 
 runHook(handleSessionStart);

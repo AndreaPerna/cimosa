@@ -78,6 +78,7 @@ test('shipped template parses and is lite', () => {
   const template = path.join(__dirname, '..', '..', 'skills', 'level', 'config.template.json');
   const parsed = JSON.parse(fs.readFileSync(template, 'utf8'));
   assert.equal(parsed.level, 'lite');
+  assert.equal(parsed.testShape, 'pyramid');
   const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schema', 'config.schema.json'), 'utf8'));
   assert.deepEqual(schema.properties.level.enum, ['lite', 'full']);
 });
@@ -94,4 +95,19 @@ test('the plan preview is on unless planPreview is false', () => {
   assert.match(load('no').warnings.join(), /planPreview "no" is invalid/);
   const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schema', 'config.schema.json'), 'utf8'));
   assert.deepEqual(schema.properties.planPreview, { type: 'boolean' });
+});
+
+test('the test shape is pyramid unless testShape is diamond', () => {
+  const load = (testShape) => loadConfig(makeProject(JSON.stringify({ level: 'full', commands: fullCommands, testPaths: [], testShape })));
+  assert.equal(loadConfig(makeProject()).testShape, 'pyramid');
+  assert.equal(load(undefined).testShape, 'pyramid');
+  assert.deepEqual(load(undefined).warnings, []);
+  for (const shape of ['pyramid', 'diamond']) {
+    assert.equal(load(shape).testShape, shape);
+    assert.deepEqual(load(shape).warnings, []);
+  }
+  assert.equal(load('cube').testShape, 'pyramid');
+  assert.match(load('cube').warnings.join(), /testShape "cube" is invalid.*pyramid.*diamond/);
+  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schema', 'config.schema.json'), 'utf8'));
+  assert.deepEqual(schema.properties.testShape.enum, ['pyramid', 'diamond']);
 });

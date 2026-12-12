@@ -50,7 +50,7 @@ test('emits SessionStart context with the level, under 2000 characters', () => {
 test('names the skills that Claude picks on its own, even if their descriptions are not listed', () => {
   const { context } = runSessionStart(makeRepository({ withCommit: true }));
   for (const name of ['plan-workflow', 'test-first', 'property-testing', 'e2e-playwright']) assert.ok(context.includes(`cimosa:${name}`), name);
-  assert.match(context, /you coordinate.*cimosa:needle.*Explore.*new foreground needle.*never SendMessage.*you commit with git add.*copied from the report of the needle/);
+  assert.match(context, /you coordinate.*cimosa:needle.*Explore, model sonnet.*new foreground needle.*never SendMessage.*you commit with git add.*copied from the report of the needle/);
 });
 
 test('reports the configured level and keeps the context bounded with many warnings', () => {
@@ -70,6 +70,34 @@ test('invalid level falls back to lite with a warning', () => {
   const { context } = runSessionStart(root);
   assert.match(context, /level: lite/);
   assert.match(context, /"strict" is invalid/);
+});
+
+function writeConfig(root, config) {
+  fs.mkdirSync(path.join(root, '.cimosa'));
+  fs.writeFileSync(path.join(root, '.cimosa', 'config.json'), JSON.stringify(config));
+}
+
+test('names the pyramid shape and its default level when the key is absent', () => {
+  assert.match(runSessionStart(makeRepository({ withCommit: true })).context, /^tests: pyramid, unit$/m);
+});
+
+test('names the diamond shape and its default level', () => {
+  const root = makeRepository({ withCommit: true });
+  writeConfig(root, { testShape: 'diamond' });
+  const { context } = runSessionStart(root);
+  assert.match(context, /^tests: diamond, integration$/m);
+  assert.doesNotMatch(context, /pyramid/);
+});
+
+test('worst case keeps the shape line and the testShape warning within the cap', () => {
+  const root = makeRepository({ withCommit: true });
+  const commands = Object.fromEntries(['format', 'lint', 'typecheck', 'test', 'architecture'].map((name) => [name, 'x']));
+  writeConfig(root, { level: 'lite', commands, testPaths: ['tests'], testShape: 'cube' });
+  const { context } = runSessionStart(root);
+  assert.match(context, /^tests: pyramid, unit$/m);
+  assert.match(context, /Warning: .*testShape.*"cube"/);
+  assert.deepEqual(listRecommended(context), RECOMMENDED);
+  assert.ok(context.length <= 1900, String(context.length));
 });
 
 const RECOMMENDED = ['ponytail', 'context7', 'playwright'];

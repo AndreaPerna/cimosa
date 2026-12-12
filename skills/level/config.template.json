@@ -7,5 +7,6 @@
     "test": "",
     "architecture": ""
   },
-  "testPaths": []
+  "testPaths": [],
+  "testShape": "pyramid"
 }

@@ -62,10 +62,18 @@ function pickPlanPreview(rawPlanPreview, warnings) {
   return rawPlanPreview !== false;
 }
 
+function pickTestShape(rawTestShape, warnings) {
+  if (rawTestShape === 'diamond' || rawTestShape === 'pyramid') return rawTestShape;
+  if (rawTestShape !== undefined) {
+    warnings.push(`testShape ${JSON.stringify(rawTestShape)} is invalid (expected pyramid or diamond): using pyramid`);
+  }
+  return 'pyramid';
+}
+
 // Absent config is the normal lite default and stays silent; anything present is validated.
 function loadConfig(projectRoot) {
   const file = readConfigFile(getConfigPath(projectRoot));
-  const emptyConfig = { level: DEFAULT_LEVEL, commands: {}, testPaths: [], planPreview: true };
+  const emptyConfig = { level: DEFAULT_LEVEL, commands: {}, testPaths: [], planPreview: true, testShape: 'pyramid' };
   if (file.absent) return { ...emptyConfig, warnings: [] };
   if (file.error) return { ...emptyConfig, warnings: [`${file.error}: using ${DEFAULT_LEVEL}`] };
 
@@ -75,6 +83,7 @@ function loadConfig(projectRoot) {
     commands: pickCommands(file.raw.commands, warnings),
     testPaths: pickTestPaths(file.raw.testPaths, warnings),
     planPreview: pickPlanPreview(file.raw.planPreview, warnings),
+    testShape: pickTestShape(file.raw.testShape, warnings),
     warnings,
   };
 }
