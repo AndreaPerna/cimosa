@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { wilsonInterval, newcombeDifference, median, summarizeValues } = require('../lib/stats');
+const { wilsonInterval, newcombeDifference, median, summarizeValues } = require('../../lib/stats');
 
 const assertClose = (actual, expected, tolerance = 5e-4) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not close to ${expected}`);
 

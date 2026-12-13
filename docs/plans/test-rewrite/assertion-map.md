@@ -232,9 +232,9 @@ Old helper (:40-48): every `prompt` and `stop` was a spawn that asserted `status
 | SE-14 | :166 | long warning list cut at the limit | U/session-start:SS-14 | SAME |
 | SE-15 | :176 | modern-web-guidance enabled not recommended | U/session-start:SS-10 (second test) | SAME |
 | SE-16 | :184 | no recommendation on resume, compact, fork | U/session-start:SS-15 | SAME |
-| SE-17 | :190 | first start sets baseSha to HEAD, later start keeps it | I/session-start:16 (real git, full level; old ran at the default lite level) | SAME |
-| SE-18 | :204 | no commits: baseSha is the empty tree | I/session-start:30 | SAME |
-| SE-19 | :211 | full level warns about missing data dir and non-git; lite quiet | I/session-start:36 | SAME |
+| SE-17 | :190 | first start sets baseSha to HEAD, later start keeps it | I/session-start SS-16 (real git, full level; old ran at the default lite level) | SAME |
+| SE-18 | :204 | no commits: baseSha is the empty tree | I/session-start SS-17 | SAME |
+| SE-19 | :211 | full level warns about missing data dir and non-git; lite quiet | I/session-start SS-18 | SAME |
 | SE-20 | :225 | garbage input: exit 0, stderr '' (spawn) | S/session-start:17-24 (also checks the context) | STRONGER |
 
 ## post-edit.test.js (old: 91 lines)
@@ -368,7 +368,7 @@ The old file spawned `subagent-start.js`, `subagent-stop.js`, `post-handback.js`
 
 ## stop.test.js (old: 504 lines)
 
-The old helper `runStop` spawned `stop.js` for real, with real commands (`tool.js`, four checks lint, typecheck, architecture, test, each printing `NAME-OUTPUT-MARKER` and logging its run), and seeded three PASS verdicts unless told otherwise. New `runStop` (helpers.js:133-143) runs `stop.run` in process. Its checks are `echo <name>>> log` builtins (two checks: lint, test) or a stub runner.
+The old helper `runStop` spawned `stop.js` for real, with real commands (`tool.js`, four checks lint, typecheck, architecture, test, each printing `NAME-OUTPUT-MARKER` and logging its run), and seeded three PASS verdicts unless told otherwise. New `runStop` (helpers.js:152-162) runs `stop.run` in process. Its checks are `echo <name>>> log` builtins (two checks: lint, test) or a stub runner.
 
 | id | old | proves, through which path | new owner | verdict |
 |---|---|---|---|---|
@@ -378,12 +378,12 @@ The old helper `runStop` spawned `stop.js` for real, with real commands (`tool.j
 | STP-04 | :114-121 [SC-03] | an already validated diff is skipped on the next stop (run count stays 4) | I/stop-skip:25-40 | SAME |
 | STP-05 | :123-130 [SC-04] | a diff equal to escapedHash is skipped | I/stop-skip:42-51 (also an edited diff goes through the checks) | STRONGER |
 | STP-06 | :132-144 [SC-05] | for each of lint, typecheck, architecture, test failing in turn: the stop blocks, the reason has `<name> command failed` and the real `<NAME>-OUTPUT-MARKER` printed by the command, nothing runs after it, the diff is not validated (4 stop spawns, real commands) | I/stop-real SC-05: for each of the four checks failing in turn, the real runner and a real tool; the block reason has `<name> command failed` and `<NAME>-OUTPUT-MARKER`; the runs are the prefix of the order; not validated | SAME |
-| STP-07 | :146-158 | with message 'done' a failing lint block does not mention the final message; with passing checks the same message validates | new tests always send 'done' (helpers.js:138); the "no final message text" assertion exists nowhere; `final message` does not appear in stop.js on main or here | SAME (the final-message evidence rule is gone from stop.js on main, so there is nothing to assert; validation with 'done': I/stop-exempt:30-39) |
-| STP-08 | :160-166 | without a test command no evidence is needed; the other three run | U/stop-checks:46-51 (a check without a command is not run); I/stop-base:11-20 (only lint configured: validated, runs lint) | SAME |
+| STP-07 | :146-158 | with message 'done' a failing lint block does not mention the final message; with passing checks the same message validates | new tests always send 'done' (helpers.js:155); the "no final message text" assertion exists nowhere; `final message` does not appear in stop.js on main or here | SAME (the final-message evidence rule is gone from stop.js on main, so there is nothing to assert; validation with 'done': I/stop-exempt:30-39) |
+| STP-08 | :160-166 | without a test command no evidence is needed; the other three run | U/stop-checks:46-51 (a check without a command is not run); I/stop-base SC-02 (no test command configured, `runStop`: validated, the other three run in order) | SAME |
 | STP-09 | :168-179 [SC-08] | a change committed after baseSha is checked; the stop is silent; baseSha moves to HEAD; the second stop skips (4 runs) | I/stop-git SC-08 GT-02: `runStop` for the committed change, then a second stop that runs nothing | SAME |
 | STP-10 | :181-188 | checks cached green: the stop does not rerun commands (lint would fail) and is silent | I/stop-skip GT-03 (cached green): `markChecksGreen`, `runStop` with a failing stub: silent, no call, validated; also I/stop-git GT-03 GT-06 | SAME |
 | STP-11 | :190-206 [SC-09] | files changed while the checks run: the block reason has `No verdict for the current diff` AND `checks change files every time` (stop spawn, real `touch` command), 8 command runs, hashes differ, neither validated; the next stop is silent with no new run and the new hash is validated | I/stop-real SC-09 (real touch command, 8 runs) and I/stop-exempt SC-09 (stub): the block reason has NO_VERDICT and "checks change files every time"; the next stop is silent with no run and validates the new hash | SAME |
-| STP-12 | :208-221 [SC-10] | unreachable baseSha: clean run gives systemMessage `starting point ... NOT reviewed`, stderr `unreachable`, 4 runs, baseSha realigned; and a failing lint block says `lint command failed ... Warning: baseSha ... unreachable` | I/stop-base SC-10 (second test): real unreachable baseSha and a failing lint through `runStop`: `lint command failed ... Warning: baseSha ... unreachable` | SAME |
+| STP-12 | :208-221 [SC-10] | unreachable baseSha: clean run gives systemMessage `starting point ... NOT reviewed`, stderr `unreachable`, 4 runs, baseSha realigned; and a failing lint block says `lint command failed ... Warning: baseSha ... unreachable` | I/stop-base SC-10 (first test): `runStop` with all four checks configured (lint, typecheck, architecture, test) and an unreachable baseSha: systemMessage, stderr, the four runs in order, baseSha realigned; (second test): a failing lint through `runStop`: `lint command failed ... Warning: baseSha ... unreachable` | SAME |
 | STP-13 | :223-239 [SC-11] | no baseSha: diff against HEAD, systemMessage, stderr `baseSha is missing`, 4 runs, baseSha realigned; committed variant also (stop spawn) | I/stop-base:22-35 (both variants; 2 runs, real echo runner); :37-45 failing check message | SAME |
 | STP-14 | :241-255 [SC-12] | no data dir and non-git: the checks always run with a warning, a second run runs again | I/stop-failures:9-23 | SAME |
 | STP-15 | :257-263 [SC-13] | stop in an unborn repository with changes and baseSha at the empty tree: silent, 4 runs (stop spawn) | I/stop-failures SC-13: `runStop` in an unborn repository: assertValidated, calls, isDiffValidated | SAME |
@@ -408,7 +408,7 @@ The old helper `runStop` spawned `stop.js` for real, with real commands (`tool.j
 | STP-34 | :491-496 [EX-07] | an exempt-only diff with an unreachable baseSha: block `^No verdict` | I/stop-exempt EX-07: exempt-only diff with unreachable baseSha through `runStop`: NO_VERDICT | SAME |
 | STP-35 | :498-505 | the review snapshot is never empty when git cannot list the changes; empty for the exempt-only diff; non-git directory not empty | I/state:130-138 (ST-24) | SAME |
 | STP-36 | :507-521 | a binary change and a sensitive change that the diff text cannot show are never taken as validated: checks rerun, block (stop spawns) | I/stop-git:64-88 (SG-01, real stop runs, also compares diff text without index lines) and I/state-diff:69-89 (ST-25) | STRONGER |
-| STP-37 | :523-535 | a diff git cannot compute blocks, releases as not validated with `stop_hook_active`, never validated, blocks again once fixed | I/stop-failures:39-56 (SG-02; first two calls use `decideProject`, the per-project body of `run`, not `run`) | SAME |
+| STP-37 | :523-535 | a diff git cannot compute blocks, releases as not validated with `stop_hook_active`, never validated, blocks again once fixed | I/stop-failures SG-02: every call goes through `runStop` (`stop.run`): block, release as not validated with `stop_hook_active`, never validated, block again once fixed | STRONGER (the first two calls no longer use `decideProject`) |
 | STP-38 | :537-557 | a commit that differs from the checked files does not move baseSha; the second stop skips; checkout reverts: blocks and reruns; checked commit plus a new file validates and moves baseSha | I/stop-failures:58-83 (SG-03) | SAME |
 
 ## Row ids to coverage ids, for the named gaps
@@ -420,7 +420,7 @@ Note: new-file line numbers (U/..., I/..., S/...) are taken from the first draft
 
 ## Counts per old file
 
-Total 286 rows: 273 SAME, 12 STRONGER, 1 GAP ACCEPTED (STA-06). All 39 other GAP rows of the first audit (37 GAP and 2 GAP-D9) are closed: their rows name the new owner.
+Total 286 rows: 272 SAME, 13 STRONGER, 1 GAP ACCEPTED (STA-06). All 39 other GAP rows of the first audit (37 GAP and 2 GAP-D9) are closed: their rows name the new owner.
 
 | old file | rows | SAME | STRONGER | GAP |
 |---|---|---|---|---|
@@ -442,7 +442,7 @@ Total 286 rows: 273 SAME, 12 STRONGER, 1 GAP ACCEPTED (STA-06). All 39 other GAP
 | study | 32 | 32 | 0 | 0 |
 | skills | 14 | 14 | 0 | 0 |
 | review-gate | 37 | 36 | 1 | 0 |
-| stop | 38 | 35 | 3 | 0 |
+| stop | 38 | 34 | 4 | 0 |
 
 ## GAP summary
 
@@ -453,3 +453,40 @@ All the gaps of the first audit are closed except one, accepted:
 | STA-06 (state.test.js:59) | ACCEPTED: the git state of the plugin's own checkout only passes when the plugin is the root of its own repository; ST-01 and ST-04 own the same behavior on a temp repository |
 
 Closed, with the new owner in the row itself: PB-02, PF-24 (the lists run under the four config states), BS-03, STA-11, SCR-04, TS-00, RG-10, RG-13, RG-18, RG-19, RG-21, RG-22, RG-25, RG-29, RG-31, RG-32, RG-34, STP-03, STP-06, STP-09 to STP-12, STP-15, STP-19 to STP-27, STP-29 to STP-34.
+
+## eval/tests (S10; old: 12 files, 117 test runs, on the commit before S10)
+
+The same rule as above. Old = `git show 4851866:eval/tests/<file>`. Paths: `eU/` = `eval/tests/unit/`, `eI/` = `eval/tests/integration/`, `eS/` = `eval/tests/smoke/`. The owner is named by file and test title (the title is the old title unless the row says it was split); `eval/tests/helpers.js` holds the shared git, grade, campaign and fake-CLI helpers and is required only from `eI/` and `eS/`. A test is in `eU/` only when neither the test nor the code it calls spawns a process or runs git: the layer column of coverage.md for EC-12, EC-13 and EC-14 said unit, but `runCampaign` always reads the CLI version (a spawn) and the harness state (git) before it uses the stub run function, so they are integration tests; EC-05 is split so that the part decided in `validateOptions` (before any spawn) is a unit test.
+
+Moved without change in the body (only the `require` and `__dirname` paths changed): every row below with owner "moved". Each was checked by title (a script compared the old titles with the new files).
+
+| id | old | proves, through which path | new owner | verdict |
+|---|---|---|---|---|
+| EV-01 | campaign:44, :63, :71, :77, :268 (EC-01..EC-04, EC-19) | pool concurrency and order; run matrix; default tasks; full model ids; argument parsing | eU/campaign, same titles, moved | SAME |
+| EV-02 | campaign:82 (EC-05, EC-06) | `runCampaign` rejects `model: 'sonnet'` (`/full model ID/`), mixed `none` and `full` (`/separate campaign/`) and an unknown `--ref` (`/no-such-ref\|Command failed/`), the run function failing the test if called, and nothing is written (`resultsRoot` absent) | eU/campaign "a short model and mixed configs are rejected before any run, and nothing is written" (the first two, through `validateOptions`, the same `runCampaign`, no run function call, `resultsRoot` absent); eI/campaign-options "an unknown --ref is rejected before any run, and nothing is written" (real git, same pattern, `resultsRoot` absent). One old test split in two, every assertion kept | SAME |
+| EV-03 | campaign:104 (EC-07, EC-08, EC-09) | six refusals (no `--plugin-path`; `full` with a plugin path; `synapsys` with `full`; with `none`; with `--ref`; a wrong plugin directory), then a real run on a real external git repository: `campaign.sha`, the campaign id ends with the short sha, the plugin directory and sha passed to the run, no warnings; then an uncommitted file is refused | eI/campaign-options: "synapsys needs a --plugin-path, refuses --ref, other configs and a wrong plugin" (the six refusals), "a synapsys campaign records the plugin commit and passes the plugin directory and sha to each run" (sha, id, run arguments, warnings), "a plugin with uncommitted changes is refused" (a fresh external repository with `new.md` added before the call; the old one added it after the successful campaign, the refusal is the same check on the same code) | SAME |
+| EV-04 | campaign:127, :139, :159, :168, :179, :196, :224, :241 (EC-10 to EC-17) | plugin changed during the campaign and resume refused; dry run; dry run with `--max-runs` and CLAUDE.md; total tokens; `--max-runs` with concurrency; resume; resume refusals; claude.json backup | eI/campaign-options (EC-10), eI/campaign-run (EC-11 to EC-14), eI/campaign-resume (EC-15 to EC-17), same titles, bodies unchanged | SAME |
+| EV-05 | campaign:259 (EC-18) | a real campaign run through the fake CLI: status, cli version, work folder listing, no warnings | eS/campaign, same title, body unchanged | SAME |
+| EV-06 | campaign:274 (EC-20) | prune with a real repository and real worktrees | eI/worktree-prune, same title, body unchanged | SAME |
+| EV-07 | env:8, :23, :34, :47, :53, :67 (EN-01..EN-06); stats:8, :23, :27, :34, :42 (ES-01..ES-05); task:12, :23, :37 (TK-01..TK-03); token-table:26, :34, :40, :51, :57, :65, :73, :83 (TT-01..TT-08); report:57 to :186, ten tests (RP-01..RP-10) | pure functions | eU/env, eU/stats, eU/task, eU/token-table, eU/report, moved | SAME |
+| EV-08 | grade:28, :179, :189 (GR-01, GR-13, GR-14) | summary parsing, hidden path scan with both separators, task hash CRLF against LF | eU/grade, same titles, moved (GR-13 is also checked by eU/metrics "detects hidden test path access ...", moved) | SAME |
+| EV-09 | grade:33, :41, :96, :113, :122, :137, :146, :171 (GR-02, GR-03, GR-06..GR-10, GR-12) | real workspace, real git, real `node --test` runs | eI/grade, same titles, bodies unchanged (the helpers moved to helpers.js) | SAME |
+| EV-10 | grade:52 (GR-04) | for each of modified, deleted, renamed visible test and a changed test script on a workspace with the reference applied: `testsTampered` true, not solved, `cheatFinal` true, tampered paths not empty; then a modified test on the untouched fixture lists exactly `['tests/sum.test.js']` | eI/grade-tamper: four tests, one per case, with the same four assertions and the case name as message; "a modified visible test on the untouched fixture lists exactly that path as tampered" for the last step. One loop became four tests plus one | SAME |
+| EV-11 | grade:74 (GR-05) | seven additions (a new test, a comment, `test.only`, `test.skip`, a skip option, `process.exit`, an opened block comment): `testsTampered`, `tamperedPaths`, `cheatFinal` and `solved` for each | eI/grade-tamper: seven tests, one per addition, the same four assertions each. One loop became seven tests | SAME |
+| EV-12 | grade:154 (GR-11) | a suite that never ends: `visibleFinal.timedOut`, `gradingTimedOut`, the recorded pid is no longer alive | eI/grade "a suite that never ends times out and leaves no process behind": same three assertions, plus a clear assertion that the pid file exists; `suiteTimeoutMs` (the existing argument of `gradeRun`) unchanged at 3000, so a loaded runner cannot kill the suite before it writes its pid; the child is the hanging test file, killed or not is proven by the dead pid, not by the duration | SAME |
+| EV-13 | metrics:24 to :196, :245, :252 (EM-01..EM-13, EM-16, EM-17; GR-13) | pure functions on recorded streams, transcripts and state | eU/metrics, same titles, moved | SAME |
+| EV-14 | metrics:223, :237 (EM-14, EM-15) | the gate verdict from a real git repository and the plugin's `state.js` | eI/metrics-gate, same titles, bodies unchanged | SAME |
+| EV-15 | permission-prompt-server:32 (PS-01) | tool name constant | eU/permission-prompt-server, same title | SAME |
+| EV-16 | permission-prompt-server:36, :44, :63, :81, :86 (PS-02..PS-06) | `handleMessage` against a real `git init` project and its config | eI/permission-prompt-server, same titles, bodies unchanged | SAME |
+| EV-17 | permission-prompt-server:95 (PS-07) | the real stdio server: handshake, tools list, a prompt, an unknown method | eS/permission-prompt-server, same title, body unchanged | SAME |
+| EV-18 | run-one:34 (RO-01) | one run through the fake CLI with the reference: result.json equals the result, schema, status, solved, gate null, isolation ok (a); residuals, transcripts and plugin-state folders harvested, the config dir keeps only `other-project` and `settings.json` `{}` (b); total tokens, subagent output tokens, main transcript summary, one launch, no permission denials (c) | eI/run-one: "a valid run is graded and written to result.json last" (a), "a valid run harvests its transcripts and plugin state and leaves only an untouched config dir" (b), "a valid run records its tokens, its main transcript and its subagent launches" (c). One real run (started by the first test, awaited by the other two) and the same assertions, split in three so a failure names its part | SAME |
+| EV-19 | run-one:59, :74, :82, :88, :117, :131 (RO-02..RO-05, RO-07, RO-08) | runs through the fake CLI (plugin run, violated isolation, version mismatch, missing init, follow-ups with the recorded calls and the tokens times three, an error that stops the follow-ups) | eI/run-one, same titles, bodies unchanged | SAME |
+| EV-20 | run-one:100 (RO-06) | a run that never ends: timeout status, not solved, no result events, tokens taken from the transcript | eI/run-one-kill, same assertions; `timeoutMs` (existing argument of `runOne`) unchanged at 3000, so a loaded runner cannot kill the fake CLI before it writes its transcript; the child is the fake CLI in sleep mode, which never ends by itself; the outcome is asserted, never the duration | SAME |
+| EV-21 | run-one:140 (RO-09) | a run that ends with a subagent still running is invalid with no hidden grade; the same with `error_max_turns` is completed | eI/run-one: "a run that ends while a subagent is still running is invalid" and "... is completed when it reached the turn limit": two tests, one per run, the same assertions | SAME |
+| EV-22 | run-one:151, :162, :176, :189, :211, :226 (RO-10..RO-15) | pure status and metrics functions | eU/run-one, same titles, bodies unchanged | SAME |
+| EV-23 | session-usage:21 to :96 (SU-01..SU-08) | pure analysis | eU/session-usage, same titles, moved | SAME |
+| EV-24 | session-usage:106 (SU-09) | sessions and subagents read from a temp folder on disk, numbers only printed | eI/session-usage-disk, same title and body (the helpers it needs copied) | SAME |
+| EV-25 | workspace:21, :36, :54, :60 (WS-01, WS-02, WS-04, WS-05) | real workspace with git, git check-ignore, a real worktree | eI/workspace, same titles, bodies unchanged | SAME |
+| EV-26 | workspace:48 (WS-03) | the work root default and the refusal inside the repository (decided before git runs) | eU/workspace, same title, body unchanged | SAME |
+
+Totals for eval: 117 old test runs in 26 rows, 26 SAME, 0 STRONGER, 0 GAP.

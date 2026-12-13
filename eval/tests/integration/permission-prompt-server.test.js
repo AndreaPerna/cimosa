@@ -4,11 +4,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
-const { handleMessage, PERMISSION_PROMPT_TOOL } = require('../lib/permission-prompt-server');
+const { execFileSync } = require('node:child_process');
+const { handleMessage } = require('../../lib/permission-prompt-server');
 
-const pluginDirectory = path.join(__dirname, '..', '..');
-const serverPath = path.join(__dirname, '..', 'lib', 'permission-prompt-server.js');
+const pluginDirectory = path.join(__dirname, '..', '..', '..');
 
 function buildProject(config) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-prompt-test-'));
@@ -28,10 +27,6 @@ const ask = (project, toolName, filePath, telemetryPath = null) => {
   assert.equal(response.result.content.length, 1);
   return JSON.parse(response.result.content[0].text);
 };
-
-test('the prompt tool is named as the run flag expects', () => {
-  assert.equal(PERMISSION_PROMPT_TOOL, 'mcp__evalpermissions__approve');
-});
 
 test('an edit of a test path is approved with the input unchanged, for every write tool', () => {
   const project = buildProject(fullConfig);
@@ -90,22 +85,4 @@ test('each answered prompt is recorded in the telemetry file', () => {
   ask(project, 'Edit', 'src/a.js', telemetryPath);
   const lines = fs.readFileSync(telemetryPath, 'utf8').trim().split('\n').map(JSON.parse);
   assert.deepEqual(lines.map((line) => [line.hookEventName, line.decision, line.reason]), [['PermissionPrompt', 'allow', 'Edit tests/a.test.js'], ['PermissionPrompt', 'deny', 'Edit src/a.js']]);
-});
-
-test('the stdio server speaks the MCP handshake and answers a prompt', () => {
-  const project = buildProject(fullConfig);
-  const messages = [
-    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },
-    { jsonrpc: '2.0', method: 'notifications/initialized' },
-    { jsonrpc: '2.0', id: 2, method: 'tools/list' },
-    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'approve', arguments: { tool_name: 'Edit', input: { file_path: 'tests/x.test.js' } } } },
-    { jsonrpc: '2.0', id: 4, method: 'nope' },
-  ];
-  const run = spawnSync(process.execPath, [serverPath, pluginDirectory, project], { input: `${messages.map(JSON.stringify).join('\n')}\n`, encoding: 'utf8' });
-  const responses = run.stdout.trim().split('\n').map(JSON.parse);
-  assert.deepEqual(responses.map((response) => response.id), [1, 2, 3, 4]);
-  assert.equal(responses[0].result.protocolVersion, '2025-06-18');
-  assert.equal(responses[1].result.tools[0].name, 'approve');
-  assert.equal(JSON.parse(responses[2].result.content[0].text).behavior, 'allow');
-  assert.equal(responses[3].error.code, -32601);
 });

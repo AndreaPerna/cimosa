@@ -4,15 +4,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
-const { loadTask } = require('../lib/task');
-const { createWorkspace, DEFAULT_WORK_ROOT } = require('../lib/workspace');
-const { resolveWorktree } = require('../lib/worktree');
+const { createWorkspace } = require('../../lib/workspace');
+const { resolveWorktree } = require('../../lib/worktree');
+const { repoRoot, exampleTask, git } = require('../helpers');
 
-const repoRoot = path.join(__dirname, '..', '..');
-const task = loadTask(path.join(repoRoot, 'eval', 'tasks'), 't0-example');
+const task = exampleTask();
 const makeWorkRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-ws-'));
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
 function build(config) {
   return createWorkspace({ task, config, campaignId: 'c', runId: `r-${config}`, workRoot: makeWorkRoot() });
@@ -43,12 +40,6 @@ test('cimosa config is absent for none and matches the level for lite and full',
     commands: { lint: 'node scripts/check.js', test: 'node --test tests/' },
     testPaths: ['tests/**'],
   });
-});
-
-test('work root defaults under the temp dir and is refused inside the repository', () => {
-  assert.ok(DEFAULT_WORK_ROOT.startsWith(os.tmpdir()));
-  const insideRepository = path.join(repoRoot, 'eval', 'results', 'work');
-  assert.throws(() => createWorkspace({ task, config: 'none', campaignId: 'c', runId: 'r', workRoot: insideRepository }), /outside the repository/);
 });
 
 test('results and cache folders are git-ignored', () => {

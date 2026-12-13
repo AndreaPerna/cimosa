@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildTokenTable, renderTokenTable } = require('../token-table');
+const { buildTokenTable, renderTokenTable } = require('../../token-table');
 
 const TASKS = [{ id: 'c1', hash: 'h1' }, { id: 'c2', hash: 'h2' }];
 const campaignOf = (changes = {}) => ({ campaignId: 'a', sha: '1234567890', model: 'claude-opus-5-5', cliVersion: '2.1.336', tasks: TASKS, configs: ['full'], evalDirty: false, ...changes });

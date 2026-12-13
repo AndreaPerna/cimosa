@@ -2,8 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { buildRunEnv, buildClaudeArgs } = require('../lib/env');
-const { checkIsolation } = require('../preflight');
+const { buildRunEnv, buildClaudeArgs } = require('../../lib/env');
+const { checkIsolation } = require('../../preflight');
 
 test('run env keeps only allowlisted variables and isolates the home', () => {
   const env = buildRunEnv({

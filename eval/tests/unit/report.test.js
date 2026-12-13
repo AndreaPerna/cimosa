@@ -4,8 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const report = require('../report');
-const compare = require('../compare');
+const report = require('../../report');
+const compare = require('../../compare');
 
 const MODEL = 'claude-haiku-4-5-20251001';
 

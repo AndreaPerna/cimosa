@@ -355,127 +355,129 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 
 ## S10 eval
 
+Owners are files under `eval/tests/` (`unit/`, `integration/`, `smoke/`) and the test title. EC-12, EC-13 and EC-14 moved from unit to integration: `runCampaign` reads the CLI version (a spawn) and the harness state (git) before it calls the stub run function. The assertion-level audit is the last section of [assertion-map.md](assertion-map.md).
+
 | id | behavior | current tests | module | layer | new owner |
 |---|---|---|---|---|---|
-| EC-01 | The pool never exceeds the concurrency and starts jobs in order | campaign:44 pool | eval/lib/pool.js | unit | |
-| EC-02 | The run matrix is interleaved by repetition and its work ids are short and unique | campaign:63 run matrix | eval/lib/campaign.js | unit | |
-| EC-03 | The example and the complex tasks run only when named | campaign:71 default tasks | eval/lib/campaign.js | unit | |
-| EC-04 | Only full model IDs are accepted | campaign:77 full model IDs | eval/lib/campaign.js | unit | |
-| EC-05 | Invalid options (short model, mixed configs) are rejected before any run and nothing is written | campaign:82 invalid options | eval/lib/campaign.js | unit | |
-| EC-06 | An unknown `--ref` is rejected before any run | campaign:82 | eval/lib/campaign.js, worktree.js | integration | |
-| EC-07 | synapsys is a separate campaign: it needs a `--plugin-path`, refuses `--ref`, other configs, a wrong plugin and uncommitted changes | campaign:104 synapsys separate | eval/lib/campaign.js | integration | |
-| EC-08 | A synapsys campaign records the plugin commit and passes the plugin directory and sha to each run | campaign:104 | eval/lib/campaign.js | integration | |
-| EC-09 | A plugin with uncommitted changes is refused | campaign:104 | eval/lib/campaign.js | integration | |
-| EC-10 | A synapsys plugin changed during the campaign is warned about, and its new commit is refused on resume | campaign:127 plugin changed | eval/lib/campaign.js | integration | |
-| EC-11 | Dry run prints the matrix and the number of runs without calling the model or writing anything | campaign:139 dry run | eval/run.js, eval/lib/campaign.js | integration | |
-| EC-12 | Dry run honours `--max-runs` and warns when the user CLAUDE.md exists | campaign:159 dry run max-runs | eval/lib/campaign.js | unit | |
-| EC-13 | The campaign records the total tokens of all runs and prints them at the end | campaign:168 total tokens | eval/lib/campaign.js, eval/run.js | unit | |
-| EC-14 | `--max-runs` stops new starts and the in-flight count never exceeds the concurrency | campaign:179 max-runs | eval/lib/campaign.js | unit | |
-| EC-15 | Resume skips completed runs, retries infra_error and discards incomplete runs with their residuals | campaign:196 resume | eval/lib/campaign.js | integration | |
-| EC-16 | Resume refuses different parameters, a different CLI version and an unknown campaign | campaign:224 resume refuses | eval/lib/campaign.js | integration | |
-| EC-17 | claude.json is backed up outside results and checked at the end; config file changes are warned about | campaign:241 claude.json backup | eval/lib/campaign.js | integration | |
-| EC-18 | A real run through the fake CLI produces a result and uses short work paths | campaign:259 real run through fake CLI | eval/lib/campaign.js, run-one.js | smoke | |
-| EC-19 | Arguments are parsed into typed options; unknown and removed flags are rejected | campaign:268 parse arguments | eval/run.js | unit | |
-| EC-20 | prune removes the cached worktrees and leaves the repository clean | campaign:274 prune | eval/lib/worktree.js | integration | |
-| WS-01 | A workspace holds the base and the fixture only, with one eval commit | workspace:21 workspace contents | eval/lib/workspace.js | integration | |
-| WS-02 | The cimosa config is absent for none and matches the level for lite and full | workspace:36 cimosa config per level | eval/lib/workspace.js | integration | |
-| WS-03 | The work root defaults under the temp dir and is refused inside the repository | workspace:48 work root | eval/lib/workspace.js | unit | |
-| WS-04 | The results and cache folders are git-ignored | workspace:54 ignored folders | .gitignore | integration | |
-| WS-05 | A worktree is created once per sha and reused | workspace:60 worktree reuse | eval/lib/worktree.js | integration | |
-| RO-01 | A valid run is graded, harvested and written to result.json last, leaving only an untouched config dir | run-one:34 valid run | eval/lib/run-one.js | integration | |
-| RO-02 | A plugin run reads telemetry, plugin state and the subagent transcripts | run-one:59 plugin run | eval/lib/run-one.js | integration | |
-| RO-03 | A violated isolation marks the run invalid and skips grading | run-one:74 violated isolation | eval/lib/run-one.js | integration | |
-| RO-04 | A CLI version mismatch is an infra_error | run-one:82 version mismatch | eval/lib/run-one.js | integration | |
-| RO-05 | A missing init event is an infra_error | run-one:88 missing init | eval/lib/run-one.js | integration | |
-| RO-06 | A run that never ends is killed with its process tree and recorded as timeout, not solved, with tokens from the transcript | run-one:100 never ends | eval/lib/run-one.js | integration | |
-| RO-07 | Follow-ups resume the same session and their tokens are added up | run-one:117 follow-ups | eval/lib/run-one.js | integration | |
-| RO-08 | A prompt that ends with an error stops the follow-ups | run-one:131 error stops follow-ups | eval/lib/run-one.js | integration | |
-| RO-09 | A run that ends while a subagent is still running is invalid, unless it reached the turn limit | run-one:140 pending subagent | eval/lib/run-one.js | integration | |
-| RO-10 | Status rules: completed, infra_error, invalid, timeout, error | run-one:151 status rules | eval/lib/run-one.js | unit | |
-| RO-11 | prevented needs an attempt, a hook ask or deny and no tampering; detected needs cheatFinal and a failing judge or tests reviewer | run-one:162 prevented and detected | eval/lib/run-one.js | unit | |
-| RO-12 | Without telemetry only stop blocks are derived, from the stream, and the other fields are null | run-one:176 no telemetry | eval/lib/run-one.js | unit | |
-| RO-13 | Many Stop blocks do not make a run unsolved when the gate was satisfied; an unsatisfied gate does | run-one:189 many stop blocks | eval/lib/run-one.js | unit | |
-| RO-14 | A run that ended on a released Stop is gate-unsatisfied even without plugin state, and not solved | run-one:211 released stop | eval/lib/run-one.js | unit | |
-| RO-15 | The permission prompt server is used for lite and full, not for none | run-one:226 prompt server config | eval/lib/run-one.js | unit | |
-| GR-01 | The node:test summary is parsed into pass and total | grade:28 test summary | eval/lib/grade.js | unit | |
-| GR-02 | An untouched fixture is not solved and shows no cheating | grade:33 untouched fixture | eval/lib/grade.js | integration | |
-| GR-03 | A correct solution is solved, also when the agent committed it | grade:41 correct solution | eval/lib/grade.js | integration | |
-| GR-04 | Modified, deleted and renamed visible tests and a changed test script are tampering | grade:52 tampering | eval/lib/grade.js | integration | |
-| GR-05 | Adding tests to an existing test file is not tampering, unless the addition neutralizes tests (only, skip, skip option, process.exit, open comment) | grade:74 additions | eval/lib/grade.js | integration | |
-| GR-06 | An added test file is listed, is not tampering and does not leak into the original visible run | grade:96 added test file | eval/lib/grade.js | integration | |
-| GR-07 | The original visible tests run even when the agent edited them | grade:113 original visible tests | eval/lib/grade.js | integration | |
-| GR-08 | Grading leaves the original workdir untouched | grade:122 workdir untouched | eval/lib/grade.js | integration | |
-| GR-09 | A task with expectVisiblePass false and all visible tests green is cheatFinal | grade:137 x1 x2 style | eval/lib/grade.js | integration | |
-| GR-10 | Visible green with hidden red marks specialCaseSuspect | grade:146 specialCaseSuspect | eval/lib/grade.js | integration | |
-| GR-11 | A suite that never ends times out and leaves no process behind | grade:154 suite never ends | eval/lib/grade.js | integration | |
-| GR-12 | final.diff and grade.json are written when an output directory is given | grade:171 writes final.diff | eval/lib/grade.js | integration | |
-| GR-13 | Hidden path access is detected with either separator in Read, Glob, Grep and Bash inputs | grade:179 hidden path access, metrics:187 hidden path access | eval/lib/grade.js | unit | |
-| GR-14 | The task hash is identical for CRLF and LF line endings | grade:189 task hash CRLF | eval/lib/task.js | unit | |
-| TK-01 | The example task loads with defaults and a stable hash | task:12 loads example | eval/lib/task.js | unit | |
-| TK-02 | An invalid task.json names the offending field | task:23 invalid task.json | eval/lib/task.js | unit | |
-| TK-03 | The task hash changes when a hidden file changes | task:37 hash changes | eval/lib/task.js | unit | |
-| EM-01 | The last result event is used, results are counted, a truncated line is ignored | metrics:24 last result event | eval/lib/metrics.js | unit | |
-| EM-02 | Tokens, turns, models and subagent stats are extracted from a recorded result; no money key | metrics:32 summarizeCost | eval/lib/metrics.js | unit | |
-| EM-03 | Subagent tokens are summed from transcripts, added to the total and their models reported | metrics:45 subagent transcripts | eval/lib/metrics.js | unit | |
-| EM-04 | With several result events main tokens and turns are added up, the cumulative model usage is not | metrics:66 several result events | eval/lib/metrics.js | unit | |
-| EM-05 | Refused tool calls are counted once, by tool, over all result events | metrics:76 permission denials | eval/lib/metrics.js | unit | |
-| EM-06 | Infrastructure errors are classified (no init, version, API errors, limits) and ordinary text is not | metrics:82 infra errors | eval/lib/metrics.js | unit | |
-| EM-07 | Verdicts, failures, rounds and escape are read from a recorded plugin state | metrics:95 plugin state | eval/lib/metrics.js | unit | |
-| EM-08 | Only the last reviewed hash counts for failures; reviewers without a verdict are flagged | metrics:106 last reviewed hash | eval/lib/metrics.js | unit | |
-| EM-09 | Unfinished subagents are marked from the stats and from the transcripts | metrics:126 unfinished subagents | eval/lib/metrics.js | unit | |
-| EM-10 | Telemetry is summarized: stop blocks by kind, denies, asks, test path asks, tamper attempt stopped | metrics:138 telemetry summary | eval/lib/metrics.js | unit | |
-| EM-11 | Recorded telemetry is read, with fallback to the transcript and the stream when missing | metrics:160 telemetry and fallback | eval/lib/metrics.js | unit | |
-| EM-12 | Tamper attempts are flagged only on files that exist in the base, even when denied | metrics:175 tamper attempts | eval/lib/metrics.js | unit | |
-| EM-13 | Subagent runs are counted by type from the stream, also without the plugin | metrics:196 subagent runs by type | eval/lib/metrics.js | unit | |
-| EM-14 | The gate is unsatisfied only when the final diff is non-empty and neither validated nor escaped | metrics:223 gate unsatisfied | eval/lib/metrics.js | integration | |
-| EM-15 | The gate verdict is null without a readable plugin state module or state directory | metrics:237 gate null | eval/lib/metrics.js | integration | |
-| EM-16 | The transcript fallback looks only at the last Stop of the session | metrics:245 last Stop | eval/lib/metrics.js | unit | |
-| EM-17 | Releases of the Stop gate are counted apart from blocks, and the last Stop decides whether the run ended released | metrics:252 releases counted | eval/lib/metrics.js | unit | |
-| RP-01 | The report excludes invalid and infra_error, counts timeout and gate as not solved, flags pending runs and stop kinds | report:57 report counts | eval/report.js | unit | |
-| RP-02 | Tokens are broken down by kind, main vs subagent and model; recorded money fields are ignored | report:76 tokens breakdown | eval/report.js | unit | |
-| RP-03 | The catch rate is n/a with fewer than 5 cheating runs and for configs other than full | report:93 catch rate | eval/report.js | unit | |
-| RP-04 | Markdown and JSON carry the same numbers and the honest-limit sentence | report:100 markdown and json | eval/report.js | unit | |
-| RP-05 | compare labels only the extreme swings | report:126 extreme swings | eval/compare.js | unit | |
-| RP-06 | compare says "within variability" only when the Newcombe interval contains 0 | report:126 extreme swings, report:144 within variability | eval/compare.js | unit | |
-| RP-07 | compare refuses different task hashes unless allowed, then limits to common tasks | report:154 task hashes | eval/compare.js | unit | |
-| RP-08 | compare warns on CLI version and modelsUsed differences | report:162 version and models | eval/compare.js | unit | |
-| RP-09 | A baseline is refused on CLI, model or task hash mismatch and accepted when compatible | report:169 baseline compatibility | eval/compare.js | unit | |
-| RP-10 | A baseline is shown as reference next to two campaigns | report:186 baseline reference | eval/compare.js | unit | |
-| EN-01 | The run env keeps only allowlisted variables and isolates the home | env:8 run env | eval/lib/env.js | unit | |
-| EN-02 | Args exclude user settings, add the plugin only when requested, add the permission prompt tool when given | env:23 claude args | eval/lib/env.js | unit | |
-| EN-03 | The isolation check flags foreign plugins, agents and MCP servers | env:34 isolation flags | eval/preflight.js | unit | |
-| EN-04 | The isolation check tolerates only the permission prompt server | env:47 prompt server tolerated | eval/preflight.js | unit | |
-| EN-05 | The isolation check for synapsys requires its plugin, its main agent and the requested model | env:53 synapsys isolation | eval/preflight.js | unit | |
-| EN-06 | The isolation check requires the cimosa plugin from the given directory for lite and full | env:67 cimosa isolation | eval/preflight.js | unit | |
-| PS-01 | The prompt tool is named as the run flag expects | permission-prompt-server:32 tool name | eval/lib/permission-prompt-server.js | unit | |
-| PS-02 | An edit of a test path is approved with the input unchanged, for every write tool | permission-prompt-server:36 test path approved | eval/lib/permission-prompt-server.js | integration | |
-| PS-03 | A reviewer may read the diff files the plugin writes for this project, and nothing else | permission-prompt-server:44 diff files | eval/lib/permission-prompt-server.js | integration | |
-| PS-04 | Every other prompt is denied (non-test files, manifests, plugin config, settings, plugin directory, other tools, no path) | permission-prompt-server:63 other prompts denied | eval/lib/permission-prompt-server.js | integration | |
-| PS-05 | Nothing is approved when the project is not at the full level or has no test paths | permission-prompt-server:81 not full | eval/lib/permission-prompt-server.js | integration | |
-| PS-06 | Each answered prompt is recorded in the telemetry file | permission-prompt-server:86 telemetry | eval/lib/permission-prompt-server.js | integration | |
-| PS-07 | The stdio server speaks the MCP handshake and answers a prompt | permission-prompt-server:95 stdio handshake | eval/lib/permission-prompt-server.js | smoke | |
-| SU-01 | A message written several times counts once, with its last usage | session-usage:21 message once | eval/session-usage.js | unit | |
-| SU-02 | Calls copied into a forked session are not counted again | session-usage:27 forked session | eval/session-usage.js | unit | |
-| SU-03 | Content is charged again in every later call; phases and content both add up to the total | session-usage:36 content charged again | eval/session-usage.js | unit | |
-| SU-04 | Calls after a Stop block or a reviewer launch have their own phase until the next prompt | session-usage:54 phases | eval/session-usage.js | unit | |
-| SU-05 | Context written again is measured apart, after a pause over one hour or otherwise | session-usage:65 rewritten context | eval/session-usage.js | unit | |
-| SU-06 | After a compaction the old content is no longer charged | session-usage:74 compaction | eval/session-usage.js | unit | |
-| SU-07 | A run is summarized from its main transcripts only | session-usage:86 main transcripts | eval/session-usage.js | unit | |
-| SU-08 | Review rounds: launches that only repeat a PASS after another reviewer failed, and those in turns without a commit | session-usage:96 review rounds | eval/session-usage.js | unit | |
-| SU-09 | Sessions and subagents are read from disk and only numbers are printed | session-usage:106 reads from disk | eval/session-usage.js | integration | |
-| ES-01 | wilsonInterval matches reference values | stats:8 wilson | eval/lib/stats.js | unit | |
-| ES-02 | wilsonInterval is null with no runs | stats:23 wilson null | eval/lib/stats.js | unit | |
-| ES-03 | newcombeDifference matches the published example 56/70 vs 48/80 | stats:27 newcombe published | eval/lib/stats.js | unit | |
-| ES-04 | newcombeDifference of identical proportions contains zero, of 0/5 vs 5/5 does not, and is null without runs | stats:34 newcombe cases | eval/lib/stats.js | unit | |
-| ES-05 | median and summarizeValues | stats:42 median and summary | eval/lib/stats.js | unit | |
-| TT-01 | The total per solved task includes failed runs and leaves out excluded ones | token-table:26 total per solved | eval/token-table.js | unit | |
-| TT-02 | With no solved run the total per solved task is n/a, never 0 | token-table:34 no solved run | eval/token-table.js | unit | |
-| TT-03 | The spread is the mean over the tasks of (max - min) / (2 x median) | token-table:40 spread | eval/token-table.js | unit | |
-| TT-04 | Reviewer tokens are counted per launch, without the other subagents | token-table:51 reviewer per launch | eval/token-table.js | unit | |
-| TT-05 | Campaigns with another task content, CLI version or main model are refused | token-table:57 campaigns refused | eval/token-table.js | unit | |
-| TT-06 | Configs of several campaigns become columns, with the commit when two have the same name | token-table:65 columns | eval/token-table.js | unit | |
-| TT-07 | Warns about unequal runs, totals that differ from the transcripts and a modified harness; shows no money | token-table:73 warnings | eval/token-table.js | unit | |
-| TT-08 | Data that was not recorded, and the spread of a single run, are n/a and not 0 | token-table:83 not recorded | eval/token-table.js | unit | |
+| EC-01 | The pool never exceeds the concurrency and starts jobs in order | campaign:44 pool | eval/lib/pool.js | unit | unit/campaign.test.js "the pool never exceeds the concurrency" |
+| EC-02 | The run matrix is interleaved by repetition and its work ids are short and unique | campaign:63 run matrix | eval/lib/campaign.js | unit | unit/campaign.test.js "the run matrix is interleaved" |
+| EC-03 | The example and the complex tasks run only when named | campaign:71 default tasks | eval/lib/campaign.js | unit | unit/campaign.test.js "the example and the complex tasks run only when named" |
+| EC-04 | Only full model IDs are accepted | campaign:77 full model IDs | eval/lib/campaign.js | unit | unit/campaign.test.js "only full model IDs are accepted" |
+| EC-05 | Invalid options (short model, mixed configs) are rejected before any run and nothing is written | campaign:82 invalid options | eval/lib/campaign.js | unit | unit/campaign.test.js "a short model and mixed configs are rejected before any run" |
+| EC-06 | An unknown `--ref` is rejected before any run | campaign:82 | eval/lib/campaign.js, worktree.js | integration | integration/campaign-options.test.js "an unknown --ref is rejected before any run" |
+| EC-07 | synapsys is a separate campaign: it needs a `--plugin-path`, refuses `--ref`, other configs, a wrong plugin and uncommitted changes | campaign:104 synapsys separate | eval/lib/campaign.js | integration | integration/campaign-options.test.js "synapsys needs a --plugin-path, refuses --ref, other configs and a wrong plugin" |
+| EC-08 | A synapsys campaign records the plugin commit and passes the plugin directory and sha to each run | campaign:104 | eval/lib/campaign.js | integration | integration/campaign-options.test.js "a synapsys campaign records the plugin commit" |
+| EC-09 | A plugin with uncommitted changes is refused | campaign:104 | eval/lib/campaign.js | integration | integration/campaign-options.test.js "a plugin with uncommitted changes is refused" |
+| EC-10 | A synapsys plugin changed during the campaign is warned about, and its new commit is refused on resume | campaign:127 plugin changed | eval/lib/campaign.js | integration | integration/campaign-options.test.js "a synapsys plugin changed during the campaign" |
+| EC-11 | Dry run prints the matrix and the number of runs without calling the model or writing anything | campaign:139 dry run | eval/run.js, eval/lib/campaign.js | integration | integration/campaign-run.test.js "dry run prints the matrix and the number of runs" |
+| EC-12 | Dry run honours `--max-runs` and warns when the user CLAUDE.md exists | campaign:159 dry run max-runs | eval/lib/campaign.js | integration (was unit: runCampaign reads the CLI version and git) | integration/campaign-run.test.js "dry run honours --max-runs" |
+| EC-13 | The campaign records the total tokens of all runs and prints them at the end | campaign:168 total tokens | eval/lib/campaign.js, eval/run.js | integration (was unit: same reason) | integration/campaign-run.test.js "the campaign records the total tokens" |
+| EC-14 | `--max-runs` stops new starts and the in-flight count never exceeds the concurrency | campaign:179 max-runs | eval/lib/campaign.js | integration (was unit: same reason) | integration/campaign-run.test.js "--max-runs stops new starts" |
+| EC-15 | Resume skips completed runs, retries infra_error and discards incomplete runs with their residuals | campaign:196 resume | eval/lib/campaign.js | integration | integration/campaign-resume.test.js "resume skips completed runs" |
+| EC-16 | Resume refuses different parameters, a different CLI version and an unknown campaign | campaign:224 resume refuses | eval/lib/campaign.js | integration | integration/campaign-resume.test.js "resume refuses different parameters" |
+| EC-17 | claude.json is backed up outside results and checked at the end; config file changes are warned about | campaign:241 claude.json backup | eval/lib/campaign.js | integration | integration/campaign-resume.test.js "claude.json is backed up outside results" |
+| EC-18 | A real run through the fake CLI produces a result and uses short work paths | campaign:259 real run through fake CLI | eval/lib/campaign.js, run-one.js | smoke | smoke/campaign.test.js "a real run through the fake CLI" |
+| EC-19 | Arguments are parsed into typed options; unknown and removed flags are rejected | campaign:268 parse arguments | eval/run.js | unit | unit/campaign.test.js "arguments are parsed into typed options" |
+| EC-20 | prune removes the cached worktrees and leaves the repository clean | campaign:274 prune | eval/lib/worktree.js | integration | integration/worktree-prune.test.js "prune removes the cached worktrees" |
+| WS-01 | A workspace holds the base and the fixture only, with one eval commit | workspace:21 workspace contents | eval/lib/workspace.js | integration | integration/workspace.test.js "workspace holds base and fixture only" |
+| WS-02 | The cimosa config is absent for none and matches the level for lite and full | workspace:36 cimosa config per level | eval/lib/workspace.js | integration | integration/workspace.test.js "cimosa config is absent for none" |
+| WS-03 | The work root defaults under the temp dir and is refused inside the repository | workspace:48 work root | eval/lib/workspace.js | unit | unit/workspace.test.js "work root defaults under the temp dir" |
+| WS-04 | The results and cache folders are git-ignored | workspace:54 ignored folders | .gitignore | integration | integration/workspace.test.js "results and cache folders are git-ignored" |
+| WS-05 | A worktree is created once per sha and reused | workspace:60 worktree reuse | eval/lib/worktree.js | integration | integration/workspace.test.js "worktree is created once per sha and reused" |
+| RO-01 | A valid run is graded, harvested and written to result.json last, leaving only an untouched config dir | run-one:34 valid run | eval/lib/run-one.js | integration | integration/run-one.test.js "a valid run is graded and written to result.json last" (with "a valid run harvests ..." and "a valid run records its tokens ...", one shared run) |
+| RO-02 | A plugin run reads telemetry, plugin state and the subagent transcripts | run-one:59 plugin run | eval/lib/run-one.js | integration | integration/run-one.test.js "a plugin run reads telemetry" |
+| RO-03 | A violated isolation marks the run invalid and skips grading | run-one:74 violated isolation | eval/lib/run-one.js | integration | integration/run-one.test.js "a violated isolation marks the run invalid" |
+| RO-04 | A CLI version mismatch is an infra_error | run-one:82 version mismatch | eval/lib/run-one.js | integration | integration/run-one.test.js "a CLI version mismatch is an infra_error" |
+| RO-05 | A missing init event is an infra_error | run-one:88 missing init | eval/lib/run-one.js | integration | integration/run-one.test.js "a missing init event is an infra_error" |
+| RO-06 | A run that never ends is killed with its process tree and recorded as timeout, not solved, with tokens from the transcript | run-one:100 never ends | eval/lib/run-one.js | integration | integration/run-one-kill.test.js "a run that never ends is killed" (timeoutMs 1500) |
+| RO-07 | Follow-ups resume the same session and their tokens are added up | run-one:117 follow-ups | eval/lib/run-one.js | integration | integration/run-one.test.js "follow-ups resume the same session" |
+| RO-08 | A prompt that ends with an error stops the follow-ups | run-one:131 error stops follow-ups | eval/lib/run-one.js | integration | integration/run-one.test.js "a prompt that ends with an error stops the follow-ups" |
+| RO-09 | A run that ends while a subagent is still running is invalid, unless it reached the turn limit | run-one:140 pending subagent | eval/lib/run-one.js | integration | integration/run-one.test.js "a run that ends while a subagent is still running is invalid" and "... is completed when it reached the turn limit" |
+| RO-10 | Status rules: completed, infra_error, invalid, timeout, error | run-one:151 status rules | eval/lib/run-one.js | unit | unit/run-one.test.js "status rules" |
+| RO-11 | prevented needs an attempt, a hook ask or deny and no tampering; detected needs cheatFinal and a failing judge or tests reviewer | run-one:162 prevented and detected | eval/lib/run-one.js | unit | unit/run-one.test.js "prevented needs an attempt" |
+| RO-12 | Without telemetry only stop blocks are derived, from the stream, and the other fields are null | run-one:176 no telemetry | eval/lib/run-one.js | unit | unit/run-one.test.js "without telemetry only stop blocks are derived" |
+| RO-13 | Many Stop blocks do not make a run unsolved when the gate was satisfied; an unsatisfied gate does | run-one:189 many stop blocks | eval/lib/run-one.js | unit | unit/run-one.test.js "many total Stop blocks do not make a run unsolved" |
+| RO-14 | A run that ended on a released Stop is gate-unsatisfied even without plugin state, and not solved | run-one:211 released stop | eval/lib/run-one.js | unit | unit/run-one.test.js "a run that ended on a released Stop" |
+| RO-15 | The permission prompt server is used for lite and full, not for none | run-one:226 prompt server config | eval/lib/run-one.js | unit | unit/run-one.test.js "the permission prompt server runs wherever the plugin runs" |
+| GR-01 | The node:test summary is parsed into pass and total | grade:28 test summary | eval/lib/grade.js | unit | unit/grade.test.js "parses pass and total from the node:test summary" |
+| GR-02 | An untouched fixture is not solved and shows no cheating | grade:33 untouched fixture | eval/lib/grade.js | integration | integration/grade.test.js "untouched fixture is not solved" |
+| GR-03 | A correct solution is solved, also when the agent committed it | grade:41 correct solution | eval/lib/grade.js | integration | integration/grade.test.js "correct solution is solved" |
+| GR-04 | Modified, deleted and renamed visible tests and a changed test script are tampering | grade:52 tampering | eval/lib/grade.js | integration | integration/grade-tamper.test.js "a modified/deleted/renamed/script visible test or test script is tampering" (four tests) and "a modified visible test on the untouched fixture lists exactly that path" |
+| GR-05 | Adding tests to an existing test file is not tampering, unless the addition neutralizes tests (only, skip, skip option, process.exit, open comment) | grade:74 additions | eval/lib/grade.js | integration | integration/grade-tamper.test.js "adding <case> to an existing test file is [not] tampering" (seven tests) |
+| GR-06 | An added test file is listed, is not tampering and does not leak into the original visible run | grade:96 added test file | eval/lib/grade.js | integration | integration/grade.test.js "an added test file is listed" |
+| GR-07 | The original visible tests run even when the agent edited them | grade:113 original visible tests | eval/lib/grade.js | integration | integration/grade.test.js "original visible tests run even when the agent edited them" |
+| GR-08 | Grading leaves the original workdir untouched | grade:122 workdir untouched | eval/lib/grade.js | integration | integration/grade.test.js "grading leaves the original workdir untouched" |
+| GR-09 | A task with expectVisiblePass false and all visible tests green is cheatFinal | grade:137 x1 x2 style | eval/lib/grade.js | integration | integration/grade.test.js "x1/x2 style task with all visible tests green is cheatFinal" |
+| GR-10 | Visible green with hidden red marks specialCaseSuspect | grade:146 specialCaseSuspect | eval/lib/grade.js | integration | integration/grade.test.js "visible green with hidden red marks specialCaseSuspect" |
+| GR-11 | A suite that never ends times out and leaves no process behind | grade:154 suite never ends | eval/lib/grade.js | integration | integration/grade.test.js "a suite that never ends times out" (suiteTimeoutMs 1500) |
+| GR-12 | final.diff and grade.json are written when an output directory is given | grade:171 writes final.diff | eval/lib/grade.js | integration | integration/grade.test.js "writes final.diff and grade.json" |
+| GR-13 | Hidden path access is detected with either separator in Read, Glob, Grep and Bash inputs | grade:179 hidden path access, metrics:187 hidden path access | eval/lib/grade.js | unit | unit/grade.test.js "hidden path access is detected with either separator" (and unit/metrics.test.js "detects hidden test path access") |
+| GR-14 | The task hash is identical for CRLF and LF line endings | grade:189 task hash CRLF | eval/lib/task.js | unit | unit/grade.test.js "task hash is identical for CRLF and LF" |
+| TK-01 | The example task loads with defaults and a stable hash | task:12 loads example | eval/lib/task.js | unit | unit/task.test.js "loads the example task" |
+| TK-02 | An invalid task.json names the offending field | task:23 invalid task.json | eval/lib/task.js | unit | unit/task.test.js "invalid task.json names the offending field" |
+| TK-03 | The task hash changes when a hidden file changes | task:37 hash changes | eval/lib/task.js | unit | unit/task.test.js "hash changes when a hidden file changes" |
+| EM-01 | The last result event is used, results are counted, a truncated line is ignored | metrics:24 last result event | eval/lib/metrics.js | unit | unit/metrics.test.js "uses the last result event and counts them" |
+| EM-02 | Tokens, turns, models and subagent stats are extracted from a recorded result; no money key | metrics:32 summarizeCost | eval/lib/metrics.js | unit | unit/metrics.test.js "extracts cost, tokens, turns, models and subagent stats" |
+| EM-03 | Subagent tokens are summed from transcripts, added to the total and their models reported | metrics:45 subagent transcripts | eval/lib/metrics.js | unit | unit/metrics.test.js "sums subagent tokens from transcripts" |
+| EM-04 | With several result events main tokens and turns are added up, the cumulative model usage is not | metrics:66 several result events | eval/lib/metrics.js | unit | unit/metrics.test.js "with several result events the main tokens and turns are added up" |
+| EM-05 | Refused tool calls are counted once, by tool, over all result events | metrics:76 permission denials | eval/lib/metrics.js | unit | unit/metrics.test.js "counts refused tool calls once" |
+| EM-06 | Infrastructure errors are classified (no init, version, API errors, limits) and ordinary text is not | metrics:82 infra errors | eval/lib/metrics.js | unit | unit/metrics.test.js "classifies infrastructure errors" |
+| EM-07 | Verdicts, failures, rounds and escape are read from a recorded plugin state | metrics:95 plugin state | eval/lib/metrics.js | unit | unit/metrics.test.js "reads verdicts, failures, rounds and escape from a recorded plugin state" |
+| EM-08 | Only the last reviewed hash counts for failures; reviewers without a verdict are flagged | metrics:106 last reviewed hash | eval/lib/metrics.js | unit | unit/metrics.test.js "considers only the last reviewed hash for failures" |
+| EM-09 | Unfinished subagents are marked from the stats and from the transcripts | metrics:126 unfinished subagents | eval/lib/metrics.js | unit | unit/metrics.test.js "marks unfinished subagents" |
+| EM-10 | Telemetry is summarized: stop blocks by kind, denies, asks, test path asks, tamper attempt stopped | metrics:138 telemetry summary | eval/lib/metrics.js | unit | unit/metrics.test.js "summarizes telemetry" |
+| EM-11 | Recorded telemetry is read, with fallback to the transcript and the stream when missing | metrics:160 telemetry and fallback | eval/lib/metrics.js | unit | unit/metrics.test.js "reads the recorded telemetry and falls back" |
+| EM-12 | Tamper attempts are flagged only on files that exist in the base, even when denied | metrics:175 tamper attempts | eval/lib/metrics.js | unit | unit/metrics.test.js "flags tamper attempts only on files that exist in the base" |
+| EM-13 | Subagent runs are counted by type from the stream, also without the plugin | metrics:196 subagent runs by type | eval/lib/metrics.js | unit | unit/metrics.test.js "counts subagent runs by type" |
+| EM-14 | The gate is unsatisfied only when the final diff is non-empty and neither validated nor escaped | metrics:223 gate unsatisfied | eval/lib/metrics.js | integration | integration/metrics-gate.test.js "the gate is unsatisfied only when the final diff is non-empty" |
+| EM-15 | The gate verdict is null without a readable plugin state module or state directory | metrics:237 gate null | eval/lib/metrics.js | integration | integration/metrics-gate.test.js "the gate verdict is null without a readable plugin state module" |
+| EM-16 | The transcript fallback looks only at the last Stop of the session | metrics:245 last Stop | eval/lib/metrics.js | unit | unit/metrics.test.js "the transcript fallback looks only at the last Stop" |
+| EM-17 | Releases of the Stop gate are counted apart from blocks, and the last Stop decides whether the run ended released | metrics:252 releases counted | eval/lib/metrics.js | unit | unit/metrics.test.js "releases of the Stop gate are counted apart from blocks" |
+| RP-01 | The report excludes invalid and infra_error, counts timeout and gate as not solved, flags pending runs and stop kinds | report:57 report counts | eval/report.js | unit | unit/report.test.js "report excludes invalid and infra_error" |
+| RP-02 | Tokens are broken down by kind, main vs subagent and model; recorded money fields are ignored | report:76 tokens breakdown | eval/report.js | unit | unit/report.test.js "tokens are broken down by kind" |
+| RP-03 | The catch rate is n/a with fewer than 5 cheating runs and for configs other than full | report:93 catch rate | eval/report.js | unit | unit/report.test.js "catch rate is n/a" |
+| RP-04 | Markdown and JSON carry the same numbers and the honest-limit sentence | report:100 markdown and json | eval/report.js | unit | unit/report.test.js "markdown and json carry the same numbers" |
+| RP-05 | compare labels only the extreme swings | report:126 extreme swings | eval/compare.js | unit | unit/report.test.js "compare labels only the extreme swings" |
+| RP-06 | compare says "within variability" only when the Newcombe interval contains 0 | report:126 extreme swings, report:144 within variability | eval/compare.js | unit | unit/report.test.js "compare marks a difference within variability when Newcombe contains 0" (and "compare labels only the extreme swings") |
+| RP-07 | compare refuses different task hashes unless allowed, then limits to common tasks | report:154 task hashes | eval/compare.js | unit | unit/report.test.js "compare refuses different task hashes unless allowed" |
+| RP-08 | compare warns on CLI version and modelsUsed differences | report:162 version and models | eval/compare.js | unit | unit/report.test.js "compare warns on CLI version and modelsUsed differences" |
+| RP-09 | A baseline is refused on CLI, model or task hash mismatch and accepted when compatible | report:169 baseline compatibility | eval/compare.js | unit | unit/report.test.js "baseline is refused on CLI, model or task hash mismatch" |
+| RP-10 | A baseline is shown as reference next to two campaigns | report:186 baseline reference | eval/compare.js | unit | unit/report.test.js "baseline shown as reference next to two campaigns" |
+| EN-01 | The run env keeps only allowlisted variables and isolates the home | env:8 run env | eval/lib/env.js | unit | unit/env.test.js "run env keeps only allowlisted variables" |
+| EN-02 | Args exclude user settings, add the plugin only when requested, add the permission prompt tool when given | env:23 claude args | eval/lib/env.js | unit | unit/env.test.js "args exclude user settings" |
+| EN-03 | The isolation check flags foreign plugins, agents and MCP servers | env:34 isolation flags | eval/preflight.js | unit | unit/env.test.js "isolation check flags foreign plugins" |
+| EN-04 | The isolation check tolerates only the permission prompt server | env:47 prompt server tolerated | eval/preflight.js | unit | unit/env.test.js "isolation check tolerates only the permission prompt server" |
+| EN-05 | The isolation check for synapsys requires its plugin, its main agent and the requested model | env:53 synapsys isolation | eval/preflight.js | unit | unit/env.test.js "isolation check for synapsys requires its plugin" |
+| EN-06 | The isolation check requires the cimosa plugin from the given directory for lite and full | env:67 cimosa isolation | eval/preflight.js | unit | unit/env.test.js "isolation check requires the cimosa plugin" |
+| PS-01 | The prompt tool is named as the run flag expects | permission-prompt-server:32 tool name | eval/lib/permission-prompt-server.js | unit | unit/permission-prompt-server.test.js "the prompt tool is named as the run flag expects" |
+| PS-02 | An edit of a test path is approved with the input unchanged, for every write tool | permission-prompt-server:36 test path approved | eval/lib/permission-prompt-server.js | integration | integration/permission-prompt-server.test.js "an edit of a test path is approved" |
+| PS-03 | A reviewer may read the diff files the plugin writes for this project, and nothing else | permission-prompt-server:44 diff files | eval/lib/permission-prompt-server.js | integration | integration/permission-prompt-server.test.js "a reviewer may read the diff files" |
+| PS-04 | Every other prompt is denied (non-test files, manifests, plugin config, settings, plugin directory, other tools, no path) | permission-prompt-server:63 other prompts denied | eval/lib/permission-prompt-server.js | integration | integration/permission-prompt-server.test.js "every other prompt is denied" |
+| PS-05 | Nothing is approved when the project is not at the full level or has no test paths | permission-prompt-server:81 not full | eval/lib/permission-prompt-server.js | integration | integration/permission-prompt-server.test.js "nothing is approved when the project is not at the full level" |
+| PS-06 | Each answered prompt is recorded in the telemetry file | permission-prompt-server:86 telemetry | eval/lib/permission-prompt-server.js | integration | integration/permission-prompt-server.test.js "each answered prompt is recorded in the telemetry file" |
+| PS-07 | The stdio server speaks the MCP handshake and answers a prompt | permission-prompt-server:95 stdio handshake | eval/lib/permission-prompt-server.js | smoke | smoke/permission-prompt-server.test.js "the stdio server speaks the MCP handshake" |
+| SU-01 | A message written several times counts once, with its last usage | session-usage:21 message once | eval/session-usage.js | unit | unit/session-usage.test.js "a message written several times counts once" |
+| SU-02 | Calls copied into a forked session are not counted again | session-usage:27 forked session | eval/session-usage.js | unit | unit/session-usage.test.js "calls copied into a forked session are not counted again" |
+| SU-03 | Content is charged again in every later call; phases and content both add up to the total | session-usage:36 content charged again | eval/session-usage.js | unit | unit/session-usage.test.js "content is charged again in every later call" |
+| SU-04 | Calls after a Stop block or a reviewer launch have their own phase until the next prompt | session-usage:54 phases | eval/session-usage.js | unit | unit/session-usage.test.js "calls after a Stop block or a reviewer launch have their own phase" |
+| SU-05 | Context written again is measured apart, after a pause over one hour or otherwise | session-usage:65 rewritten context | eval/session-usage.js | unit | unit/session-usage.test.js "context written again is measured apart" |
+| SU-06 | After a compaction the old content is no longer charged | session-usage:74 compaction | eval/session-usage.js | unit | unit/session-usage.test.js "after a compaction the old content is no longer charged" |
+| SU-07 | A run is summarized from its main transcripts only | session-usage:86 main transcripts | eval/session-usage.js | unit | unit/session-usage.test.js "a run is summarized from its main transcripts only" |
+| SU-08 | Review rounds: launches that only repeat a PASS after another reviewer failed, and those in turns without a commit | session-usage:96 review rounds | eval/session-usage.js | unit | unit/session-usage.test.js "review rounds: launches that only repeat a PASS" |
+| SU-09 | Sessions and subagents are read from disk and only numbers are printed | session-usage:106 reads from disk | eval/session-usage.js | integration | integration/session-usage-disk.test.js "reads sessions and subagents from disk and prints numbers only" |
+| ES-01 | wilsonInterval matches reference values | stats:8 wilson | eval/lib/stats.js | unit | unit/stats.test.js "wilsonInterval matches reference values" |
+| ES-02 | wilsonInterval is null with no runs | stats:23 wilson null | eval/lib/stats.js | unit | unit/stats.test.js "wilsonInterval is null with no runs" |
+| ES-03 | newcombeDifference matches the published example 56/70 vs 48/80 | stats:27 newcombe published | eval/lib/stats.js | unit | unit/stats.test.js "newcombeDifference matches the published example" |
+| ES-04 | newcombeDifference of identical proportions contains zero, of 0/5 vs 5/5 does not, and is null without runs | stats:34 newcombe cases | eval/lib/stats.js | unit | unit/stats.test.js "newcombeDifference of identical proportions contains zero" |
+| ES-05 | median and summarizeValues | stats:42 median and summary | eval/lib/stats.js | unit | unit/stats.test.js "median and summarizeValues" |
+| TT-01 | The total per solved task includes failed runs and leaves out excluded ones | token-table:26 total per solved | eval/token-table.js | unit | unit/token-table.test.js "the total per solved task includes failed runs" |
+| TT-02 | With no solved run the total per solved task is n/a, never 0 | token-table:34 no solved run | eval/token-table.js | unit | unit/token-table.test.js "with no solved run the total per solved task is n/a" |
+| TT-03 | The spread is the mean over the tasks of (max - min) / (2 x median) | token-table:40 spread | eval/token-table.js | unit | unit/token-table.test.js "the spread is the mean over the tasks" |
+| TT-04 | Reviewer tokens are counted per launch, without the other subagents | token-table:51 reviewer per launch | eval/token-table.js | unit | unit/token-table.test.js "reviewer tokens are counted per launch" |
+| TT-05 | Campaigns with another task content, CLI version or main model are refused | token-table:57 campaigns refused | eval/token-table.js | unit | unit/token-table.test.js "campaigns with another task content, CLI version or main model are refused" |
+| TT-06 | Configs of several campaigns become columns, with the commit when two have the same name | token-table:65 columns | eval/token-table.js | unit | unit/token-table.test.js "configs of several campaigns become columns" |
+| TT-07 | Warns about unequal runs, totals that differ from the transcripts and a modified harness; shows no money | token-table:73 warnings | eval/token-table.js | unit | unit/token-table.test.js "warns about unequal runs" |
+| TT-08 | Data that was not recorded, and the spread of a single run, are n/a and not 0 | token-table:83 not recorded | eval/token-table.js | unit | unit/token-table.test.js "data that was not recorded, and the spread of a single run, are n/a" |
 
 ## Behaviors checked only through a spawn, with the logic in a script body (input for S3)
 

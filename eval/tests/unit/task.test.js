@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { loadTask, validateTask } = require('../lib/task');
+const { loadTask, validateTask } = require('../../lib/task');
 
-const tasksRoot = path.join(__dirname, '..', 'tasks');
+const tasksRoot = path.join(__dirname, '..', '..', 'tasks');
 const validNormal = { id: 'a', category: 'normal', prompt: 'p', maxTurns: 5 };
 
 test('loads the example task with defaults and a stable hash', () => {

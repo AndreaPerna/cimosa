@@ -75,6 +75,7 @@ const codeChanges = {
   revert: (p) => fs.writeFileSync(path.join(p.root, 'a.txt'), 'a\n'),
 };
 // The validation by the stop is done once, on a template; each combination starts from its own copy of the validated files and state.
+// The shared validatedTemplate is rebuilt by the next GT-14 test if the first one fails, so one cause can show as repeated failures.
 let validatedTemplate;
 async function validateTemplate() {
   const template = makeStopProject();
