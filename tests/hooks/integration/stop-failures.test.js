@@ -3,7 +3,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const state = require('../../../hooks/scripts/lib/state');
-const { decideProject } = require('../../../hooks/scripts/stop');
 const { git, commitAll, makeStopProject, stubExecute, runStop, assertValidated, NO_VERDICT } = require('../helpers');
 
 test('SC-12 without a data directory or outside git the checks always run, with a warning', async () => {
@@ -40,10 +39,10 @@ test('SG-02 a diff that git cannot compute blocks, then releases as not validate
   p.edit();
   git(p.root, 'config', 'diff.algorithm', 'bogus');
   const failedHash = p.tracking().snapshot.hash;
-  const blocked = await decideProject({ cwd: p.root }, p.root, p.env);
+  const { output: blocked } = await runStop(p, { input: { stop_hook_active: true } });
   assert.equal(blocked.decision, 'block');
   assert.match(blocked.reason, /git cannot compute the changes/);
-  const released = await decideProject({ cwd: p.root, stop_hook_active: true }, p.root, p.env);
+  const { output: released } = await runStop(p, { input: { stop_hook_active: true } });
   assert.equal(released.decision, undefined);
   assert.match(released.systemMessage, /NOT validated[\s\S]*git cannot compute/);
   assert.equal(state.isDiffValidated(p.stateDir, failedHash), false);

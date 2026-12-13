@@ -126,7 +126,7 @@ function describeStopProject({ root, env, stateDir, logFile, log }) {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), content);
     },
-    touchConfig: () =>fs.appendFileSync(path.join(root, '.cimosa', 'config.json'), ' '),
+    touchConfig: () => fs.appendFileSync(path.join(root, '.cimosa', 'config.json'), ' '),
     diffHash: () => state.takeDiffSnapshot(root, stateDir).snapshot.hash,
     reviewSnapshot: () => state.getReviewSnapshot(root, stateDir, []),
     // What the stop hook holds for the current files: the diff snapshot plus the review snapshot.
@@ -209,4 +209,4 @@ function assertNoDecision(result, label) {
 // Inputs a hook that has nothing to do with must ignore: unreadable, valid JSON without its fields, and a payload of another tool.
 const SILENT_INPUTS = ['', 'not json', 'null', '42', '{}', '{"cwd":"C:\\\\x","tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'];
 
-module.exports = { SILENT_INPUTS,makeTempDir, git, commitAll, makeProject, makeEnv, runScript, seedBaseSha, assertNoDecision, makeStopProject, cloneStopProject, stubExecute, runStop, makeScoper, assertValidated, NO_VERDICT };
+module.exports = { SILENT_INPUTS, makeTempDir, git, commitAll, makeProject, makeEnv, runScript, seedBaseSha, assertNoDecision, makeStopProject, cloneStopProject, stubExecute, runStop, makeScoper, assertValidated, NO_VERDICT };

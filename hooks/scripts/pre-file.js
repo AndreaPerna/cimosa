@@ -86,8 +86,9 @@ function isAllowedDiffRead(input, targets, workingDirectory, env, projectRoot) {
 // The main session (no agent_type) edits only documents, exempt config files and files outside the project: the needle writes the rest.
 function isMainSessionDenied(input, paths, workingDirectory, projectRoot) {
   if (typeof input.agent_type === 'string') return false;
-  const root = toComparablePath(workingDirectory, projectRoot());
-  const { testPaths } = loadConfig(projectRoot());
+  const projectDirectory = projectRoot();
+  const root = toComparablePath(workingDirectory, projectDirectory);
+  const { testPaths } = loadConfig(projectDirectory);
   return paths.some((target) => isInside(root, target)
     && !isReviewExempt({ file: target.slice(root.length + 1), oldMode: '100644', newMode: '100644' }, testPaths));
 }

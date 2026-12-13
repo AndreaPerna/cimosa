@@ -4,13 +4,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const state = require('../../../hooks/scripts/lib/state');
 const { REVIEW_AGENT_TYPES } = require('../../../hooks/scripts/lib/review-agents');
+const subagentStart = require('../../../hooks/scripts/subagent-start');
 const { recordVerdict } = require('../../../hooks/scripts/lib/verdicts');
 const { commitAll, makeStopProject, stubExecute, runStop, assertValidated, NO_VERDICT } = require('../helpers');
 
 const stopWith = (p, runner, input) => runStop(p, { execute: runner.execute, input });
-const runningTasks = (hash, p) => {
+// The reviewers start through the real start hook, which saves the hash of the current files.
+const startedTasks = (p) => {
   const tasks = REVIEW_AGENT_TYPES.map((agentType, index) => ({ id: `bg-${index}`, type: 'subagent', status: 'running', agent_type: agentType }));
-  tasks.forEach((task) => state.writeAgentHash(p.stateDir, task.id, hash));
+  tasks.forEach((task) => subagentStart.run({ cwd: p.root, agent_id: task.id, agent_type: task.agent_type }, { cwd: p.root, env: p.env }));
   return tasks;
 };
 
@@ -66,7 +68,7 @@ test('GT-16 a document written while the reviewers run keeps them running and th
   const p = makeStopProject();
   const runner = stubExecute();
   p.edit();
-  const tasks = runningTasks(p.reviewSnapshot().hash, p);
+  const tasks = startedTasks(p);
   p.write('docs/guide.md');
   assert.match((await stopWith(p, runner, { background_tasks: tasks })).output.systemMessage, /in progress/);
   REVIEW_AGENT_TYPES.forEach((agentType, index) => recordVerdict({ agent_id: `bg-${index}`, agent_type: agentType }, 'CIMOSA-VERDICT: PASS', { cwd: p.root, env: p.env }));

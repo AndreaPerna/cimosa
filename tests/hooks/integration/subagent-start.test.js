@@ -117,7 +117,7 @@ const reviewHashOf = ({ root, stateDir }) => state.getReviewSnapshot(root, state
 const verdictOf = ({ stateDir }, hash, agentType = judge) => state.readVerdict(stateDir, hash, agentType)?.verdict ?? null;
 const closing = (s, agentId, message, agentType = judge) => recordVerdict({ agent_id: agentId, agent_type: agentType }, message, { cwd: s.root, env: s.env });
 
-test('VD-02 the closing message records the verdict under the hash taken by the real start hook even if the diff changed since, and nothing under the current hash', () => {
+test('VD-02 recordVerdict (the closing message path) records the verdict under the hash taken by the real start hook even if the diff changed since, and nothing under the current hash', () => {
   const s = fullScope();
   edit(s.root);
   const startHash = reviewHashOf(s);
@@ -129,7 +129,7 @@ test('VD-02 the closing message records the verdict under the hash taken by the 
   assert.equal(verdictOf(s, reviewHashOf(s)), null);
 });
 
-test('VD-04 the handback records PASS and FAIL under the hash taken by the real start hook even if the diff changed since, and nothing under the current hash', () => {
+test('VD-04 recordVerdict (the handback path) records PASS and FAIL under the hash taken by the real start hook even if the diff changed since, and nothing under the current hash', () => {
   for (const verdict of ['PASS', 'FAIL']) {
     const s = fullScope();
     edit(s.root);
@@ -142,7 +142,7 @@ test('VD-04 the handback records PASS and FAIL under the hash taken by the real 
   }
 });
 
-test('GT-09 the stop counts verdicts delivered only by the real hooks (start, handback, closing message) for the diff they started on, not those of an older diff', async () => {
+test('GT-09 the stop counts verdicts delivered through the real start hook and recordVerdict (handback and closing message) for the diff they started on, not those of an older diff', async () => {
   const s = fullScope();
   edit(s.root);
   const reviewAll = (round) => REVIEW_AGENT_TYPES.forEach((agentType, index) => {

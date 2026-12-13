@@ -5,16 +5,26 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const state = require('../../../hooks/scripts/lib/state');
+const subagentStart = require('../../../hooks/scripts/subagent-start');
+const { recordVerdict } = require('../../../hooks/scripts/lib/verdicts');
 const { REVIEW_AGENT_TYPES } = require('../../../hooks/scripts/lib/review-agents');
 const { git, commitAll, makeStopProject, cloneStopProject, stubExecute, runStop, assertValidated, NO_VERDICT } = require('../helpers');
 
-const [judge, correctness, tests] = REVIEW_AGENT_TYPES;
 const stopWith = (p, runner, input) => runStop(p, { execute: runner.execute, input });
-const runningTasks = (hash, p) => {
-  const tasks = REVIEW_AGENT_TYPES.map((agentType, index) => ({ id: `bg-${index}`, type: 'subagent', status: 'running', agent_type: agentType }));
+const backgroundTasks = () => REVIEW_AGENT_TYPES.map((agentType, index) => ({ id: `bg-${index}`, type: 'subagent', status: 'running', agent_type: agentType }));
+// The reviewers start through the real start hook, which saves the hash of the current files.
+const startedTasks = (p) => {
+  const tasks = backgroundTasks();
+  tasks.forEach((task) => subagentStart.run({ cwd: p.root, agent_id: task.id, agent_type: task.agent_type }, { cwd: p.root, env: p.env }));
+  return tasks;
+};
+// Old state (0.1.0) cannot come from the current start hook: its agent hashes are written as that version did.
+const oldKeyedTasks = (hash, p) => {
+  const tasks = backgroundTasks();
   tasks.forEach((task) => state.writeAgentHash(p.stateDir, task.id, hash));
   return tasks;
 };
+const deliver = (p, index) => recordVerdict({ agent_id: `bg-${index}`, agent_type: REVIEW_AGENT_TYPES[index] }, 'CIMOSA-VERDICT: PASS', { cwd: p.root, env: p.env });
 
 test('GT-19 state keyed by the whole diff (0.1.0) neither counts as a review nor lets a reviewer count as running, but validation of that diff is honoured', async () => {
   const p = makeStopProject();
@@ -22,7 +32,7 @@ test('GT-19 state keyed by the whole diff (0.1.0) neither counts as a review nor
   p.edit();
   const oldHash = p.diffHash();
   p.seed('PASS', oldHash);
-  const tasks = runningTasks(oldHash, p);
+  const tasks = oldKeyedTasks(oldHash, p);
   assert.match((await stopWith(p, runner)).output.reason, NO_VERDICT, 'old verdicts');
   assert.equal((await stopWith(p, runner, { background_tasks: tasks })).output.decision, 'block', 'old agent hashes');
   state.markDiffValidated(p.stateDir, oldHash);
@@ -35,8 +45,7 @@ test('GT-10 the turn ends unvalidated while every missing reviewer runs on the c
   const p = makeStopProject();
   const runner = stubExecute();
   p.edit();
-  const { hash: reviewHash } = p.reviewSnapshot();
-  const tasks = runningTasks(reviewHash, p);
+  const tasks = startedTasks(p);
   const hash = p.diffHash();
   const baseSha = state.readBaseSha(p.stateDir);
   git(p.root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'move HEAD');
@@ -48,11 +57,11 @@ test('GT-10 the turn ends unvalidated while every missing reviewer runs on the c
     assert.equal(state.readEscapedHash(p.stateDir), null, label);
   };
   assertUnvalidated((await stopWith(p, runner, { background_tasks: tasks })).output, 'all running');
-  state.writeVerdict(p.stateDir, reviewHash, judge, { verdict: 'PASS' });
+  deliver(p, 0);
   assertUnvalidated((await stopWith(p, runner, { background_tasks: tasks.slice(1) })).output, 'one finished');
   assert.match((await stopWith(p, runner, { background_tasks: [] })).output.reason, NO_VERDICT);
-  state.writeVerdict(p.stateDir, reviewHash, correctness, { verdict: 'PASS' });
-  state.writeVerdict(p.stateDir, reviewHash, tests, { verdict: 'PASS' });
+  deliver(p, 1);
+  deliver(p, 2);
   assertValidated(await stopWith(p, runner, { background_tasks: [] }), 'all finished');
   assert.ok(state.isDiffValidated(p.stateDir, hash));
 });
