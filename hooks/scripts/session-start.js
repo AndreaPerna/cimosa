@@ -1,9 +1,9 @@
 'use strict';
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { runHook, buildAdditionalContext } = require('./lib/io');
 const { loadConfig } = require('./lib/config');
+const { homeDirOf } = require('./lib/match');
 const state = require('./lib/state');
 
 const MAX_CONTEXT_LENGTH = 1900;
@@ -31,9 +31,9 @@ function readJson(file) {
   }
 }
 
-function listEnabledPluginNames(projectRoot) {
+function listEnabledPluginNames(projectRoot, env) {
   const settingsFiles = [
-    path.join(os.homedir(), '.claude', 'settings.json'),
+    path.join(homeDirOf(env), '.claude', 'settings.json'),
     path.join(projectRoot, '.claude', 'settings.json'),
     path.join(projectRoot, '.claude', 'settings.local.json'),
   ];
@@ -42,15 +42,15 @@ function listEnabledPluginNames(projectRoot) {
     .map(([key]) => key.split('@')[0]);
 }
 
-function listMcpServerNames(projectRoot) {
-  const userConfig = readJson(path.join(os.homedir(), '.claude.json'));
+function listMcpServerNames(projectRoot, env) {
+  const userConfig = readJson(path.join(homeDirOf(env), '.claude.json'));
   const localConfig = Object.entries(userConfig.projects || {}).find(([directory]) => state.getProjectKey(directory) === state.getProjectKey(projectRoot))?.[1];
   return [userConfig, localConfig, readJson(path.join(projectRoot, '.mcp.json'))].flatMap((config) => Object.keys(config?.mcpServers || {}));
 }
 
-function buildRecommendation(projectRoot) {
-  const pluginNames = listEnabledPluginNames(projectRoot);
-  const serverNames = listMcpServerNames(projectRoot);
+function buildRecommendation(projectRoot, env) {
+  const pluginNames = listEnabledPluginNames(projectRoot, env);
+  const serverNames = listMcpServerNames(projectRoot, env);
   const missing = RECOMMENDED_PLUGINS.filter(({ name, isMcpServer }) => !pluginNames.includes(name) && !(isMcpServer && serverNames.includes(name)));
   if (missing.length === 0) return [];
   return [
@@ -60,10 +60,10 @@ function buildRecommendation(projectRoot) {
 }
 
 // Sets baseSha only when none exists; returns the warnings that apply to the git/state setup.
-function initializeBaseSha(workingDirectory) {
+function initializeBaseSha(workingDirectory, env) {
   const gitState = state.getGitState(workingDirectory);
   if (!gitState.isRepository) return ['not a git repository: git-dependent rules are disabled'];
-  const { dir: stateDir, warning } = state.resolveStateDir(gitState.root);
+  const { dir: stateDir, warning } = state.resolveStateDir(gitState.root, env);
   if (!stateDir) return [warning];
   if (!state.readBaseSha(stateDir)) {
     state.writeBaseSha(stateDir, state.getHeadSha(gitState.root) || state.EMPTY_TREE_SHA);
@@ -71,9 +71,9 @@ function initializeBaseSha(workingDirectory) {
   return [];
 }
 
-function initializeBaseShaSafely(workingDirectory) {
+function initializeBaseShaSafely(workingDirectory, env) {
   try {
-    return initializeBaseSha(workingDirectory);
+    return initializeBaseSha(workingDirectory, env);
   } catch (error) {
     return [`state setup failed: ${error.message}`];
   }
@@ -90,15 +90,17 @@ function buildContext(level, testShape, warnings, recommendation) {
   return lines.join('\n').slice(0, MAX_CONTEXT_LENGTH);
 }
 
-function handleSessionStart(input) {
-  const workingDirectory = input.cwd || process.cwd();
-  const projectRoot = state.getProjectRoot(workingDirectory);
+// context.projectRoot lets in-process tests skip the git lookup of the project root.
+function run(input, { cwd, env, projectRoot: knownRoot }) {
+  const workingDirectory = input.cwd || cwd;
+  const projectRoot = knownRoot || state.getProjectRoot(workingDirectory);
   const config = loadConfig(projectRoot);
   const warnings = [...config.warnings];
-  const setupWarnings = initializeBaseShaSafely(workingDirectory);
+  const setupWarnings = initializeBaseShaSafely(workingDirectory, env);
   if (config.level === 'full') warnings.push(...setupWarnings);
-  const recommendation = CONTINUED_SESSION_SOURCES.has(input.source) ? [] : buildRecommendation(projectRoot);
+  const recommendation = CONTINUED_SESSION_SOURCES.has(input.source) ? [] : buildRecommendation(projectRoot, env);
   return buildAdditionalContext('SessionStart', buildContext(config.level, config.testShape, warnings, recommendation));
 }
 
-runHook(handleSessionStart);
+module.exports = { run };
+if (require.main === module) runHook((input) => run(input, { cwd: process.cwd(), env: process.env }));

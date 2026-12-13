@@ -13,12 +13,12 @@ const VERDICT_MISSING = 'verdictMissing';
 const REVIEW_RUNNING = 'reviewRunning';
 const RELEASABLE_KINDS = [COMMAND_FAILED, REVIEW_ROUND_FAILED, VERDICT_MISSING];
 
-function openDiffTracking(gitState, warnings) {
+function openDiffTracking(gitState, warnings, env) {
   if (!gitState.isRepository) {
     warnings.push('not a git repository: the stop checks always run');
     return null;
   }
-  const { dir: stateDir, warning } = state.resolveStateDir(gitState.root);
+  const { dir: stateDir, warning } = state.resolveStateDir(gitState.root, env);
   if (!stateDir) {
     warnings.push(`${warning}; the stop checks always run`);
     return null;
@@ -56,9 +56,10 @@ function closeTurn({ root, stateDir }, input, testPaths) {
   state.writeTurn(stateDir, input.session_id, { hash: code?.hash ?? null, isOpen: false });
 }
 
-async function runChecks(commands, root) {
+// execute is a parameter so the tests can report results without spawning.
+async function runChecks(commands, root, execute = runCommand) {
   for (const name of CHECK_NAMES.filter((checkName) => commands[checkName])) {
-    const result = await runCommand(commands[name], { cwd: root });
+    const result = await execute(commands[name], { cwd: root });
     const blockCause = `command:${commands[name]}`;
     if (result.status !== 0) {
       return { blockReason: `The ${name} command failed (${commands[name]}).\n${tailLines(result.output, OUTPUT_TAIL_LINES)}`, blockKind: COMMAND_FAILED, blockCause };
@@ -167,10 +168,10 @@ function finish(output, warnings, isRelease = false) {
 const MAX_CHECK_RUNS = 2;
 
 // Files can change while the checks run (a fixer, a snapshot, a subagent): the checks run once more on the result, and the review applies to it.
-async function runChecksOnStableFiles(config, tracking, warnings) {
+async function runChecksOnStableFiles(config, tracking, warnings, execute) {
   const root = tracking?.root || config.projectRoot;
   for (let run = 1; ; run += 1) {
-    const result = await runChecks(config.commands, root);
+    const result = await runChecks(config.commands, root, execute);
     if (result.blockReason || !tracking) return result;
     const hashBeforeRun = tracking.snapshot.hash;
     Object.assign(tracking, state.takeDiffSnapshot(root, tracking.stateDir), { review: state.getReviewSnapshot(root, tracking.stateDir, config.testPaths) });
@@ -182,12 +183,12 @@ async function runChecksOnStableFiles(config, tracking, warnings) {
   }
 }
 
-async function runStopChecks(input, config, tracking, warnings) {
+async function runStopChecks(input, config, tracking, warnings, execute) {
   if (tracking?.snapshot.isFailed) {
     return { reason: 'git cannot compute the changes of this project, so they cannot be checked or reviewed. Run git diff to see the error and fix its cause.', kind: COMMAND_FAILED, cause: 'git diff' };
   }
   if (!tracking || !isTrusted(tracking) || !state.areChecksGreen(tracking.stateDir, tracking.snapshot.hash)) {
-    const { blockReason, blockKind, blockCause } = await runChecksOnStableFiles(config, tracking, warnings);
+    const { blockReason, blockKind, blockCause } = await runChecksOnStableFiles(config, tracking, warnings, execute);
     if (blockReason) return { reason: blockReason, kind: blockKind, cause: blockCause };
     if (tracking) state.markChecksGreen(tracking.stateDir, tracking.snapshot.hash);
   }
@@ -199,34 +200,35 @@ async function runStopChecks(input, config, tracking, warnings) {
 
 const LOST_BASE_NOTICE = 'Cimosa lost the starting point of this project (the last validated commit), so it compared the files with the latest commit. Commits made since the last validated state were NOT reviewed.';
 
-async function decideStop(input, config, tracking, warnings) {
+async function decideStop(input, config, tracking, warnings, execute) {
   if (tracking && isAlreadyHandled(tracking)) return finish(null, warnings);
   if (tracking) {
     const code = state.getCodeSnapshot(tracking.root, tracking.stateDir, config.testPaths);
     if (isTurnWithoutChanges(tracking, input.session_id, code)) return buildPendingWorkNotice(tracking, code);
     tracking.review = state.getReviewSnapshot(tracking.root, tracking.stateDir, config.testPaths);
   }
-  const output = await runStopChecks(input, config, tracking, warnings);
+  const output = await runStopChecks(input, config, tracking, warnings, execute);
   const decision = finish(output, warnings, isNoProgressRepeat(input, tracking, output));
   return !output && tracking?.isBaseLost ? { systemMessage: LOST_BASE_NOTICE } : decision;
 }
 
-async function decideProject(input, projectRoot) {
+async function decideProject(input, projectRoot, env, execute) {
   const config = { ...loadConfig(projectRoot), projectRoot };
   if (config.level !== 'full') return null;
   const warnings = [];
-  const tracking = openDiffTracking(state.getGitState(projectRoot), warnings);
-  const decision = await decideStop(input, config, tracking, warnings);
+  const tracking = openDiffTracking(state.getGitState(projectRoot), warnings, env);
+  const decision = await decideStop(input, config, tracking, warnings, execute);
   if (tracking && decision?.decision !== 'block') closeTurn(tracking, input, config.testPaths);
   return decision;
 }
 
 // Checks the projects where the session received a prompt, then the one of the current directory.
-async function handleStop(input) {
-  const currentRoot = state.getProjectRoot(input.cwd || process.cwd());
+// context.execute (default: the real runner) lets in-process tests report results without spawning.
+async function run(input, { cwd, env, execute }) {
+  const currentRoot = state.getProjectRoot(input.cwd || cwd);
   const messages = [];
-  for (const root of state.listSessionRoots(input.session_id, currentRoot)) {
-    const decision = await decideProject(input, root);
+  for (const root of state.listSessionRoots(input.session_id, currentRoot, env)) {
+    const decision = await decideProject(input, root, env, execute);
     const location = root === currentRoot ? '' : `Project ${root} (go back to that directory before running commands or reviewers):\n`;
     if (decision?.decision === 'block') return buildStopBlock(location + decision.reason);
     if (decision) messages.push(location + decision.systemMessage);
@@ -234,4 +236,6 @@ async function handleStop(input) {
   return messages.length > 0 ? { systemMessage: messages.join('\n') } : null;
 }
 
-runHookAsync(handleStop);
+// The decision functions are exported for the in-process tests; the hook itself uses only run.
+module.exports = { run, runChecks, runStopChecks, findGateBlockReason, isNoProgressRepeat, isAlreadyHandled, isTurnWithoutChanges, buildPendingWorkNotice, closeTurn, finish, decideProject };
+if (require.main === module) runHookAsync((input) => run(input, { cwd: process.cwd(), env: process.env }));

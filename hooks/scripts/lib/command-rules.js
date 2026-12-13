@@ -192,28 +192,28 @@ function toNativePath(target) {
 }
 
 // True for the home and working directories and for every directory that contains them.
-function containsHomeOrWorkingDirectory(target, workingDirectory) {
+function containsHomeOrWorkingDirectory(target, workingDirectory, homeDirectory) {
   const directory = path.resolve(workingDirectory, `${target.replace(/\/\*$/, '')}/`);
-  return [os.homedir(), path.resolve(workingDirectory)].some((kept) => {
+  return [homeDirectory, path.resolve(workingDirectory)].some((kept) => {
     const relative = path.relative(directory, kept);
     return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
   });
 }
 
-function isBroadDeleteTarget(target, workingDirectory) {
+function isBroadDeleteTarget(target, workingDirectory, homeDirectory) {
   const nativeTarget = toNativePath(target.replace(/\\/g, '/').replace(/\/+$/, ''));
   const normalized = nativeTarget.toLowerCase();
-  if (nativeTarget !== '' && containsHomeOrWorkingDirectory(nativeTarget, workingDirectory)) return true;
+  if (nativeTarget !== '' && containsHomeOrWorkingDirectory(nativeTarget, workingDirectory, homeDirectory)) return true;
   return BROAD_DELETE_TARGETS.has(normalized) || POWERSHELL_BROAD_DELETE_TARGET.test(normalized) || /^[a-z]:(\/\*)?$/.test(normalized);
 }
 
-function findBroadDeleteReason(binary, args, workingDirectory) {
+function findBroadDeleteReason(binary, args, workingDirectory, homeDirectory) {
   const deletesRecursively =
     ((binary === 'rm' || POWERSHELL_DELETE_COMMANDS.has(binary)) && hasRecursiveFlag(args)) ||
     (CMD_DELETE_COMMANDS.has(binary) && args.some((arg) => arg.toLowerCase() === '/s'));
   if (!deletesRecursively) return null;
   const targets = args.filter((arg) => !isFlag(arg) && arg.toLowerCase() !== '/s' && arg.toLowerCase() !== '/q');
-  return targets.some((target) => isBroadDeleteTarget(target, workingDirectory)) ? BROAD_DELETE_REASON : null;
+  return targets.some((target) => isBroadDeleteTarget(target, workingDirectory, homeDirectory)) ? BROAD_DELETE_REASON : null;
 }
 
 // Reads cmdlet arguments into lists of values: positional plus one list per value parameter (names may be abbreviated).
@@ -231,13 +231,13 @@ function readPowerShellArguments(args) {
 
 const listPathValues = ({ positional, path: paths, literalpath }) => [...positional, ...paths, ...literalpath];
 
-function selectsEverythingIn(targets, filters, workingDirectory) {
+function selectsEverythingIn(targets, filters, workingDirectory, homeDirectory) {
   const isNarrowed = filters.length > 0 && filters.every((filter) => !/^\*(\.\*)?$/.test(filter));
-  return !isNarrowed && targets.some((target) => isBroadDeleteTarget(target, workingDirectory));
+  return !isNarrowed && targets.some((target) => isBroadDeleteTarget(target, workingDirectory, homeDirectory));
 }
 
 // Without a path Remove-Item deletes what the previous segment lists: Get-ChildItem C:\ | Remove-Item -Recurse.
-function findPowerShellDeleteReason(binary, args, previousTokens, workingDirectory) {
+function findPowerShellDeleteReason(binary, args, previousTokens, workingDirectory, homeDirectory) {
   if (binary !== 'rm' && !POWERSHELL_DELETE_COMMANDS.has(binary) && !CMD_DELETE_COMMANDS.has(binary)) return null;
   const removal = readPowerShellArguments(args);
   let targets = listPathValues(removal);
@@ -252,7 +252,7 @@ function findPowerShellDeleteReason(binary, args, previousTokens, workingDirecto
     filters = [...filters, ...listing.filter, ...listing.include, ...listing.positional.slice(positionalPaths.length)];
     isRecursive = isRecursive || previousTokens.some((token) => POWERSHELL_RECURSE_PARAMETER.test(token));
   }
-  return isRecursive && selectsEverythingIn(targets, filters, workingDirectory) ? BROAD_DELETE_REASON : null;
+  return isRecursive && selectsEverythingIn(targets, filters, workingDirectory, homeDirectory) ? BROAD_DELETE_REASON : null;
 }
 
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--attr-source']);
@@ -353,11 +353,11 @@ const SENSITIVE_READ_REASON = 'Reading sensitive files (.env, keys, credentials,
 const COORDINATOR_READ_REASON = 'Cimosa: the coordinator does not read code. Ask the cimosa:needle subagent, which reads and changes it.';
 
 // shortcut: an existing file, resolved without following links; a link into the project from outside is not seen, upgrade with realpath if it matters.
-function isProjectCodeFile(arg, workingDirectory) {
+function isProjectCodeFile(arg, workingDirectory, homeDirectory, knownRoot) {
   try {
-    const absolute = path.resolve(workingDirectory, arg.replace(/^~(?=$|[\/])/, () => os.homedir()));
+    const absolute = path.resolve(workingDirectory, arg.replace(/^~(?=$|[\/])/, () => homeDirectory));
     if (!fs.statSync(absolute).isFile()) return false;
-    const projectRoot = getProjectRoot(workingDirectory);
+    const projectRoot = knownRoot || getProjectRoot(workingDirectory);
     const file = path.relative(projectRoot, absolute).split(path.sep).join('/');
     if (file.startsWith('..') || path.isAbsolute(file)) return false;
     return !isReviewExempt({ file, oldMode: '100644', newMode: '100644' }, loadConfig(projectRoot).testPaths);
@@ -366,8 +366,8 @@ function isProjectCodeFile(arg, workingDirectory) {
   }
 }
 
-const findCoordinatorReadReason = (paths, { isCoordinator, workingDirectory }) =>
-  isCoordinator && paths.some((value) => isProjectCodeFile(value, workingDirectory)) ? COORDINATOR_READ_REASON : null;
+const findCoordinatorReadReason = (paths, { isCoordinator, workingDirectory, homeDirectory, projectRoot }) =>
+  isCoordinator && paths.some((value) => isProjectCodeFile(value, workingDirectory, homeDirectory, projectRoot)) ? COORDINATOR_READ_REASON : null;
 
 function findSensitiveReadReason(binary, args, context) {
   if (!FILE_READER_COMMANDS.has(binary)) return null;
@@ -394,31 +394,31 @@ function extractInlineScript(binary, args) {
   return flagIndex === -1 ? '' : args.slice(flagIndex + 1).join(' ');
 }
 
-function findSegmentDenyReason(rawTokens, previousTokens, { isPowerShell, nesting, isProductionSession, workingDirectory, isCoordinator }) {
+function findSegmentDenyReason(rawTokens, previousTokens, { isPowerShell, nesting, isProductionSession, workingDirectory, homeDirectory, isCoordinator, projectRoot }) {
   const tokens = stripWrappers(rawTokens, isPowerShell);
   if (tokens.length === 0) return null;
   const binary = getBinaryName(tokens[0]);
   const args = tokens.slice(1);
   if (SHELL_COMMANDS.has(binary) || (binary === 'eval' && !isPowerShell)) {
-    const nested = { isPowerShell: POWERSHELL_COMMANDS.has(binary), isCmd: binary === 'cmd', nesting: nesting + 1, workingDirectory, isCoordinator };
+    const nested = { isPowerShell: POWERSHELL_COMMANDS.has(binary), isCmd: binary === 'cmd', nesting: nesting + 1, workingDirectory, homeDirectory, isCoordinator, projectRoot };
     return nesting < MAX_SHELL_NESTING ? findDenyReason(extractInlineScript(binary, args), nested) : null;
   }
   const isProductionEnvironment = isProductionSession || rawTokens.some((token) => PRODUCTION_ENVIRONMENT_ASSIGNMENT.test(token));
   return (
-    (isPowerShell ? findPowerShellDeleteReason(binary, args, previousTokens, workingDirectory) : findBroadDeleteReason(binary, args, workingDirectory)) ||
+    (isPowerShell ? findPowerShellDeleteReason(binary, args, previousTokens, workingDirectory, homeDirectory) : findBroadDeleteReason(binary, args, workingDirectory, homeDirectory)) ||
     (binary === 'git' ? findDestructiveGitReason(args) : null) ||
     (binary === 'gh' ? findDestructiveGhReason(args) : null) ||
     findPublishReason(binary, args, isProductionEnvironment) ||
-    (isPowerShell ? findPowerShellReadReason(binary, tokens, previousTokens, { isCoordinator, workingDirectory }) : findSensitiveReadReason(binary, args, { isCoordinator, workingDirectory }))
+    (isPowerShell ? findPowerShellReadReason(binary, tokens, previousTokens, { isCoordinator, workingDirectory, homeDirectory, projectRoot }) : findSensitiveReadReason(binary, args, { isCoordinator, workingDirectory, homeDirectory, projectRoot }))
   );
 }
 
 // R18, R19 (shell side, best effort) and R20: independent of the configured level.
-function findDenyReason(command, { isPowerShell = false, isCmd = false, nesting = 0, workingDirectory = process.cwd(), isCoordinator = false } = {}) {
+function findDenyReason(command, { isPowerShell = false, isCmd = false, nesting = 0, workingDirectory = process.cwd(), homeDirectory = os.homedir(), isCoordinator = false, projectRoot } = {}) {
   const isProductionSession = isPowerShell && POWERSHELL_PRODUCTION_ASSIGNMENT.test(command);
   let previousTokens = [];
   for (const segment of tokenizeCommand(command, isPowerShell, isCmd)) {
-    const reason = findSegmentDenyReason(segment, previousTokens, { isPowerShell, nesting, isProductionSession, workingDirectory, isCoordinator });
+    const reason = findSegmentDenyReason(segment, previousTokens, { isPowerShell, nesting, isProductionSession, workingDirectory, homeDirectory, isCoordinator, projectRoot });
     if (reason) return reason;
     previousTokens = stripWrappers(segment, isPowerShell);
   }

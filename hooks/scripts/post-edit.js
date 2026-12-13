@@ -38,8 +38,8 @@ function buildFormatCommand(template, filePath) {
 }
 
 // The warning is shown once per project; without state it cannot be once, so it is not shown.
-function claimMissingFormatWarning(projectRoot) {
-  const { dir: stateDir } = resolveStateDir(projectRoot);
+function claimMissingFormatWarning(projectRoot, env) {
+  const { dir: stateDir } = resolveStateDir(projectRoot, env);
   if (!stateDir) return false;
   const markerFile = path.join(stateDir, 'format-warning-shown');
   if (fs.existsSync(markerFile)) return false;
@@ -47,26 +47,29 @@ function claimMissingFormatWarning(projectRoot) {
   return true;
 }
 
-async function formatEditedFile(filePath, projectRoot, formatTemplate) {
+// execute is a parameter so the tests can report results without spawning.
+async function formatEditedFile(filePath, projectRoot, formatTemplate, execute) {
   // cmd expands %NAME% even between quotes, and a quote cannot be escaped.
   if (isWindows && /[%"\r\n]/.test(filePath)) return buildAdditionalContext('PostToolUse', `The file was not formatted: its name cannot be passed safely to the formatter (${filePath}).`);
   const command = buildFormatCommand(formatTemplate, filePath);
-  const result = await runCommand(command, { cwd: projectRoot, deadlineAt: Date.now() + FORMAT_DEADLINE_MS });
+  const result = await execute(command, { cwd: projectRoot, deadlineAt: Date.now() + FORMAT_DEADLINE_MS });
   if (result.timedOut) return buildPostToolUseFeedback(`The formatter timed out: ${command}`);
   if (result.status === 0) return null;
   return buildPostToolUseFeedback(`The formatter failed (${command}):\n${tailLines(result.output, OUTPUT_TAIL_LINES)}`);
 }
 
-async function handlePostEdit(input) {
+// context.projectRoot and context.execute let in-process tests skip the git lookup and the spawn.
+async function run(input, { cwd, env, projectRoot: knownRoot, execute = runCommand }) {
   const filePath = input.tool_input?.file_path;
   if (typeof filePath !== 'string' || filePath === '' || isSensitivePath(filePath)) return null;
-  const projectRoot = getProjectRoot(input.cwd || process.cwd());
+  const projectRoot = knownRoot || getProjectRoot(input.cwd || cwd);
   const config = loadConfig(projectRoot);
   if (config.level !== 'full') return null;
   if (!config.commands.format) {
-    return claimMissingFormatWarning(projectRoot) ? buildAdditionalContext('PostToolUse', MISSING_FORMAT_WARNING) : null;
+    return claimMissingFormatWarning(projectRoot, env) ? buildAdditionalContext('PostToolUse', MISSING_FORMAT_WARNING) : null;
   }
-  return formatEditedFile(filePath, projectRoot, config.commands.format);
+  return formatEditedFile(filePath, projectRoot, config.commands.format, execute);
 }
 
-runHookAsync(handlePostEdit);
+module.exports = { run };
+if (require.main === module) runHookAsync((input) => run(input, { cwd: process.cwd(), env: process.env }));

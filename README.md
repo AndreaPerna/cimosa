@@ -151,6 +151,8 @@ Bug reports and ideas are welcome in the [issues](https://github.com/AndreaPerna
 node --test tests/hooks
 ```
 
+The tests are in `unit`, `integration` and `smoke` folders. The eval harness tests have the same folders and run separately: `node --test eval/tests`.
+
 ## License
 
 [MIT](LICENSE). The security audit skill comes from Cloudflare, under its own [MIT license](skills/security-audit/LICENSE).

@@ -350,19 +350,19 @@ const writeTurn = (stateDir, sessionId, turn) => writeFileAtomic(getTurnPath(sta
 // The projects at the full level where the session received a prompt: changing directory must not leave them unchecked.
 const getSessionPath = (sessionId, env = process.env) => path.join(env.CLAUDE_PLUGIN_DATA, 'state', 'sessions', `${sessionId.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
 
-function readSessionRoots(sessionId) {
-  if (!sessionId || !process.env.CLAUDE_PLUGIN_DATA) return [];
-  const roots = readJsonOrNull(getSessionPath(sessionId));
+function readSessionRoots(sessionId, env = process.env) {
+  if (!sessionId || !env.CLAUDE_PLUGIN_DATA) return [];
+  const roots = readJsonOrNull(getSessionPath(sessionId, env));
   return Array.isArray(roots) ? roots.filter((root) => typeof root === 'string' && fs.existsSync(root)) : [];
 }
 
-function listSessionRoots(sessionId, currentRoot) {
-  const otherRoots = readSessionRoots(sessionId).filter((root) => getProjectKey(root) !== getProjectKey(currentRoot));
+function listSessionRoots(sessionId, currentRoot, env = process.env) {
+  const otherRoots = readSessionRoots(sessionId, env).filter((root) => getProjectKey(root) !== getProjectKey(currentRoot));
   return [...otherRoots, currentRoot];
 }
 
-function rememberSessionRoot(sessionId, root) {
-  if (process.env.CLAUDE_PLUGIN_DATA) writeFileAtomic(getSessionPath(sessionId), JSON.stringify(listSessionRoots(sessionId, root)));
+function rememberSessionRoot(sessionId, root, env = process.env) {
+  if (env.CLAUDE_PLUGIN_DATA) writeFileAtomic(getSessionPath(sessionId, env), JSON.stringify(listSessionRoots(sessionId, root, env)));
 }
 
 // Exclusive creation: true only for the caller that created the marker, so a round is counted once per hash.
