@@ -17,7 +17,7 @@ Research, with the per-file time baseline: [research.md](research.md). Design: [
 - **D5 Time budget** (S11): both suites together under 30 s wall time on Windows, the median of 3 runs of the combined command. Revised by the user during S8: fidelity to the old tests comes first; the time is measured and reported, and may exceed 60 s rather than weaken any test. It is an acceptance criterion of this plan, not a CI gate. Instead: 10 s or 60 s.
 - **D6 Real kill tests with short timeouts** (S7, S10): one real test per kill path. The short timeout is passed as a function argument to the code that already takes one (`lib/command-runner.js`, eval run-one and campaign options), called in process; the child is a stub script that hangs, not a hook. No environment variable or config key is added. Instead: a fake clock only.
 - **D7 Coverage map first** (S1, S4, S5, S6, S7, S8, S10): a behavior-to-test map is written before any test is deleted. Each behavior has exactly one unit or integration test that owns it; smoke tests (S2) and the kill tests may check a behavior again. Instead: rely on the reviewer alone.
-- **D8 Both suites in CI** (S11): `node --test tests/hooks eval/tests` in CI and in `commands.test`; the duplicate release check goes. Instead: leave eval/tests in the release checks only.
+- **D8 Both suites in CI** (S11): `node --test tests/hooks eval/tests` in CI and in `commands.test`; the duplicate release check goes. Instead: leave eval/tests in the release checks only. Revised by the user in S11: eval stays out of commands.test and CI, so the release check `node --test eval/tests` stays and is not a duplicate.
 - **D9 Config states tested once** (S4, S5): loading and the absent/invalid/lite/full fallbacks are tested in the config tests; the rule tests take a config object and do not repeat the matrix per state. Instead: keep the 4x matrix.
 - **D10 Layers as folders** (S2, S9, S10, S11): tests live in `unit/`, `integration/` and `smoke/` under `tests/hooks` and `eval/tests`; a unit file uses neither `child_process` nor git, directly or through a helper. The 80% share is the count of `unit/` tests over the total, from the `node --test` summary of each folder. Instead: a naming convention.
 
@@ -64,7 +64,9 @@ S1 blocks everything. S2 comes before S3. S4, S5 and S8 need S3. S7 needs S6's h
   post-edit odd file names as a table on argument building, plus the one real formatter run in smoke. `scripts.test.js` goes, replaced by S2. plan-preview, study and skills tests (the "S8 extra" rows) are only moved into the layer folders, their spawns into `smoke/`; their content is not rewritten. Closed as S4 for these rows.
 - [x] **S9 Hook suite check** (test): no file outside `smoke/` and `integration/` spawns a process or uses git.
   Closed when a grep for `child_process` and the helpers' git functions in `unit/` finds nothing, and `node --test tests/hooks` passes.
-- [ ] **S10 eval/tests** (test): move to the folders of D10, split multi-check tests, lower the kill timeouts (D6).
+- [x] **S10 eval/tests** (test): move to the folders of D10, split multi-check tests, lower the kill timeouts (D6).
   Closed when the eval rows are owned and the branch CI passes `node --test eval/tests` on the three systems (R8).
-- [ ] **S11 CI, config and docs** (config): CI, `.cimosa/config.json` `commands.test` and release checks, README and `docs/reference.md` use `node --test tests/hooks eval/tests`.
+  The CI criterion was replaced by the S11 decision: eval tests are not run in CI.
+- [x] **S11 CI, config and docs** (config): CI, `.cimosa/config.json` `commands.test` and release checks, README and `docs/reference.md` use `node --test tests/hooks eval/tests`.
   Closed when the acceptance criteria hold, with the 3 timed runs and the unit share in the report.
+  User decision: eval tests stay out of `commands.test` and CI (both keep `node --test tests/hooks`); the timing runs were dropped.
