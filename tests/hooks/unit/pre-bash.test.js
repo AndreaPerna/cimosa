@@ -67,17 +67,33 @@ for (const command of allowed) {
   test(`pre-bash stays silent on ${label(command)}`, () => assert.equal(decide(command), null));
 }
 
-// D9: the config states are tested in config.test.js; the only config key pre-bash reads is testPaths (see the coordinator rows), so the level states give the same answer.
+// D9: the config states are tested in config.test.js; here every list runs under all four, as the old spawn tests did (PowerShell under lite and full).
 const configStates = { absent: undefined, invalid: '{ not json', lite: { level: 'lite' }, full: { level: 'full' } };
-for (const [state, config] of Object.entries(configStates)) {
+for (const [configState, config] of Object.entries(configStates)) {
   const cwd = makeProject(config);
-  test(`pre-bash gives the same answers with ${state} config`, () => {
-    assert.equal(decide('git push --force', { cwd })?.permissionDecision, 'deny');
-    assert.equal(decide('git status', { cwd }), null);
-    assert.equal(decide('npm install lodash', { cwd }), null);
-    assert.equal(decide('ls ~/.claude/plugins/data/x', { cwd })?.permissionDecision, 'deny');
+  test(`pre-bash gives the same answers to every Bash list with ${configState} config`, () => {
+    for (const command of denied) assert.equal(decide(command, { cwd })?.permissionDecision, 'deny', command);
+    for (const command of allowed) assert.equal(decide(command, { cwd }), null, command);
+    for (const command of installs) assert.equal(decide(command, { cwd }), null, command);
+    for (const command of dataReferences) assert.equal(decide(command, { cwd })?.permissionDecision, 'deny', command);
   });
+  if (configState === 'lite' || configState === 'full') {
+    test(`pre-bash gives the same answers to every PowerShell list with ${configState} config`, () => {
+      for (const command of Object.values(powerShellDenied).flat()) assert.equal(decidePowerShell(command, { cwd })?.permissionDecision, 'deny', command);
+      for (const command of powerShellAllowed) assert.equal(decidePowerShell(command, { cwd }), null, command);
+      for (const command of powerShellInstalls) assert.equal(decidePowerShell(command, { cwd }), null, command);
+      for (const command of powerShellDataReferences) assert.equal(decidePowerShell(command, { cwd })?.permissionDecision, 'deny', command);
+    });
+  }
 }
+
+// BS-03: the home directory comes from the environment of the hook, and its full path is denied as well as the parent of it.
+test('pre-bash denies the recursive deletion of the home directory of the environment and of its parent, in Bash and PowerShell', () => {
+  for (const target of [home, path.dirname(home)]) {
+    for (const command of [`rm -rf "${target}"`, `rm -rf "${target.replace(/\\/g, '/')}"`]) assert.equal(decide(command)?.permissionDecision, 'deny', command);
+    assert.equal(decidePowerShell(`Remove-Item -Recurse -Force "${target}"`)?.permissionDecision, 'deny', target);
+  }
+});
 
 test('pre-bash allows the vendored security-audit validators', () => {
   const validator = path.join(__dirname, '..', '..', '..', 'skills', 'security-audit', 'validate-findings.cjs');
@@ -181,7 +197,8 @@ test('pre-bash reads the commit message file of a PowerShell command', () => {
   assert.equal(decidePowerShell('& git.exe `\n commit -F "./bad.txt"', { cwd })?.permissionDecision, 'deny');
 });
 
-for (const command of ['Get-ChildItem $env:CLAUDE_PLUGIN_DATA', 'Remove-Item C:\\Users\\x\\.claude\\plugins\\data\\string\\x']) {
+const powerShellDataReferences = ['Get-ChildItem $env:CLAUDE_PLUGIN_DATA', 'Remove-Item C:\\Users\\x\\.claude\\plugins\\data\\string\\x'];
+for (const command of powerShellDataReferences) {
   test(`pre-bash denies the PowerShell data directory reference ${label(command)}`, () => assert.equal(decidePowerShell(command)?.permissionDecision, 'deny'));
 }
 

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const state = require('../../../hooks/scripts/lib/state');
 const { recordVerdict } = require('../../../hooks/scripts/lib/verdicts');
-const { makeProject, makeEnv, runScript, assertNoDecision } = require('../helpers');
+const { makeProject, makeEnv, runScript, assertNoDecision, SILENT_INPUTS } = require('../helpers');
 
 // Each test builds its own project, so no test depends on the state another one leaves.
 function setup() {
@@ -28,7 +28,7 @@ test('post-handback records the verdict of the handback message and prints nothi
 
 test('post-handback is silent with exit 0 on unreadable input', () => {
   const { root, env } = setup();
-  for (const input of ['', 'not json', 'null', '42']) assertNoDecision(runScript('post-handback', input, { cwd: root, env }), JSON.stringify(input));
+  for (const input of SILENT_INPUTS) assertNoDecision(runScript('post-handback', input, { cwd: root, env }), JSON.stringify(input));
 });
 
 test('post-handback swallows a crash of its body: exit 0, no output, no verdict recorded', () => {

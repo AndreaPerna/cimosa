@@ -47,26 +47,28 @@ function claimMissingFormatWarning(projectRoot, env) {
   return true;
 }
 
-async function formatEditedFile(filePath, projectRoot, formatTemplate) {
+// execute is a parameter so the tests can report results without spawning.
+async function formatEditedFile(filePath, projectRoot, formatTemplate, execute) {
   // cmd expands %NAME% even between quotes, and a quote cannot be escaped.
   if (isWindows && /[%"\r\n]/.test(filePath)) return buildAdditionalContext('PostToolUse', `The file was not formatted: its name cannot be passed safely to the formatter (${filePath}).`);
   const command = buildFormatCommand(formatTemplate, filePath);
-  const result = await runCommand(command, { cwd: projectRoot, deadlineAt: Date.now() + FORMAT_DEADLINE_MS });
+  const result = await execute(command, { cwd: projectRoot, deadlineAt: Date.now() + FORMAT_DEADLINE_MS });
   if (result.timedOut) return buildPostToolUseFeedback(`The formatter timed out: ${command}`);
   if (result.status === 0) return null;
   return buildPostToolUseFeedback(`The formatter failed (${command}):\n${tailLines(result.output, OUTPUT_TAIL_LINES)}`);
 }
 
-async function run(input, { cwd, env }) {
+// context.projectRoot and context.execute let in-process tests skip the git lookup and the spawn.
+async function run(input, { cwd, env, projectRoot: knownRoot, execute = runCommand }) {
   const filePath = input.tool_input?.file_path;
   if (typeof filePath !== 'string' || filePath === '' || isSensitivePath(filePath)) return null;
-  const projectRoot = getProjectRoot(input.cwd || cwd);
+  const projectRoot = knownRoot || getProjectRoot(input.cwd || cwd);
   const config = loadConfig(projectRoot);
   if (config.level !== 'full') return null;
   if (!config.commands.format) {
     return claimMissingFormatWarning(projectRoot, env) ? buildAdditionalContext('PostToolUse', MISSING_FORMAT_WARNING) : null;
   }
-  return formatEditedFile(filePath, projectRoot, config.commands.format);
+  return formatEditedFile(filePath, projectRoot, config.commands.format, execute);
 }
 
 module.exports = { run };

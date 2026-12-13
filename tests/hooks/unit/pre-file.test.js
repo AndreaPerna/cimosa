@@ -40,28 +40,33 @@ const linkDirectory = (target, link) => fs.symlinkSync(target, link, 'junction')
 
 const needle = 'cimosa:needle';
 
-// PF-01
 const sensitiveFiles = ['.env', 'sub/.env.local', 'cert.pem', 'keys/server.key', 'id_rsa', 'id_rsa.pub', 'credentials.json', '.git/config', '.git/hooks/pre-commit'];
-for (const toolName of allTools) {
-  for (const file of sensitiveFiles) {
-    test(`PF-01 denies ${toolName} on ${file}`, () => {
-      const output = decide(toolName, toolInputsFor(toolName, path.join(lite, file)), { cwd: lite });
-      assert.equal(output?.permissionDecision, 'deny');
-      assert.equal(output.hookEventName, 'PreToolUse');
-    });
-  }
-}
-
-// PF-02
 const ordinaryFiles = ['.env.example', '.env.sample', 'src/index.js', 'README.md', '.gitignore', '.github/workflows/ci.yml', 'package.json', 'src/key.js'];
-for (const toolName of ['Read', 'Grep', 'Glob']) {
-  for (const file of ordinaryFiles) {
-    test(`PF-02 is silent on ${toolName} ${file}`, () => assert.equal(decide(toolName, toolInputsFor(toolName, path.join(lite, file)), { cwd: lite, agentType: needle }), null));
+
+// PF-01, PF-02: under every config state (D9: the config fallbacks are in config.test.js; these lists are cheap in process).
+const configStates = { absent, invalid, lite, full };
+for (const [label, root] of Object.entries(configStates)) {
+  // PF-01
+  for (const toolName of allTools) {
+    for (const file of sensitiveFiles) {
+      test(`PF-01 denies ${toolName} on ${file} (config ${label})`, () => {
+        const output = decide(toolName, toolInputsFor(toolName, path.join(root, file)), { cwd: root });
+        assert.equal(output?.permissionDecision, 'deny');
+        assert.equal(output.hookEventName, 'PreToolUse');
+      });
+    }
   }
+
+  // PF-02
+  for (const toolName of ['Read', 'Grep', 'Glob']) {
+    for (const file of ordinaryFiles) {
+      test(`PF-02 is silent on ${toolName} ${file} (config ${label})`, () => assert.equal(decide(toolName, toolInputsFor(toolName, path.join(root, file)), { cwd: root, agentType: needle }), null));
+    }
+  }
+  test(`PF-02 is silent on a Grep pattern without a path (config ${label})`, () => assert.equal(decide('Grep', { pattern: 'api\\.key|\\.pem|id_rsa' }, { cwd: root, agentType: needle }), null));
+  test(`PF-02 is silent on a Glob without a path (config ${label})`, () => assert.equal(decide('Glob', { pattern: '**/*.js' }, { cwd: root }), null));
+  test(`PF-02 is silent on a relative path (config ${label})`, () => assert.equal(decide('Read', { file_path: 'src/index.js' }, { cwd: root, agentType: needle }), null));
 }
-test('PF-02 is silent on a Grep pattern without a path', () => assert.equal(decide('Grep', { pattern: 'api\\.key|\\.pem|id_rsa' }, { cwd: lite, agentType: needle }), null));
-test('PF-02 is silent on a Glob without a path', () => assert.equal(decide('Glob', { pattern: '**/*.js' }, { cwd: lite }), null));
-test('PF-02 is silent on a relative path', () => assert.equal(decide('Read', { file_path: 'src/index.js' }, { cwd: lite, agentType: needle }), null));
 
 // PF-04
 for (const [toolName, input] of [['Glob', { pattern: '**/*.pem' }], ['Glob', { pattern: '**/.env' }], ['Grep', { pattern: 'x', glob: '*.key' }]]) {

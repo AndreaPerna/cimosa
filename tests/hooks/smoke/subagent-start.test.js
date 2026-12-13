@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const state = require('../../../hooks/scripts/lib/state');
 const { run } = require('../../../hooks/scripts/subagent-start');
-const { makeProject, makeEnv, runScript, assertNoDecision } = require('../helpers');
+const { makeProject, makeEnv, runScript, assertNoDecision, SILENT_INPUTS } = require('../helpers');
 
 const root = makeProject({ config: { level: 'full' }, repo: true });
 fs.appendFileSync(path.join(root, 'a.txt'), 'edit\n');
@@ -23,7 +23,7 @@ test('subagent-start injects the diff of a reviewer as additional context, exit 
 });
 
 test('subagent-start is silent with exit 0 on unreadable input and another agent', () => {
-  for (const input of ['', 'not json', 'null', '42', { cwd: root, agent_id: 'a2', agent_type: 'cimosa:needle' }]) {
+  for (const input of [...SILENT_INPUTS, { cwd: root, agent_id: 'a2', agent_type: 'cimosa:needle' }]) {
     assertNoDecision(runScript('subagent-start', input, { cwd: root, env }), JSON.stringify(input));
   }
 });

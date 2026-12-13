@@ -104,7 +104,7 @@ test('GT-18 verdicts recorded for an empty review do not cover the source files 
 test('GT-19 state keyed by the whole diff (0.1.0) neither counts as a review nor lets a reviewer count as running', () => {
   const gate = makeGate();
   gate.verdicts('S1', allWith('PASS'));
-  REVIEW_AGENT_TYPES.forEach((agentType, index) => state.writeAgentHash(gate.stateDir, `bg-${index}`, 'S1'));
+  REVIEW_AGENT_TYPES.forEach((_, index) => state.writeAgentHash(gate.stateDir, `bg-${index}`, 'S1'));
   const tracking = gate.tracking('R1', 'S1');
   assert.match(findGateBlockReason(tracking, []).reason, MISSING_REASON);
   const tasks = REVIEW_AGENT_TYPES.map((agentType, index) => taskOf(`bg-${index}`, agentType));
@@ -116,7 +116,7 @@ test('GT-19 state keyed by the whole diff (0.1.0) neither counts as a review nor
 
 function makeRunningReview() {
   const gate = makeGate();
-  REVIEW_AGENT_TYPES.forEach((agentType, index) => state.writeAgentHash(gate.stateDir, `bg-${index}`, 'R1'));
+  REVIEW_AGENT_TYPES.forEach((_, index) => state.writeAgentHash(gate.stateDir, `bg-${index}`, 'R1'));
   return { gate, tasks: REVIEW_AGENT_TYPES.map((agentType, index) => taskOf(`bg-${index}`, agentType)) };
 }
 

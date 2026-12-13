@@ -2,10 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const { parsePlan, renderPage, openerFor } = require('../../skills/plan-workflow/preview');
+const { parsePlan, renderPage, openerFor } = require('../../../skills/plan-workflow/preview');
 
 const fullPlan = `# Sign in with Google
 
@@ -115,71 +113,7 @@ test('the page shows plan text only as text and loads nothing', () => {
   assert.deepEqual(page.match(/https?:[^'"\s]*/g), ['http://www.w3.org/2000/svg']);
 });
 
-const script = path.join(__dirname, '..', '..', 'skills', 'plan-workflow', 'preview.js');
-
-function makeProject(configContent) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-plan-'));
-  const planFolder = path.join(base, 'project', 'docs', 'plans', 'topic');
-  const temporary = path.join(base, 'temporary');
-  fs.mkdirSync(planFolder, { recursive: true });
-  fs.mkdirSync(temporary);
-  fs.writeFileSync(path.join(planFolder, 'plan.md'), fullPlan);
-  if (configContent !== undefined) {
-    fs.mkdirSync(path.join(base, 'project', '.cimosa'));
-    fs.writeFileSync(path.join(base, 'project', '.cimosa', 'config.json'), configContent);
-  }
-  return { project: path.join(base, 'project'), plan: path.join(planFolder, 'plan.md'), temporary };
-}
-
-function runPreview({ plan, temporary }, ...extra) {
-  const env = { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary };
-  return spawnSync(process.execPath, [script, plan, '--no-open', ...extra], { encoding: 'utf8', env });
-}
-
-for (const [name, config] of [['no config', undefined], ['planPreview true', '{"planPreview":true}'], ['an invalid value', '{"planPreview":"no"}'], ['a broken config', '{']]) {
-  test(`with ${name} the page is made outside the project and one line is printed`, () => {
-    const place = makeProject(config);
-    const before = fs.readdirSync(place.project, { recursive: true });
-    const result = runPreview(place);
-    assert.equal(result.status, 0, result.stderr);
-    const [, page] = /^Plan preview: (.+\.html)\n$/.exec(result.stdout);
-    assert.ok(page.startsWith(fs.realpathSync.native(place.temporary)) || page.startsWith(place.temporary), page);
-    assert.equal(embeddedPlan(fs.readFileSync(page, 'utf8')).title, 'Sign in with Google');
-    assert.deepEqual(fs.readdirSync(place.project, { recursive: true }), before);
-  });
-}
-
-test('planPreview false makes no page', () => {
-  const place = makeProject('{"planPreview":false}');
-  const result = runPreview(place);
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, 'Plan preview is off\n');
-  assert.deepEqual(fs.readdirSync(place.temporary), []);
-});
-
-test('a plan that cannot be read gives one clear line and no page', () => {
-  const place = makeProject();
-  fs.appendFileSync(place.plan, '\n- **R9 Broken** text\n');
-  const result = runPreview(place);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /^Plan preview not made: line \d+: R9 .*\n$/);
-  assert.deepEqual(fs.readdirSync(place.temporary), []);
-});
-
-test('previews older than a day are deleted, recent ones and other folders stay', () => {
-  const place = makeProject();
-  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
-  for (const [name, time] of [['cimosa-plan-preview-old', twoDaysAgo], ['cimosa-plan-preview-new', new Date()], ['other-old', twoDaysAgo]]) {
-    fs.mkdirSync(path.join(place.temporary, name));
-    fs.writeFileSync(path.join(place.temporary, name, 'plan.html'), '');
-    fs.utimesSync(path.join(place.temporary, name), time, time);
-  }
-  assert.equal(runPreview(place).status, 0);
-  const left = fs.readdirSync(place.temporary);
-  assert.equal(left.includes('cimosa-plan-preview-old'), false);
-  assert.ok(left.includes('cimosa-plan-preview-new') && left.includes('other-old'));
-  assert.equal(left.length, 3);
-});
+const skillDirectory = path.join(__dirname, '..', '..', '..', 'skills', 'plan-workflow');
 
 test('the page opens with the system program, and only where there is a screen', () => {
   assert.equal(openerFor('win32', { SystemRoot: 'D:/Windows' }), path.join('D:/Windows', 'explorer.exe'));
@@ -191,7 +125,7 @@ test('the page opens with the system program, and only where there is a screen',
 });
 
 test('the plan format shown in the skill can be read by the script', () => {
-  const skill = fs.readFileSync(path.join(path.dirname(script), 'SKILL.md'), 'utf8');
+  const skill = fs.readFileSync(path.join(skillDirectory, 'SKILL.md'), 'utf8');
   const example = /```markdown\r?\n(.*?)```/s.exec(skill)[1].replace(/^ {3}/gm, '');
   const plan = parsePlan(`${example}\n- [ ] **S2 Second** (ui): text`);
   assert.deepEqual([plan.decisions.length, plan.risks.length, plan.steps.length, plan.steps[0].body.length], [1, 1, 2, 1]);

@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const state = require('../../../hooks/scripts/lib/state');
-const { runChecks, runStopChecks, isAlreadyHandled, isNoProgressRepeat, finish } = require('../../../hooks/scripts/stop');
+const { runChecks, runStopChecks, isAlreadyHandled, isNoProgressRepeat, finish, findGateBlockReason } = require('../../../hooks/scripts/stop');
+const { REVIEW_AGENT_TYPES } = require('../../../hooks/scripts/lib/review-agents');
 const { makeTempDirectory } = require('./fixtures');
 
 const commands = { lint: 'run lint', typecheck: 'run typecheck', architecture: 'run architecture', test: 'run test' };
@@ -102,19 +103,29 @@ test('SC-10 SC-11 a failing check message carries the warnings, such as an unrea
 
 // Release after a repeated block with no progress.
 const commandBlock = { kind: 'commandFailed', cause: 'command:run test', reason: 'The test command failed (run test).\nboom' };
-const reviewBlock = { kind: 'reviewRoundFailed', cause: 'reviewers:cimosa:reviewer-tests', reason: 'The review round failed for the current diff: cimosa:reviewer-tests' };
-const missingBlock = { kind: 'verdictMissing', cause: 'missing:cimosa:reviewer-tests', reason: 'No verdict for the current diff from: cimosa:reviewer-tests' };
+// The review and verdict blocks are what the gate returns for those verdicts in the state of the tracking, so their cause strings are the real ones.
+const [judge, correctness, testsReviewer] = REVIEW_AGENT_TYPES;
+const gateBlock = (verdictOf) => (tracking) => {
+  for (const agentType of REVIEW_AGENT_TYPES) if (verdictOf[agentType]) state.writeVerdict(tracking.stateDir, tracking.review.hash, agentType, { verdict: verdictOf[agentType] });
+  return findGateBlockReason(tracking, []);
+};
+const sameCommand = () => commandBlock;
+const testsFail = gateBlock({ [judge]: 'PASS', [correctness]: 'PASS', [testsReviewer]: 'FAIL' });
+const correctnessAndTestsFail = gateBlock({ [judge]: 'PASS', [correctness]: 'FAIL', [testsReviewer]: 'FAIL' });
+const allMissing = gateBlock({});
+const judgeOnlyPass = gateBlock({ [judge]: 'PASS' });
 const chain = { stop_hook_active: true };
 const trackingAt = (tracking, hash) => ({ ...tracking, snapshot: { ...tracking.snapshot, hash } });
 
 const sameTwice = [
-  ['RL-01 the same command failing twice on the same diff', commandBlock],
-  ['RL-03 the same reviewers failing twice on the same diff', reviewBlock],
-  ['RL-07 the same missing verdicts twice on the same diff', missingBlock],
+  ['RL-01 the same command failing twice on the same diff', sameCommand],
+  ['RL-03 the same reviewers failing twice on the same diff', testsFail],
+  ['RL-07 the same missing verdicts twice on the same diff', allMissing],
 ];
-for (const [name, block] of sameTwice) {
+for (const [name, blockOf] of sameTwice) {
   test(`${name} releases with a not-validated warning, and a new prompt blocks again`, () => {
     const tracking = makeTracking();
+    const block = blockOf(tracking);
     assert.equal(isNoProgressRepeat(chain, tracking, block), false);
     assert.equal(isNoProgressRepeat(chain, tracking, block), true);
     const released = finish(block, ['a warning'], true);
@@ -122,6 +133,8 @@ for (const [name, block] of sameTwice) {
     assert.match(released.systemMessage, /NOT validated/);
     assert.ok(released.systemMessage.includes(block.reason));
     assert.match(released.systemMessage, /Warning: a warning/);
+    assert.equal(state.isDiffValidated(tracking.stateDir, 'S1'), false);
+    assert.equal(state.readEscapedHash(tracking.stateDir), null);
     assert.equal(isNoProgressRepeat({}, tracking, block), false);
     assert.equal(isNoProgressRepeat({}, tracking, block), false);
   });
@@ -132,16 +145,19 @@ test('RL-02 the first failure always blocks, even when a stop hook is already ac
   assert.equal(finish(commandBlock, [], false).decision, 'block');
 });
 
+const otherCommand = () => ({ ...commandBlock, cause: 'command:run typecheck' });
 const changes = [
-  ['RL-04 the diff changed between two failures of the same command', commandBlock, commandBlock, 'S2'],
-  ['RL-05 a different command fails on the same diff', commandBlock, { ...commandBlock, cause: 'command:run typecheck' }, 'S1'],
-  ['RL-06 a different set of reviewers fails on the same diff', reviewBlock, { ...reviewBlock, cause: 'reviewers:cimosa:reviewer-correctness,cimosa:reviewer-tests' }, 'S1'],
-  ['RL-08 the diff changed between two missing-verdict blocks', missingBlock, missingBlock, 'S2'],
-  ['RL-08 the set of missing verdicts changed on the same diff', missingBlock, { ...missingBlock, cause: 'missing:cimosa:anti-cheat-judge,cimosa:reviewer-tests' }, 'S1'],
+  ['RL-04 the diff changed between two failures of the same command', sameCommand, sameCommand, 'S2'],
+  ['RL-05 a different command fails on the same diff', sameCommand, otherCommand, 'S1'],
+  ['RL-06 a different set of reviewers fails on the same diff', testsFail, correctnessAndTestsFail, 'S1'],
+  ['RL-08 the diff changed between two missing-verdict blocks', allMissing, allMissing, 'S2'],
+  ['RL-08 the set of missing verdicts changed on the same diff', allMissing, judgeOnlyPass, 'S1'],
 ];
-for (const [name, first, second, secondHash] of changes) {
+for (const [name, firstOf, secondOf, secondHash] of changes) {
   test(`${name}: blocks again`, () => {
     const tracking = makeTracking();
+    const first = firstOf(tracking);
+    const second = secondOf(trackingAt(tracking, secondHash));
     assert.equal(isNoProgressRepeat(chain, tracking, first), false);
     assert.equal(isNoProgressRepeat(chain, trackingAt(tracking, secondHash), second), false);
   });

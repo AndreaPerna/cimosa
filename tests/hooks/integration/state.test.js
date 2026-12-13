@@ -42,6 +42,15 @@ test('ST-04 a subfolder resolves to the repository root, for git state, project 
   assert.equal(state.getProjectKey(shared), state.getProjectKey(state.getProjectRoot(shared)));
 });
 
+test('ST-04 the project key is identical for a backslash cwd and the forward-slash toplevel that git really reports', () => {
+  const toplevel = state.getGitState(shared).root;
+  if (process.platform === 'win32') {
+    assert.equal(state.getProjectKey(shared.replace(/\//g, '\\')), state.getProjectKey(toplevel.replace(/\\/g, '/')));
+    assert.equal(state.getProjectKey(shared.replace(/\//g, '\\')), state.getProjectKey(toplevel));
+  }
+  assert.equal(state.getProjectKey(shared), state.getProjectKey(state.getProjectRoot(shared)));
+});
+
 test('ST-05 the git helper uses the given cwd, not the process cwd', () => {
   assert.notEqual(process.cwd(), shared);
   assert.ok(sameDirectory(state.getGitState(shared).root, shared));

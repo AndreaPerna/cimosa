@@ -11,12 +11,15 @@ const makeRepository = () => makeProject({ repo: true });
 
 test('ST-12 a file with more than 2000 changed lines is listed with its counts instead of its hunks', () => {
   const root = makeRepository();
+  // Without a trailing newline the first line changes too: the listing counts one deleted line.
+  fs.writeFileSync(path.join(root, 'a.txt'), 'a');
+  commitAll(root, 'no trailing newline');
   fs.appendFileSync(path.join(root, 'a.txt'), 'TRACKED-LINE\n'.repeat(2001));
   fs.writeFileSync(path.join(root, 'big.txt'), 'UNTRACKED-LINE\n'.repeat(2001));
   fs.writeFileSync(path.join(root, 'small.txt'), 'small\n');
   const { text } = state.getDiffSnapshot(root, null);
   assert.doesNotMatch(text, /TRACKED-LINE|UNTRACKED-LINE/);
-  assert.match(text, /a\.txt: \+2001 -0.*working tree/);
+  assert.match(text, /a\.txt: \+2001 -1 .*working tree/);
   assert.match(text, /big\.txt: \+2001 -0 .*working tree/);
   assert.match(text, /untracked: small\.txt\nsmall\n/);
 });
@@ -63,22 +66,27 @@ test('ST-23 untracked names with leading spaces are read as they are and start o
   assert.match(snapshot.text, /^untracked:  spaced\.txt\nSPACED-CONTENT$/m);
 });
 
-test('ST-25 the diff hash changes when a binary or a sensitive file changes, although the diff text does not show it', () => {
-  const root = makeRepository();
-  fs.writeFileSync(path.join(root, 'image.bin'), Buffer.from([0xff, 0, 0xfe, 0x80]));
-  fs.writeFileSync(path.join(root, '.env'), 'VALUE=0');
-  git(root, 'add', '-f', 'image.bin', '.env');
-  commitAll(root, 'binary and env');
-  const snapshots = [1, 2].map((step) => {
-    fs.writeFileSync(path.join(root, 'image.bin'), Buffer.from([0xff, step, 0xfe, 0x80 + step]));
-    fs.writeFileSync(path.join(root, '.env'), `VALUE=${step}`);
-    return state.getDiffSnapshot(root, null);
+// Each kind changes alone: the other one cannot be what moves the hash.
+const invisibleChanges = {
+  binary: { file: 'image.bin', content: (step) => Buffer.from([0xff, step, 0xfe, 0x80 + step]), shown: /Binary files .* differ/ },
+  sensitive: { file: '.env', content: (step) => `VALUE=${step}`, shown: /1 sensitive files changed/ },
+};
+for (const [kind, { file, content, shown }] of Object.entries(invisibleChanges)) {
+  test(`ST-25 the diff hash changes when a ${kind} file changes alone, although the diff text does not show it`, () => {
+    const root = makeRepository();
+    fs.writeFileSync(path.join(root, file), content(0));
+    git(root, 'add', '-f', file);
+    commitAll(root, kind);
+    const snapshots = [1, 2].map((step) => {
+      fs.writeFileSync(path.join(root, file), content(step));
+      return state.getDiffSnapshot(root, null);
+    });
+    assert.match(snapshots[1].text, shown);
+    assert.doesNotMatch(snapshots[1].text, /VALUE=/);
+    assert.notEqual(snapshots[0].hash, snapshots[1].hash);
+    assert.equal(snapshots[0].isEmpty, false);
   });
-  assert.match(snapshots[1].text, /Binary files .* differ/);
-  assert.doesNotMatch(snapshots[1].text, /VALUE=/);
-  assert.notEqual(snapshots[0].hash, snapshots[1].hash);
-  assert.equal(snapshots[0].isEmpty, false);
-});
+}
 
 test('ST-26 a diff that git cannot compute is reported as failed, not as empty', () => {
   const root = makeRepository();

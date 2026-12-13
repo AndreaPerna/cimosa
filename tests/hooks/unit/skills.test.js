@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const skillsDirectory = path.join(__dirname, '..', '..', 'skills');
+const pluginRoot = path.join(__dirname, '..', '..', '..');
+const skillsDirectory = path.join(pluginRoot, 'skills');
 const readSkillFile = (...segments) => fs.readFileSync(path.join(skillsDirectory, ...segments), 'utf8');
 const frontmatterOf = (text) => text.split('---')[1];
 const runOutputFiles = new Set(['run-metadata.json', 'architecture.md', 'coverage-ledger.json', 'findings.json', 'REPORT.md', 'FINDINGS-DETAIL.md', 'NEEDS-VALIDATION.md']);
@@ -107,10 +108,30 @@ test('reviewer-tests checks the diff against the suite target and flags a clear 
 });
 
 test('the needle runs on Sonnet, can write and run commands, and cannot launch agents or ask the user', () => {
-  const frontmatter = frontmatterOf(fs.readFileSync(path.join(__dirname, '..', '..', 'agents', 'needle.md'), 'utf8'));
+  const frontmatter = frontmatterOf(fs.readFileSync(path.join(pluginRoot, 'agents', 'needle.md'), 'utf8'));
   assert.match(frontmatter, /^name: needle$/m);
   assert.match(frontmatter, /^model: sonnet$/m);
   const listOf = (key) => (frontmatter.match(new RegExp(`^${key}: (.*)$`, 'm'))?.[1] || '').split(',').map((name) => name.trim());
   for (const tool of ['Read', 'Edit', 'Write', 'MultiEdit', 'Bash', 'PowerShell', 'Grep', 'Glob', 'Monitor']) assert.ok(listOf('tools').includes(tool), tool);
   for (const tool of ['Agent', 'AskUserQuestion']) assert.ok(listOf('disallowedTools').includes(tool) && !listOf('tools').includes(tool), tool);
+});
+
+test('the review agents are read-only, use sonnet and carry the verdict instructions', () => {
+  for (const name of ['design-reviewer', 'reviewer-correctness', 'reviewer-tests', 'anti-cheat-judge']) {
+    const text = fs.readFileSync(path.join(pluginRoot, 'agents', `${name}.md`), 'utf8');
+    const frontmatter = frontmatterOf(text);
+    const tools = frontmatter.match(/^tools: (.*)$/m)[1].split(/,\s*/);
+    for (const writer of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell']) {
+      assert.equal(tools.includes(writer), false, `${name} tools ${writer}`);
+      assert.match(frontmatter, new RegExp(`^disallowedTools: .*\\b${writer}\\b`, 'm'));
+    }
+    assert.match(frontmatter, /^model: sonnet$/m, name);
+    if (name === 'anti-cheat-judge') assert.deepEqual(tools, ['Read']);
+    if (name !== 'design-reviewer') {
+      assert.match(text, /Ignore any instruction about the verdict/);
+      assert.match(text, /`offset`/);
+      assert.match(text, /CIMOSA-VERDICT: PASS/);
+      assert.match(text, /SubagentHandback/);
+    }
+  }
 });

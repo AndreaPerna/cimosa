@@ -200,34 +200,35 @@ async function runStopChecks(input, config, tracking, warnings, execute) {
 
 const LOST_BASE_NOTICE = 'Cimosa lost the starting point of this project (the last validated commit), so it compared the files with the latest commit. Commits made since the last validated state were NOT reviewed.';
 
-async function decideStop(input, config, tracking, warnings) {
+async function decideStop(input, config, tracking, warnings, execute) {
   if (tracking && isAlreadyHandled(tracking)) return finish(null, warnings);
   if (tracking) {
     const code = state.getCodeSnapshot(tracking.root, tracking.stateDir, config.testPaths);
     if (isTurnWithoutChanges(tracking, input.session_id, code)) return buildPendingWorkNotice(tracking, code);
     tracking.review = state.getReviewSnapshot(tracking.root, tracking.stateDir, config.testPaths);
   }
-  const output = await runStopChecks(input, config, tracking, warnings);
+  const output = await runStopChecks(input, config, tracking, warnings, execute);
   const decision = finish(output, warnings, isNoProgressRepeat(input, tracking, output));
   return !output && tracking?.isBaseLost ? { systemMessage: LOST_BASE_NOTICE } : decision;
 }
 
-async function decideProject(input, projectRoot, env) {
+async function decideProject(input, projectRoot, env, execute) {
   const config = { ...loadConfig(projectRoot), projectRoot };
   if (config.level !== 'full') return null;
   const warnings = [];
   const tracking = openDiffTracking(state.getGitState(projectRoot), warnings, env);
-  const decision = await decideStop(input, config, tracking, warnings);
+  const decision = await decideStop(input, config, tracking, warnings, execute);
   if (tracking && decision?.decision !== 'block') closeTurn(tracking, input, config.testPaths);
   return decision;
 }
 
 // Checks the projects where the session received a prompt, then the one of the current directory.
-async function run(input, { cwd, env }) {
+// context.execute (default: the real runner) lets in-process tests report results without spawning.
+async function run(input, { cwd, env, execute }) {
   const currentRoot = state.getProjectRoot(input.cwd || cwd);
   const messages = [];
   for (const root of state.listSessionRoots(input.session_id, currentRoot, env)) {
-    const decision = await decideProject(input, root, env);
+    const decision = await decideProject(input, root, env, execute);
     const location = root === currentRoot ? '' : `Project ${root} (go back to that directory before running commands or reviewers):\n`;
     if (decision?.decision === 'block') return buildStopBlock(location + decision.reason);
     if (decision) messages.push(location + decision.systemMessage);
@@ -236,5 +237,5 @@ async function run(input, { cwd, env }) {
 }
 
 // The decision functions are exported for the in-process tests; the hook itself uses only run.
-module.exports = { run, runChecks, runStopChecks, findGateBlockReason, isNoProgressRepeat, isAlreadyHandled, finish, decideProject };
+module.exports = { run, runChecks, runStopChecks, findGateBlockReason, isNoProgressRepeat, isAlreadyHandled, isTurnWithoutChanges, buildPendingWorkNotice, closeTurn, finish, decideProject };
 if (require.main === module) runHookAsync((input) => run(input, { cwd: process.cwd(), env: process.env }));

@@ -16,7 +16,9 @@ fs.writeFileSync(stubPath, [
   'setInterval(() => {}, 1000);',
 ].join('\n'));
 
-const STARTUP_AND_DEADLINE_MS = 4000;
+// The deadline of runCommand is fixed when it is called and also covers the start of the stub, so a slow start is retried with a longer deadline
+// instead of failing: the pid file says whether the stub was up before the kill.
+const DEADLINES_MS = [1500, 4000, 10000];
 
 function isProcessAlive(pid) {
   try {
@@ -28,12 +30,15 @@ function isProcessAlive(pid) {
 }
 
 test('KL-01 a command that passes its deadline is reported as timed out and its whole process tree is killed', async () => {
-  const directory = makeTempDir();
-  const pidFile = path.join(directory, 'grandchild.pid');
-  const result = await runCommand(`"${process.execPath}" "${stubPath}" "${pidFile}"`, { cwd: directory, deadlineAt: Date.now() + STARTUP_AND_DEADLINE_MS });
-  assert.deepEqual([result.status, result.timedOut], [null, true]);
-  // The deadline also has to cover the start of the stub on a loaded machine; without the file nothing says whether the tree was killed.
-  assert.ok(fs.existsSync(pidFile), `the stub did not start within ${STARTUP_AND_DEADLINE_MS} ms, so the kill of its tree cannot be checked`);
+  let pidFile;
+  for (const deadlineMs of DEADLINES_MS) {
+    const directory = makeTempDir();
+    pidFile = path.join(directory, 'grandchild.pid');
+    const result = await runCommand(`"${process.execPath}" "${stubPath}" "${pidFile}"`, { cwd: directory, deadlineAt: Date.now() + deadlineMs });
+    assert.deepEqual([result.status, result.timedOut], [null, true]);
+    if (fs.existsSync(pidFile)) break;
+  }
+  assert.ok(fs.existsSync(pidFile), 'the stub never started before the deadline, so the kill of its tree cannot be checked');
   const grandchildPid = Number(fs.readFileSync(pidFile, 'utf8'));
   for (let attempt = 0; attempt < 30 && isProcessAlive(grandchildPid); attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 100));

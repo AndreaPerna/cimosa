@@ -62,12 +62,13 @@ function getStateRoot(workingDirectory, env) {
   return dataDirectory ? toComparablePath(workingDirectory, path.join(dataDirectory, 'state')) : null;
 }
 
+// projectRoot below is a function: the git lookup runs only when a decision needs it.
 function isFullLevel(projectRoot) {
-  return loadConfig(projectRoot).level === 'full';
+  return loadConfig(projectRoot()).level === 'full';
 }
 
 function isDiffFileOfProject(target, workingDirectory, env, projectRoot) {
-  const { dir } = resolveStateDir(projectRoot, env);
+  const { dir } = resolveStateDir(projectRoot(), env);
   if (!dir) return false;
   const diffsDirectory = toComparablePath(workingDirectory, getDiffsDir(dir));
   return path.posix.dirname(target) === diffsDirectory && target.endsWith('.diff');
@@ -85,8 +86,8 @@ function isAllowedDiffRead(input, targets, workingDirectory, env, projectRoot) {
 // The main session (no agent_type) edits only documents, exempt config files and files outside the project: the needle writes the rest.
 function isMainSessionDenied(input, paths, workingDirectory, projectRoot) {
   if (typeof input.agent_type === 'string') return false;
-  const root = toComparablePath(workingDirectory, projectRoot);
-  const { testPaths } = loadConfig(projectRoot);
+  const root = toComparablePath(workingDirectory, projectRoot());
+  const { testPaths } = loadConfig(projectRoot());
   return paths.some((target) => isInside(root, target)
     && !isReviewExempt({ file: target.slice(root.length + 1), oldMode: '100644', newMode: '100644' }, testPaths));
 }
@@ -120,7 +121,8 @@ function run(input, context) {
   if (pathInputs.length === 0 && globs.length === 0 && input.tool_name !== 'Grep') return null;
   const workingDirectory = input.cwd || context.cwd;
   // context.projectRoot lets in-process tests skip the git lookup.
-  const projectRoot = context.projectRoot || getProjectRoot(workingDirectory);
+  let root = context.projectRoot;
+  const projectRoot = () => (root ??= getProjectRoot(workingDirectory));
   const targets = pathInputs.map((value) => toComparablePath(workingDirectory, value));
   if ([...pathInputs, ...targets].some(isSensitivePath) || globs.some(isSensitiveGlob)) return buildPreToolUseDeny('Sensitive files (.env, keys, credentials, .git) cannot be accessed.');
 

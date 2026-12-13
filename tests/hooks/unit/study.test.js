@@ -4,9 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const { parseStudy, renderPage, openerFor, deleteOldStudies } = require('../../skills/study/study');
-const { openerFor: previewOpenerFor } = require('../../skills/plan-workflow/preview');
+const { parseStudy, renderPage, openerFor, deleteOldStudies } = require('../../../skills/study/study');
+const { openerFor: previewOpenerFor } = require('../../../skills/plan-workflow/preview');
 
 const example = `# Study: Payment flow
 Scope: codebase src/payments
@@ -178,7 +177,7 @@ test('a chapter with 60 inside links and some links across chapters still parses
 });
 
 // S2: the page
-const skillsDir = path.join(__dirname, '..', '..', 'skills');
+const skillsDir = path.join(__dirname, '..', '..', '..', 'skills');
 const studyHtml = fs.readFileSync(path.join(skillsDir, 'study', 'study.html'), 'utf8');
 const planHtml = fs.readFileSync(path.join(skillsDir, 'plan-workflow', 'preview.html'), 'utf8');
 const policyOf = (html) => /<meta http-equiv="Content-Security-Policy" content="[^"]*">/.exec(html)?.[0];
@@ -217,53 +216,6 @@ test('the page copies "Study: " first, one line per question, and never links So
   assert.match(studyHtml, /\[`Study: \$\{study\.studyPath\}`/);
   assert.match(studyHtml, /replace\(\/\\s\*\\n\\s\*\/g, ' '\)/);
   assert.doesNotMatch(studyHtml, /createElement\('a'\)|el\('a'|<a[\s>]|\.href\b|href/);
-});
-
-// S3: the command line
-const studyJs = path.join(skillsDir, 'study', 'study.js');
-const makeProject = (text = example) => {
-  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-study-project-'));
-  fs.mkdirSync(path.join(project, 'docs'));
-  fs.writeFileSync(path.join(project, 'docs', 'study.md'), text);
-  return project;
-};
-const runCli = (project, ...args) => {
-  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'cimosa-study-tmp-'));
-  const env = { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary };
-  const result = spawnSync(process.execPath, [studyJs, ...args], { cwd: project, encoding: 'utf8', env });
-  result.temporary = temporary;
-  return result;
-};
-
-test('the CLI writes the page, prints its path and puts the study path in the data', () => {
-  const project = makeProject();
-  const result = runCli(project, path.join('docs', 'study.md'), '--no-open');
-  assert.equal(result.status, 0, result.stderr);
-  const page = /^Study page: (.+)\r?\n$/.exec(result.stdout)[1];
-  try {
-    assert.match(path.basename(path.dirname(page)), /^cimosa-study-/);
-    const html = fs.readFileSync(page, 'utf8');
-    assert.match(html, /Payment flow/);
-    assert.match(html, /"studyPath":"docs[\\/]+study\.md"/);
-  } finally {
-    fs.rmSync(result.temporary, { recursive: true, force: true });
-    fs.rmSync(project, { recursive: true, force: true });
-  }
-  assert.ok(page.startsWith(result.temporary), 'the page goes to the throwaway folder');
-});
-
-test('the CLI prints the error and exits 1', () => {
-  const project = makeProject('# Study: X\n## Areas\n- **A1 A** a.\n');
-  const bad = runCli(project, path.join('docs', 'study.md'), '--no-open');
-  const missing = runCli(project);
-  fs.rmSync(project, { recursive: true, force: true });
-  fs.rmSync(bad.temporary, { recursive: true, force: true });
-  fs.rmSync(missing.temporary, { recursive: true, force: true });
-  assert.equal(bad.status, 1);
-  assert.match(bad.stderr, /^Study page not made: line 3: A1 must look like/);
-  assert.equal(bad.stdout, '');
-  assert.equal(missing.status, 1);
-  assert.match(missing.stderr, /^Study page not made: give the path of study\.md/);
 });
 
 test('deleteOldStudies removes old cimosa-study-* folders only', () => {

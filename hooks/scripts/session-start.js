@@ -90,9 +90,10 @@ function buildContext(level, testShape, warnings, recommendation) {
   return lines.join('\n').slice(0, MAX_CONTEXT_LENGTH);
 }
 
-function run(input, { cwd, env }) {
+// context.projectRoot lets in-process tests skip the git lookup of the project root.
+function run(input, { cwd, env, projectRoot: knownRoot }) {
   const workingDirectory = input.cwd || cwd;
-  const projectRoot = state.getProjectRoot(workingDirectory);
+  const projectRoot = knownRoot || state.getProjectRoot(workingDirectory);
   const config = loadConfig(projectRoot);
   const warnings = [...config.warnings];
   const setupWarnings = initializeBaseShaSafely(workingDirectory, env);

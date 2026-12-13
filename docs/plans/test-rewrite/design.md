@@ -40,6 +40,8 @@ The test calls the existing runner in process with a short timeout argument and 
 
 One `tests/hooks/helpers.js` with the temp directory and git repo helpers, used only by `integration/` and `smoke/`.
 
+Order-dependent files: `integration/stop-git.test.js` and `integration/stop-review.test.js` (its GT-15 to GT-14 sequence) advance one shared repository through their tests, which run in the order written (node:test runs the tests of one file in order). Each says so in its header, and a later test asserts that the earlier one finished. The other files that share a repository (turn-start*) reset it per test with `makeScoper`.
+
 ## Coverage (D7)
 
 `coverage.md` is written in S1. Each step fills the owning test of its rows; an old test is deleted only when every row it covered has an owner.

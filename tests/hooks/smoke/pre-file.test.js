@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeProject, runScript } = require('../helpers');
+const { makeProject, makeEnv, runScript } = require('../helpers');
 
 const cwd = makeProject({ config: { level: 'lite' } });
 
@@ -24,6 +24,15 @@ test('pre-file started from a subfolder of the project finds the project root th
   const result = runScript('pre-file', { cwd: subfolder, tool_name: 'Write', agent_type: 'cimosa:needle', tool_input: { file_path: path.join(root, '.claude', 'settings.json') } }, { cwd: subfolder });
   assert.equal(result.status, 0);
   assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, 'ask');
+});
+
+// PF-07/08/09/23: the wrapper hands process.env to the check, so the plugin data directory is known to the real hook.
+test('the real pre-file wrapper passes its environment: a write to the state directory is denied', () => {
+  const env = makeEnv();
+  const target = path.join(env.CLAUDE_PLUGIN_DATA, 'state', 'x', 'base-sha');
+  const result = runScript('pre-file', { cwd, tool_name: 'Write', tool_input: { file_path: target } }, { cwd, env });
+  assert.equal(result.status, 0);
+  assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, 'deny');
 });
 
 test('pre-file is silent with exit 0 for an ordinary file', () => {

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const state = require('../../../hooks/scripts/lib/state');
 const { recordVerdict } = require('../../../hooks/scripts/lib/verdicts');
-const { makeProject, makeEnv, runScript, assertNoDecision } = require('../helpers');
+const { makeProject, makeEnv, runScript, assertNoDecision, SILENT_INPUTS } = require('../helpers');
 
 // Each test builds its own project, so no test depends on the state another one leaves.
 function setup() {
@@ -28,7 +28,7 @@ test('subagent-stop records the verdict of the final message and prints nothing,
 
 test('subagent-stop is silent with exit 0 on unreadable input', () => {
   const { root, env } = setup();
-  for (const input of ['', 'not json', 'null', '42']) assertNoDecision(runScript('subagent-stop', input, { cwd: root, env }), JSON.stringify(input));
+  for (const input of SILENT_INPUTS) assertNoDecision(runScript('subagent-stop', input, { cwd: root, env }), JSON.stringify(input));
 });
 
 test('subagent-stop swallows a crash of its body: exit 0, no output, no verdict recorded', () => {

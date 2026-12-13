@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { run } = require('../../../hooks/scripts/stop');
-const { makeProject, makeEnv, runScript, seedBaseSha, assertNoDecision } = require('../helpers');
+const { makeProject, makeEnv, runScript, seedBaseSha, assertNoDecision, SILENT_INPUTS } = require('../helpers');
 
 const root = makeProject({ config: { level: 'full', commands: { lint: 'node -e "process.exit(1)"' } }, repo: true });
 const env = makeEnv();
@@ -26,7 +26,7 @@ test('stop is silent with exit 0 when the level is not full', () => {
 });
 
 test('stop is silent with exit 0 on unreadable input', () => {
-  for (const input of ['', 'not json', 'null', '42']) assertNoDecision(runScript('stop', input, { cwd: lite, env }), JSON.stringify(input));
+  for (const input of SILENT_INPUTS) assertNoDecision(runScript('stop', input, { cwd: lite, env }), JSON.stringify(input));
 });
 
 // The input is invalid (cwd is a number): run rejects, and the wrapper must turn that into silence, not a block.
