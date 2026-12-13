@@ -56,9 +56,10 @@ function closeTurn({ root, stateDir }, input, testPaths) {
   state.writeTurn(stateDir, input.session_id, { hash: code?.hash ?? null, isOpen: false });
 }
 
-async function runChecks(commands, root) {
+// execute is a parameter so the tests can report results without spawning.
+async function runChecks(commands, root, execute = runCommand) {
   for (const name of CHECK_NAMES.filter((checkName) => commands[checkName])) {
-    const result = await runCommand(commands[name], { cwd: root });
+    const result = await execute(commands[name], { cwd: root });
     const blockCause = `command:${commands[name]}`;
     if (result.status !== 0) {
       return { blockReason: `The ${name} command failed (${commands[name]}).\n${tailLines(result.output, OUTPUT_TAIL_LINES)}`, blockKind: COMMAND_FAILED, blockCause };
@@ -167,10 +168,10 @@ function finish(output, warnings, isRelease = false) {
 const MAX_CHECK_RUNS = 2;
 
 // Files can change while the checks run (a fixer, a snapshot, a subagent): the checks run once more on the result, and the review applies to it.
-async function runChecksOnStableFiles(config, tracking, warnings) {
+async function runChecksOnStableFiles(config, tracking, warnings, execute) {
   const root = tracking?.root || config.projectRoot;
   for (let run = 1; ; run += 1) {
-    const result = await runChecks(config.commands, root);
+    const result = await runChecks(config.commands, root, execute);
     if (result.blockReason || !tracking) return result;
     const hashBeforeRun = tracking.snapshot.hash;
     Object.assign(tracking, state.takeDiffSnapshot(root, tracking.stateDir), { review: state.getReviewSnapshot(root, tracking.stateDir, config.testPaths) });
@@ -182,12 +183,12 @@ async function runChecksOnStableFiles(config, tracking, warnings) {
   }
 }
 
-async function runStopChecks(input, config, tracking, warnings) {
+async function runStopChecks(input, config, tracking, warnings, execute) {
   if (tracking?.snapshot.isFailed) {
     return { reason: 'git cannot compute the changes of this project, so they cannot be checked or reviewed. Run git diff to see the error and fix its cause.', kind: COMMAND_FAILED, cause: 'git diff' };
   }
   if (!tracking || !isTrusted(tracking) || !state.areChecksGreen(tracking.stateDir, tracking.snapshot.hash)) {
-    const { blockReason, blockKind, blockCause } = await runChecksOnStableFiles(config, tracking, warnings);
+    const { blockReason, blockKind, blockCause } = await runChecksOnStableFiles(config, tracking, warnings, execute);
     if (blockReason) return { reason: blockReason, kind: blockKind, cause: blockCause };
     if (tracking) state.markChecksGreen(tracking.stateDir, tracking.snapshot.hash);
   }
@@ -234,5 +235,6 @@ async function run(input, { cwd, env }) {
   return messages.length > 0 ? { systemMessage: messages.join('\n') } : null;
 }
 
-module.exports = { run };
+// The decision functions are exported for the in-process tests; the hook itself uses only run.
+module.exports = { run, runChecks, runStopChecks, findGateBlockReason, isNoProgressRepeat, isAlreadyHandled, finish, decideProject };
 if (require.main === module) runHookAsync((input) => run(input, { cwd: process.cwd(), env: process.env }));

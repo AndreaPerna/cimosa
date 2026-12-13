@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+// The cleanup duplicates helpers.js on purpose: a unit test must not load it, because it spawns processes.
 const tempDirs = [];
 process.on('exit', () => {
   for (const dir of tempDirs) {

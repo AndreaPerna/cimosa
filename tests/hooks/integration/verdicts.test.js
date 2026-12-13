@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const state = require('../../../hooks/scripts/lib/state');
 const { recordVerdict } = require('../../../hooks/scripts/lib/verdicts');
+const { findGateBlockReason } = require('../../../hooks/scripts/stop');
+const { REVIEW_AGENT_TYPES } = require('../../../hooks/scripts/lib/review-agents');
 const { makeTempDir, makeProject } = require('../helpers');
 
 const judge = 'cimosa:anti-cheat-judge';
@@ -75,5 +77,27 @@ test('VD-07 records nothing at the lite level or outside a repository', () => {
   assert.equal(fs.existsSync(path.join(lite.stateDir, 'verdicts')), false);
 
   const outside = makeTempDir();
-  recordVerdict({ agent_id: 'a5', agent_type: judge }, 'CIMOSA-VERDICT: PASS', { cwd: outside, env: { CLAUDE_PLUGIN_DATA: makeTempDir() } });
+  const dataDir = makeTempDir();
+  recordVerdict({ agent_id: 'a5', agent_type: judge }, 'CIMOSA-VERDICT: PASS', { cwd: outside, env: { CLAUDE_PLUGIN_DATA: dataDir } });
+  assert.deepEqual(fs.readdirSync(dataDir), []);
+});
+
+test('VD-04 records the verdict of a delivered report, PASS or FAIL, under the hash saved at start', () => {
+  for (const verdict of ['PASS', 'FAIL']) {
+    const c = makeCase();
+    c.start('h1');
+    c.record('h1', `Report.\nCIMOSA-VERDICT: ${verdict}`);
+    assert.equal(c.verdict(), verdict);
+  }
+});
+
+test('GT-09 the gate counts verdicts delivered only through the handback, and not those for an older diff', () => {
+  const c = makeCase();
+  REVIEW_AGENT_TYPES.forEach((agentType, index) => {
+    c.start(`h${index}`);
+    c.record(`h${index}`, 'Fine.\nCIMOSA-VERDICT: PASS', { agent_type: agentType });
+  });
+  const tracking = (hash) => ({ stateDir: c.stateDir, review: { hash, isEmpty: false }, snapshot: { hash } });
+  assert.equal(findGateBlockReason(tracking(c.startHash), []), null);
+  assert.match(findGateBlockReason(tracking('newer-hash'), []).reason, /^No verdict/);
 });

@@ -115,6 +115,7 @@ test('ST-16 sensitive files never appear in the diff; the count of changed sensi
 test('ST-20 git is never run from the project directory', { skip: process.platform !== 'win32' }, () => {
   const root = makeRepository();
   fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'whoami.exe'), path.join(root, 'git.exe'));
+  // Changing process.env is safe: node:test runs the tests of a file one after the other.
   const previous = process.env.NoDefaultCurrentDirectoryInExePath;
   delete process.env.NoDefaultCurrentDirectoryInExePath;
   try {

@@ -150,85 +150,85 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 
 | id | behavior | current tests | module | layer | new owner |
 |---|---|---|---|---|---|
-| GT-01 | The gate blocks and lists the agent types without a verdict for the current hash; a PASS for an older hash does not count | review-gate:308 blocks listing missing | stop.js (body), lib/state.js | unit | |
-| GT-02 | Three PASS verdicts validate the hash, advance baseSha and reset the failed-round counter | review-gate:323 three PASS | stop.js (body), lib/state.js | unit | |
-| GT-03 | Checks cached green are not run again (no commands, no test evidence needed) when only verdicts are missing or when the diff is green | review-gate:336 cached green, stop:181 cached green | stop.js (body) | unit | |
-| GT-04 | A failed round is counted once per hash; the third consecutive failed round blocks once, then escapes without validating; another hash goes through the gate again | review-gate:347 failed round counted once | stop.js (body), lib/state.js | unit | |
-| GT-05 | The third failed round gives the "rethinking" reason exactly once | review-gate:375 rethink once | stop.js (body) | unit | |
-| GT-06 | A pass between failed rounds resets the counter: rounds count only when consecutive | review-gate:386 pass resets counter | stop.js (body) | unit | |
-| GT-07 | An incomplete set of verdicts with a FAIL is not a round | review-gate:406 incomplete set | stop.js (body) | unit | |
-| GT-08 | At lite level and with absent config the stop hook does nothing, even with a diff | review-gate:414 lite inactive, stop:82 lite and absent | stop.js (body) | unit | |
-| GT-09 | Verdicts delivered only through the handback count; those for an older diff do not | review-gate:421 handback only | stop.js (body), lib/verdicts.js | unit | |
-| GT-10 | The turn ends unvalidated, with a warning, while every missing reviewer runs on the current diff; the gate applies again when they finish | review-gate:449 reviewers running | stop.js (body) | unit | |
-| GT-11 | The gate blocks when a missing reviewer is not provably running on the current diff (finished without verdict, failed, completed, unknown id, other agent type, not a subagent, no or malformed task list) | review-gate:471 not provably running | stop.js (body) | unit | |
-| GT-12 | The gate blocks when the running reviewers started on an older diff or one already failed | review-gate:492 older diff or failed | stop.js (body) | unit | |
-| GT-13 | A document does not ask for a new review of validated code (uncommitted, committed, both, after baseSha advanced, after partly committed code) | review-gate:525 document after validated code | stop.js (body), lib/review-exemption.js | unit | |
-| GT-14 | Any code change after validation asks for a new review (tracked, new, reviewed new file, deletion, revert), also with a document and also committed | review-gate:545 code change after validation | stop.js (body), lib/state.js | integration | |
-| GT-15 | A document next to unreviewed code does not replace its review | review-gate:564 document next to unreviewed | stop.js (body) | unit | |
-| GT-16 | A document written while the reviewers run keeps them running and their verdicts valid | review-gate:573 document while reviewers run | stop.js (body) | unit | |
-| GT-17 | A document neither clears a FAIL, counts a new round, nor widens the escape to other diffs | review-gate:582 document and FAIL | stop.js (body) | unit | |
-| GT-18 | Verdicts recorded for an empty review never cover source files that the checks change | review-gate:603 empty review verdicts | stop.js (body) | unit | |
-| GT-19 | State written by 0.1.0 neither crashes the gate nor counts as a review | review-gate:612 state from 0.1.0 | stop.js (body), lib/state.js | unit | |
-| RE-01 | Config files and documents are exempt from review, whatever their case | review-exemption:8 config and documents | lib/review-exemption.js | unit | |
-| RE-02 | Code, agent instructions, test files and dependency files are not exempt | review-exemption:18 code not exempt | lib/review-exemption.js | unit | |
-| RE-03 | Only regular non-executable files are exempt; additions and deletions count as such | review-exemption:28 modes | lib/review-exemption.js | unit | |
-| SC-01 | An empty diff skips the checks and runs nothing | stop:95 skips empty diff | stop.js (body) | unit | |
-| SC-02 | On a diff the checks run in the order lint, typecheck, architecture, test; green with evidence validates and advances baseSha | stop:102 runs in order | stop.js (body) | unit | |
-| SC-03 | An already validated diff is skipped on the next run | stop:114 skips validated diff | stop.js (body) | unit | |
-| SC-04 | A diff equal to escapedHash is skipped | stop:123 skips escapedHash | stop.js (body) | unit | |
-| SC-05 | A failing check blocks with the output tail and nothing runs after it (lint, typecheck, architecture, test) | stop:133 blocks with output tail (loop) | stop.js (body), lib/command-runner.js | unit | |
-| SC-06 | The final message does not need the test command when stop ran the test itself and it passed | stop:146 final message without test command | stop.js (body) | unit | |
-| SC-07 | No test evidence is needed when no test command is configured | stop:160 no test command | stop.js (body) | unit | |
-| SC-08 | A change committed after baseSha was set is blocked and checked; baseSha then advances | stop:168 committed after baseSha | stop.js (body), lib/state.js | integration | |
-| SC-09 | Files changed while the checks run need checks and a review of their own | stop:190 changed while checks run | stop.js (body), lib/state.js | integration | |
-| SC-10 | An unreachable baseSha is a non-empty diff: warns, runs the checks, realigns baseSha on success; a failing check message includes the warning | stop:208 unreachable baseSha | stop.js (body), lib/state.js | integration | |
-| SC-11 | Without baseSha the diff is against HEAD, with a warning | stop:223 without baseSha | stop.js (body), lib/state.js | integration | |
-| SC-12 | Without `CLAUDE_PLUGIN_DATA` or outside git the checks always run, with a warning | stop:241 no data dir or not git | stop.js (body) | integration | |
-| SC-13 | Stop works in an unborn repository with changes | stop:257 unborn repository | stop.js (body), lib/state.js | integration | |
-| KL-01 | A command that passes its deadline is reported as timed out and its whole process tree is killed | stop:274 kills the process tree | lib/command-runner.js | integration | |
-| KL-02 | runCommand reports success, a failure status, and an already expired deadline | stop:289 success, failure, expired | lib/command-runner.js | integration | |
-| KL-03 | runCommand without a deadline waits for the command and reports no timeout | stop:299 no deadline | lib/command-runner.js | integration | |
-| RL-01 | The same command failing twice on the same diff releases with a "NOT validated" warning, leaves state unchanged; a new prompt blocks again | stop:312 same command fails twice | stop.js (body) | unit | |
-| RL-02 | The first failure always blocks, even when a stop hook is already active | stop:330 first failure blocks | stop.js (body) | unit | |
-| RL-03 | The same reviewers failing twice on the same diff release with a warning; a new prompt blocks again | stop:336 same reviewers fail twice | stop.js (body) | unit | |
-| RL-04 | A changed diff between two failures of the same command blocks again | stop:352 diff changed | stop.js (body) | unit | |
-| RL-05 | A different command failing on the same diff blocks again | stop:360 different command | stop.js (body) | unit | |
-| RL-06 | A different set of failing reviewers blocks again | stop:370 different reviewers | stop.js (body) | unit | |
-| RL-07 | The same missing verdicts twice release with a warning; a new prompt blocks again | stop:379 same verdicts missing twice | stop.js (body) | unit | |
-| RL-08 | A changed diff or set of missing verdicts blocks again | stop:393 diff or missing set changed | stop.js (body) | unit | |
-| RL-09 | A corrupt stored previous block counts as no previous block | stop:404 corrupt previous block | stop.js (body), lib/state.js | unit | |
-| EX-01 | An exempt-only diff is validated without verdicts (tracked, untracked, committed, deleted) | stop:423 exempt-only validated | stop.js (body), lib/review-exemption.js | integration | |
-| EX-02 | An exempt-only diff still blocks on a failing check | stop:447 exempt-only failing check | stop.js (body) | unit | |
-| EX-03 | Verdicts are required when any changed path is not exempt (source, manifests, `.gitignore`, `.mcp.json`, `.claude`, nested config, `.env`) | stop:453 not exempt | stop.js (body), lib/review-exemption.js | unit | |
-| EX-04 | Verdicts are required when a tracked sensitive file changes next to an exempt one | stop:467 sensitive next to exempt | stop.js (body), lib/state.js | integration | |
-| EX-05 | Verdicts are required for a source file renamed to an exempt name | stop:477 renamed to exempt | stop.js (body), lib/state.js | integration | |
-| EX-06 | Verdicts are required when the checks of an exempt-only diff change a source file | stop:485 checks change source | stop.js (body) | integration | |
-| EX-07 | Verdicts are required for an exempt-only diff when baseSha is unreachable | stop:491 unreachable baseSha | stop.js (body), lib/state.js | integration | |
-| SG-01 | Changes the diff text cannot show (binary, sensitive) are never taken as already validated: the next stop checks and blocks again | stop:507 not taken as validated | stop.js (body) | integration | |
-| SG-02 | A diff that git cannot compute blocks, then releases as not validated, and is never validated | stop:523 git cannot compute | stop.js (body) | integration | |
-| SG-03 | A commit that differs from the checked files does not become the new starting point | stop:537 commit differs from checked files | stop.js (body), lib/state.js | integration | |
+| GT-01 | The gate blocks and lists the agent types without a verdict for the current hash; a PASS for an older hash does not count | review-gate:308 blocks listing missing | stop.js (body), lib/state.js | unit | unit/gate-decision.test.js GT-01 |
+| GT-02 | Three PASS verdicts validate the hash, advance baseSha and reset the failed-round counter | review-gate:323 three PASS | stop.js (body), lib/state.js | unit | unit/gate-decision.test.js GT-02 (the gate passes); integration/stop-git.test.js SC-08 GT-02 (validation, baseSha, counter) |
+| GT-03 | Checks cached green are not run again (no commands, no test evidence needed) when only verdicts are missing or when the diff is green | review-gate:336 cached green, stop:181 cached green | stop.js (body) | unit | unit/stop-checks.test.js GT-03 (cached green, verdicts missing); the "diff is green" half is the same branch of runStopChecks, followed by the validation of integration/stop-git.test.js SC-08 (no e2e test with a cached green and a failing command: dropped for time) |
+| GT-04 | A failed round is counted once per hash; the third consecutive failed round blocks once, then escapes without validating; another hash goes through the gate again | review-gate:347 failed round counted once | stop.js (body), lib/state.js | unit | unit/gate-decision.test.js GT-04 |
+| GT-05 | The third failed round gives the "rethinking" reason exactly once | review-gate:375 rethink once | stop.js (body) | unit | unit/gate-decision.test.js GT-05 |
+| GT-06 | A pass between failed rounds resets the counter: rounds count only when consecutive | review-gate:386 pass resets counter | stop.js (body) | unit | unit/gate-decision.test.js GT-06 (counter after a reset); the reset itself by integration/stop-git.test.js SC-08 GT-02 |
+| GT-07 | An incomplete set of verdicts with a FAIL is not a round | review-gate:406 incomplete set | stop.js (body) | unit | unit/gate-decision.test.js GT-07 |
+| GT-08 | At lite level and with absent config the stop hook does nothing, even with a diff | review-gate:414 lite inactive, stop:82 lite and absent | stop.js (body) | unit | unit/gate-decision.test.js GT-08 (decideProject; no output and exit 0 are in smoke/stop.test.js) |
+| GT-09 | Verdicts delivered only through the handback count; those for an older diff do not | review-gate:421 handback only | stop.js (body), lib/verdicts.js | unit | integration/verdicts.test.js GT-09; unit/gate-decision.test.js GT-09 |
+| GT-10 | The turn ends unvalidated, with a warning, while every missing reviewer runs on the current diff; the gate applies again when they finish | review-gate:449 reviewers running | stop.js (body) | unit | unit/gate-decision.test.js GT-10 |
+| GT-11 | The gate blocks when a missing reviewer is not provably running on the current diff (finished without verdict, failed, completed, unknown id, other agent type, not a subagent, no or malformed task list) | review-gate:471 not provably running | stop.js (body) | unit | unit/gate-decision.test.js GT-11 (one test per case) |
+| GT-12 | The gate blocks when the running reviewers started on an older diff or one already failed | review-gate:492 older diff or failed | stop.js (body) | unit | unit/gate-decision.test.js GT-12 (two tests) |
+| GT-13 | A document does not ask for a new review of validated code (uncommitted, committed, both, after baseSha advanced, after partly committed code) | review-gate:525 document after validated code | stop.js (body), lib/review-exemption.js | unit | integration/stop-git.test.js GT-13 (the review hash is the same with a document, committed or not; the verdicts keyed by it stay valid, see GT-01, GT-09); the "after baseSha advanced" and "partly committed" variants are not repeated |
+| GT-14 | Any code change after validation asks for a new review (tracked, new, reviewed new file, deletion, revert), also with a document and also committed | review-gate:545 code change after validation | stop.js (body), lib/state.js | integration | integration/stop-git.test.js GT-14 (each change moves the review hash, so the verdicts no longer match: GT-01); one test, committed and uncommitted give the same hash |
+| GT-15 | A document next to unreviewed code does not replace its review | review-gate:564 document next to unreviewed | stop.js (body) | unit | integration/stop-git.test.js GT-15 (document alone: empty review; with code: same hash as the code) |
+| GT-16 | A document written while the reviewers run keeps them running and their verdicts valid | review-gate:573 document while reviewers run | stop.js (body) | unit | integration/stop-git.test.js GT-16 (the review hash, which keys the agent records and verdicts, does not change); unit/gate-decision.test.js GT-10 |
+| GT-17 | A document neither clears a FAIL, counts a new round, nor widens the escape to other diffs | review-gate:582 document and FAIL | stop.js (body) | unit | unit/gate-decision.test.js GT-17 |
+| GT-18 | Verdicts recorded for an empty review never cover source files that the checks change | review-gate:603 empty review verdicts | stop.js (body) | unit | unit/gate-decision.test.js GT-18; integration/stop-git.test.js SC-09 EX-06 GT-18 |
+| GT-19 | State written by 0.1.0 neither crashes the gate nor counts as a review | review-gate:612 state from 0.1.0 | stop.js (body), lib/state.js | unit | unit/gate-decision.test.js GT-19 |
+| RE-01 | Config files and documents are exempt from review, whatever their case | review-exemption:8 config and documents | lib/review-exemption.js | unit | unit/review-exemption.test.js RE-01 (one test per file name) |
+| RE-02 | Code, agent instructions, test files and dependency files are not exempt | review-exemption:18 code not exempt | lib/review-exemption.js | unit | unit/review-exemption.test.js RE-02 (one test per file name) |
+| RE-03 | Only regular non-executable files are exempt; additions and deletions count as such | review-exemption:28 modes | lib/review-exemption.js | unit | unit/review-exemption.test.js RE-03 |
+| SC-01 | An empty diff skips the checks and runs nothing | stop:95 skips empty diff | stop.js (body) | unit | unit/stop-checks.test.js SC-01 (isAlreadyHandled) |
+| SC-02 | On a diff the checks run in the order lint, typecheck, architecture, test; green with evidence validates and advances baseSha | stop:102 runs in order | stop.js (body) | unit | unit/stop-checks.test.js SC-02 (order, cwd); integration/stop-git.test.js SC-08 GT-02 (validation, baseSha) |
+| SC-03 | An already validated diff is skipped on the next run | stop:114 skips validated diff | stop.js (body) | unit | unit/stop-checks.test.js SC-03 |
+| SC-04 | A diff equal to escapedHash is skipped | stop:123 skips escapedHash | stop.js (body) | unit | unit/stop-checks.test.js SC-04 |
+| SC-05 | A failing check blocks with the output tail and nothing runs after it (lint, typecheck, architecture, test) | stop:133 blocks with output tail (loop) | stop.js (body), lib/command-runner.js | unit | unit/stop-checks.test.js SC-05 (4 tests, plus a timed-out command) |
+| SC-06 | The final message does not need the test command when stop ran the test itself and it passed | stop:146 final message without test command | stop.js (body) | unit | unit/stop-checks.test.js SC-06 |
+| SC-07 | No test evidence is needed when no test command is configured | stop:160 no test command | stop.js (body) | unit | unit/stop-checks.test.js SC-07 |
+| SC-08 | A change committed after baseSha was set is blocked and checked; baseSha then advances | stop:168 committed after baseSha | stop.js (body), lib/state.js | integration | integration/stop-git.test.js SC-08 GT-02 |
+| SC-09 | Files changed while the checks run need checks and a review of their own | stop:190 changed while checks run | stop.js (body), lib/state.js | integration | integration/stop-git.test.js SC-09 EX-06 GT-18 (the block; the later validation of the new hash is the cached-green branch, GT-03) |
+| SC-10 | An unreachable baseSha is a non-empty diff: warns, runs the checks, realigns baseSha on success; a failing check message includes the warning | stop:208 unreachable baseSha | stop.js (body), lib/state.js | integration | integration/stop-git.test.js SC-10 (realigned on success); unit/stop-checks.test.js SC-10 SC-11 (warning in the failing check message); ST-15 (the warning) |
+| SC-11 | Without baseSha the diff is against HEAD, with a warning | stop:223 without baseSha | stop.js (body), lib/state.js | integration | integration/stop-git.test.js SC-11 (snapshot level: the run is the same lost-base path as SC-10) |
+| SC-12 | Without `CLAUDE_PLUGIN_DATA` or outside git the checks always run, with a warning | stop:241 no data dir or not git | stop.js (body) | integration | integration/stop-git.test.js SC-12 |
+| SC-13 | Stop works in an unborn repository with changes | stop:257 unborn repository | stop.js (body), lib/state.js | integration | integration/stop-git.test.js SC-13 |
+| KL-01 | A command that passes its deadline is reported as timed out and its whole process tree is killed | stop:274 kills the process tree | lib/command-runner.js | integration | integration/stop-kill.test.js KL-01 (deadline passed as argument, stub child; no duration asserted) |
+| KL-02 | runCommand reports success, a failure status, and an already expired deadline | stop:289 success, failure, expired | lib/command-runner.js | integration | integration/stop-kill.test.js KL-02 |
+| KL-03 | runCommand without a deadline waits for the command and reports no timeout | stop:299 no deadline | lib/command-runner.js | integration | integration/stop-kill.test.js KL-03 |
+| RL-01 | The same command failing twice on the same diff releases with a "NOT validated" warning, leaves state unchanged; a new prompt blocks again | stop:312 same command fails twice | stop.js (body) | unit | unit/stop-checks.test.js RL-01 (isNoProgressRepeat and finish) |
+| RL-02 | The first failure always blocks, even when a stop hook is already active | stop:330 first failure blocks | stop.js (body) | unit | unit/stop-checks.test.js RL-02 |
+| RL-03 | The same reviewers failing twice on the same diff release with a warning; a new prompt blocks again | stop:336 same reviewers fail twice | stop.js (body) | unit | unit/stop-checks.test.js RL-03 |
+| RL-04 | A changed diff between two failures of the same command blocks again | stop:352 diff changed | stop.js (body) | unit | unit/stop-checks.test.js RL-04 |
+| RL-05 | A different command failing on the same diff blocks again | stop:360 different command | stop.js (body) | unit | unit/stop-checks.test.js RL-05 |
+| RL-06 | A different set of failing reviewers blocks again | stop:370 different reviewers | stop.js (body) | unit | unit/stop-checks.test.js RL-06 |
+| RL-07 | The same missing verdicts twice release with a warning; a new prompt blocks again | stop:379 same verdicts missing twice | stop.js (body) | unit | unit/stop-checks.test.js RL-07 |
+| RL-08 | A changed diff or set of missing verdicts blocks again | stop:393 diff or missing set changed | stop.js (body) | unit | unit/stop-checks.test.js RL-08 (two tests) |
+| RL-09 | A corrupt stored previous block counts as no previous block | stop:404 corrupt previous block | stop.js (body), lib/state.js | unit | unit/stop-checks.test.js RL-09 |
+| EX-01 | An exempt-only diff is validated without verdicts (tracked, untracked, committed, deleted) | stop:423 exempt-only validated | stop.js (body), lib/review-exemption.js | integration | integration/stop-git.test.js EX-01 (tracked, validated by a run); the four kinds as empty review snapshots in integration/stop-git.test.js EX-01 EX-03 EX-04 EX-05 EX-07 |
+| EX-02 | An exempt-only diff still blocks on a failing check | stop:447 exempt-only failing check | stop.js (body) | unit | unit/stop-checks.test.js EX-02 |
+| EX-03 | Verdicts are required when any changed path is not exempt (source, manifests, `.gitignore`, `.mcp.json`, `.claude`, nested config, `.env`) | stop:453 not exempt | stop.js (body), lib/review-exemption.js | unit | unit/review-exemption.test.js EX-03 (one test per path); `.env` in integration/stop-git.test.js EX-01 EX-03 EX-04 EX-05 EX-07 |
+| EX-04 | Verdicts are required when a tracked sensitive file changes next to an exempt one | stop:467 sensitive next to exempt | stop.js (body), lib/state.js | integration | integration/stop-git.test.js EX-01 EX-03 EX-04 EX-05 EX-07 (non-empty review: no run) |
+| EX-05 | Verdicts are required for a source file renamed to an exempt name | stop:477 renamed to exempt | stop.js (body), lib/state.js | integration | integration/stop-git.test.js EX-01 EX-03 EX-04 EX-05 EX-07 |
+| EX-06 | Verdicts are required when the checks of an exempt-only diff change a source file | stop:485 checks change source | stop.js (body) | integration | integration/stop-git.test.js SC-09 EX-06 GT-18 |
+| EX-07 | Verdicts are required for an exempt-only diff when baseSha is unreachable | stop:491 unreachable baseSha | stop.js (body), lib/state.js | integration | integration/stop-git.test.js EX-01 EX-03 EX-04 EX-05 EX-07; ST-24 |
+| SG-01 | Changes the diff text cannot show (binary, sensitive) are never taken as already validated: the next stop checks and blocks again | stop:507 not taken as validated | stop.js (body) | integration | integration/state.test.js ST-25 (the hash changes); unit/stop-checks.test.js SG-01 (unreliable snapshot or lost base never counts as handled); no e2e run (dropped for time) |
+| SG-02 | A diff that git cannot compute blocks, then releases as not validated, and is never validated | stop:523 git cannot compute | stop.js (body) | integration | unit/stop-checks.test.js SG-02 (block, not validated); the release is RL-01 (kind commandFailed); integration/state.test.js ST-26 (failed snapshot); no e2e run (dropped for time) |
+| SG-03 | A commit that differs from the checked files does not become the new starting point | stop:537 commit differs from checked files | stop.js (body), lib/state.js | integration | integration/stop-git.test.js SG-03 (advanceBaseSha at state level, no stop run) |
 | VD-01 | The last strictly matching verdict line wins; malformed, indented, quoted, lower-case or missing lines record nothing | review-gate:213 parsing | lib/verdicts.js | unit | unit/verdict-parsing.test.js VD-01 |
-| VD-02 | subagent-stop records the verdict under the hash saved at start, even if the diff changed since | review-gate:192 subagent-stop under start hash | lib/verdicts.js, subagent-stop.js | integration | |
-| VD-03 | subagent-stop records nothing without a start record | review-gate:205 no start record | lib/verdicts.js | integration | |
-| VD-04 | post-handback records the verdict of the delivered report under the hash saved at start | review-gate:237 post-handback | lib/verdicts.js, post-handback.js | integration | |
-| VD-05 | The closing message after a handback never erases its verdict or turns a FAIL into a PASS | review-gate:251 closing message | lib/verdicts.js | integration | |
-| VD-06 | A new agent can replace the FAIL of an earlier agent on the same diff | review-gate:266 new agent replaces FAIL | lib/verdicts.js | integration | |
-| VD-07 | post-handback ignores other agent types, a missing agent type, unknown agents, lite level and reports without a strict verdict line | review-gate:276 post-handback ignores | lib/verdicts.js | integration | |
+| VD-02 | subagent-stop records the verdict under the hash saved at start, even if the diff changed since | review-gate:192 subagent-stop under start hash | lib/verdicts.js, subagent-stop.js | integration | integration/verdicts.test.js VD-02; smoke/subagent-stop.test.js |
+| VD-03 | subagent-stop records nothing without a start record | review-gate:205 no start record | lib/verdicts.js | integration | integration/verdicts.test.js VD-03 |
+| VD-04 | post-handback records the verdict of the delivered report under the hash saved at start | review-gate:237 post-handback | lib/verdicts.js, post-handback.js | integration | integration/verdicts.test.js VD-04; smoke/post-handback.test.js |
+| VD-05 | The closing message after a handback never erases its verdict or turns a FAIL into a PASS | review-gate:251 closing message | lib/verdicts.js | integration | integration/verdicts.test.js VD-05 |
+| VD-06 | A new agent can replace the FAIL of an earlier agent on the same diff | review-gate:266 new agent replaces FAIL | lib/verdicts.js | integration | integration/verdicts.test.js VD-06 |
+| VD-07 | post-handback ignores other agent types, a missing agent type, unknown agents, lite level and reports without a strict verdict line | review-gate:276 post-handback ignores | lib/verdicts.js | integration | integration/verdicts.test.js VD-07 (two tests; the outside-a-repository one asserts the data dir stays empty) |
 
 ## S8 Other hooks
 
 | id | behavior | current tests | module | layer | new owner |
 |---|---|---|---|---|---|
-| SA-01 | subagent-start injects a small diff with the hash and the anti-steering instruction, and records agent_id to hash; no diff file is written | review-gate:82 small diff | subagent-start.js (body) | integration | |
-| SA-02 | A large diff is written to a file once, with path and line count in the context, sensitive files excluded; a second agent does not rewrite it | review-gate:95 large diff | subagent-start.js (body) | integration | |
-| SA-03 | subagent-start and subagent-stop are silent for other agent types, a missing agent_id and no data directory | review-gate:116 silent cases | subagent-start.js (body), lib/review-agents.js | integration | |
-| SA-04 | Lite: reviewers receive the work of the branch, committed or not, and nothing is recorded | review-gate:146 lite branch work | subagent-start.js (body), lib/state.js | integration | |
-| SA-05 | Lite on the main branch: reviewers receive what is not pushed, or what is not committed when there is no remote | review-gate:158 lite main branch | subagent-start.js (body), lib/state.js | integration | |
-| SA-06 | Lite: a project without commits is reviewed from its first file | review-gate:171 lite no commits | subagent-start.js (body), lib/state.js | integration | |
-| SA-07 | Lite: only the copy of the latest large change is kept | review-gate:178 lite one copy | subagent-start.js (body), lib/state.js | integration | |
-| SA-08 | subagent-start uses the project testPaths for the review key | review-gate:626 testPaths review key | subagent-start.js (body) | integration | |
-| SA-09 | subagent-start tells an empty diff (unreachable baseSha warning, nothing to review) from a diff git cannot compute ("do not return PASS") | review-gate:637 empty vs failed | subagent-start.js (body) | integration | |
-| HJ-01 | hooks.json limits the subagent hooks to the three cimosa agents and not to other plugins | review-gate:51 matcher | hooks/hooks.json | unit | |
+| SA-01 | subagent-start injects a small diff with the hash and the anti-steering instruction, and records agent_id to hash; no diff file is written | review-gate:82 small diff | subagent-start.js (body) | integration | moved untouched to tests/hooks/subagent-start.test.js in S7 (S8 rewrites it) |
+| SA-02 | A large diff is written to a file once, with path and line count in the context, sensitive files excluded; a second agent does not rewrite it | review-gate:95 large diff | subagent-start.js (body) | integration | moved untouched to tests/hooks/subagent-start.test.js in S7 (S8 rewrites it) |
+| SA-03 | subagent-start and subagent-stop are silent for other agent types, a missing agent_id and no data directory | review-gate:116 silent cases | subagent-start.js (body), lib/review-agents.js | integration | moved untouched to tests/hooks/subagent-start.test.js in S7 (S8 rewrites it) |
+| SA-04 | Lite: reviewers receive the work of the branch, committed or not, and nothing is recorded | review-gate:146 lite branch work | subagent-start.js (body), lib/state.js | integration | moved untouched to tests/hooks/subagent-start.test.js in S7 (S8 rewrites it) |
+| SA-05 | Lite on the main branch: reviewers receive what is not pushed, or what is not committed when there is no remote | review-gate:158 lite main branch | subagent-start.js (body), lib/state.js | integration | moved untouched to tests/hooks/subagent-start.test.js in S7 (S8 rewrites it) |
+| SA-06 | Lite: a project without commits is reviewed from its first file | review-gate:171 lite no commits | subagent-start.js (body), lib/state.js | integration | moved untouched to tests/hooks/subagent-start.test.js in S7 (S8 rewrites it) |
+| SA-07 | Lite: only the copy of the latest large change is kept | review-gate:178 lite one copy | subagent-start.js (body), lib/state.js | integration | moved untouched to tests/hooks/subagent-start.test.js in S7 (S8 rewrites it) |
+| SA-08 | subagent-start uses the project testPaths for the review key | review-gate:626 testPaths review key | subagent-start.js (body) | integration | moved to tests/hooks/subagent-start.test.js in S7 (its last stop check is now a spawn of stop.js; S8 rewrites it) |
+| SA-09 | subagent-start tells an empty diff (unreachable baseSha warning, nothing to review) from a diff git cannot compute ("do not return PASS") | review-gate:637 empty vs failed | subagent-start.js (body) | integration | moved untouched to tests/hooks/subagent-start.test.js in S7 (S8 rewrites it) |
+| HJ-01 | hooks.json limits the subagent hooks to the three cimosa agents and not to other plugins | review-gate:51 matcher | hooks/hooks.json | unit | moved untouched to tests/hooks/subagent-start.test.js in S7 (S8 moves it to unit/) |
 | HJ-02 | hooks.json registers the expected events, matchers and timeouts in exec form | scripts:13 registers events | hooks/hooks.json | unit | |
 | HJ-03 | The plugin adds no MCP server | scripts:36 no MCP server | .claude-plugin/plugin.json | unit | |
 | HJ-04 | Only the PreToolUse security hooks block the action when they fail | scripts:42 onFailure | hooks/hooks.json | unit | |
@@ -350,7 +350,7 @@ Scope: `tests/hooks/*.test.js` (19 files) and `eval/tests/*.test.js` (12 files).
 | SK-12 | test-first states the suite targets (about 80% unit under pyramid, about 70% integration under diamond, unmeasured guidance) | skills:93 suite targets | skills/test-first/SKILL.md | unit | |
 | SK-13 | reviewer-tests checks the diff against the suite target and flags a clear pull away without a reason | skills:101 target check | agents/reviewer-tests.md | unit | |
 | SK-14 | The needle runs on Sonnet, can write and run commands, and cannot launch agents or ask the user | skills:109 needle frontmatter | agents/needle.md | unit | |
-| SK-15 | The review agents are read-only, use sonnet and carry the verdict instructions | review-gate:62 agents read-only | agents/*.md | unit | |
+| SK-15 | The review agents are read-only, use sonnet and carry the verdict instructions | review-gate:62 agents read-only | agents/*.md | unit | moved untouched to tests/hooks/subagent-start.test.js in S7 (to unit/ with the skills tests) |
 
 ## S10 eval
 

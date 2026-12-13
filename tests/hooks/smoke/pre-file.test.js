@@ -20,8 +20,8 @@ test('pre-file started from a subfolder of the project finds the project root th
   const root = makeProject({ config: { level: 'full' }, repo: true });
   const subfolder = path.join(root, 'sub');
   fs.mkdirSync(subfolder);
-  // The config file of the project asks in full only if the root, not the subfolder, was used.
-  const result = runScript('pre-file', { cwd: subfolder, tool_name: 'Write', agent_type: 'cimosa:needle', tool_input: { file_path: path.join(root, '.cimosa', 'config.json') } }, { cwd: subfolder });
+  // Claude settings ask in full only: the full config sits at the root, so only a found root asks (not the subfolder, which has no config).
+  const result = runScript('pre-file', { cwd: subfolder, tool_name: 'Write', agent_type: 'cimosa:needle', tool_input: { file_path: path.join(root, '.claude', 'settings.json') } }, { cwd: subfolder });
   assert.equal(result.status, 0);
   assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, 'ask');
 });

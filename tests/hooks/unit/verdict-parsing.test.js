@@ -16,6 +16,13 @@ const rows = [
   ['', null],
   [undefined, null],
   [42, null],
+  // handback reports (VD-04) and closing messages of subagent-stop (VD-02, VD-05)
+  ['Report.\nCIMOSA-VERDICT: PASS', 'PASS'],
+  ['Report.\nCIMOSA-VERDICT: FAIL', 'FAIL'],
+  ['Looks fine.\nCIMOSA-VERDICT: PASS', 'PASS'],
+  ['Report delivered.', null],
+  ['Fine.\nCIMOSA-VERDICT: PASS\nReport delivered.', 'PASS'],
+  [null, null],
 ];
 for (const [message, expected] of rows) {
   test(`VD-01 ${JSON.stringify(message)} gives ${expected}`, () => assert.equal(parseVerdict(message), expected));
