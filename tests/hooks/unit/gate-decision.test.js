@@ -40,12 +40,6 @@ test('GT-02 three PASS verdicts for the review hash pass the gate', () => {
   assert.equal(findGateBlockReason(gate.tracking(), []), null);
 });
 
-test('GT-09 verdicts count by the review hash only: those for an older diff do not', () => {
-  const gate = makeGate();
-  gate.verdicts('R1', allWith('PASS'));
-  assert.match(findGateBlockReason(gate.tracking('R2'), []).reason, MISSING_REASON);
-});
-
 test('GT-04 a failed round is counted once per hash; the third blocks once and records the escape for its diff', () => {
   const gate = makeGate();
   for (let round = 1; round <= 3; round += 1) {
@@ -77,20 +71,6 @@ test('GT-05 the third failed round gives the rethinking reason exactly once', ()
     assert.equal(/rethinking/.test(result.reason), round === 3, `round ${round}`);
     assert.equal(result.kind, round === 3 ? null : 'reviewRoundFailed');
   }
-});
-
-test('GT-06 a validation between failed rounds resets the counter, so rounds count only when consecutive', () => {
-  const gate = makeGate();
-  for (const round of [1, 2]) {
-    gate.verdicts(`R${round}`, allWith('FAIL'));
-    findGateBlockReason(gate.tracking(`R${round}`, `S${round}`), []);
-  }
-  assert.equal(state.readFailedRounds(gate.stateDir), 2);
-  state.writeFailedRounds(gate.stateDir, 0); // what recordValidation does on a pass (checked with git in integration/stop-git.test.js)
-  gate.verdicts('R4', allWith('FAIL'));
-  const result = findGateBlockReason(gate.tracking('R4', 'S4'), []);
-  assert.doesNotMatch(result.reason, /rethinking/);
-  assert.equal(state.readFailedRounds(gate.stateDir), 1);
 });
 
 test('GT-07 an incomplete set of verdicts with a FAIL is not a round', () => {

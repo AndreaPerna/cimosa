@@ -58,7 +58,7 @@ S1 blocks everything. S2 comes before S3. S4, S5 and S8 need S3. S7 needs S6's h
   Closed as S4 for the pre-file rows.
 - [x] **S6 State integration** (test): `lib/state.js` git tests in `integration/`, with one shared helper; unit tests for `verdicts.js` and `review-agents.js`.
   `tests/hooks/helpers.js` holds the temp dir and git repo helpers. Closed when the state rows are owned and no test file defines its own git helper.
-- [ ] **S7 Gate and stop** (logic, test): replace `review-gate.test.js` and `stop.test.js`.
+- [x] **S7 Gate and stop** (logic, test): replace `review-gate.test.js` and `stop.test.js`.
   R1 refactor first if needed. New files: `unit/gate-decision.test.js` (verdicts, failed rounds, exemptions, missing reviewers), `unit/verdict-parsing.test.js` (subagent-stop and handback lines), `unit/stop-checks.test.js` (which commands run and how results are reported), `integration/stop-kill.test.js` (D6). Closed when the gate and stop rows are owned.
 - [ ] **S8 Other hooks in process** (test): turn-start, session-start, post-edit, pre-agent, subagent-start, io, scripts.
   post-edit odd file names as a table on argument building, plus the one real formatter run in smoke. `scripts.test.js` goes, replaced by S2. plan-preview, study and skills tests (the "S8 extra" rows) are only moved into the layer folders, their spawns into `smoke/`; their content is not rewritten. Closed as S4 for these rows.

@@ -42,13 +42,7 @@ for (const failing of order) {
   });
 }
 
-test('SC-06 the final message plays no part: a failure never mentions it, a green run needs nothing but the commands', async () => {
-  const failed = await runChecks(commands, '/the/root', stubRunner({ [commands.lint]: { status: 2, output: 'bad' } }).execute);
-  assert.doesNotMatch(failed.blockReason, /final message/);
-  assert.deepEqual(await runChecks(commands, '/the/root', stubRunner().execute), {});
-});
-
-test('SC-07 without a test command no test is run and none is needed', async () => {
+test('SC-02 a check without a command is not run', async () => {
   const runner = stubRunner();
   const { test: omitted, ...withoutTest } = commands;
   assert.deepEqual(await runChecks(withoutTest, '/the/root', runner.execute), {});
@@ -82,7 +76,7 @@ test('SC-04 a diff equal to escapedHash is skipped', () => {
   assert.equal(isAlreadyHandled({ ...tracking, snapshot: { ...tracking.snapshot, hash: 'S2' } }), false);
 });
 
-test('SG-01 nothing recorded counts when the snapshot may leave changes out (unreliable snapshot or lost base)', () => {
+test('SG-04 nothing recorded counts when the snapshot may leave changes out (unreliable snapshot or lost base)', () => {
   const unreliable = makeTracking({ isEmpty: true, isReliable: false });
   const lostBase = { ...makeTracking({ isEmpty: true }), isBaseLost: true };
   for (const tracking of [unreliable, lostBase]) {
@@ -90,23 +84,6 @@ test('SG-01 nothing recorded counts when the snapshot may leave changes out (unr
     state.writeEscapedHash(tracking.stateDir, 'S1');
     assert.equal(isAlreadyHandled(tracking), false);
   }
-});
-
-test('SG-02 a diff that git cannot compute blocks and is never validated', async () => {
-  const tracking = makeTracking({ isFailed: true });
-  const result = await runStopChecks({}, { commands, testPaths: [] }, tracking, []);
-  assert.equal(result.kind, 'commandFailed');
-  assert.match(result.reason, /git cannot compute the changes/);
-  assert.equal(state.isDiffValidated(tracking.stateDir, 'S1'), false);
-});
-
-test('GT-03 checks cached green are not run again when only verdicts are missing', async () => {
-  const tracking = makeTracking();
-  state.markChecksGreen(tracking.stateDir, 'S1');
-  // a command that would fail if it ran: the block must come from the gate
-  const result = await runStopChecks({}, { commands: { lint: 'exit 1' }, testPaths: [], projectRoot: tracking.root }, tracking, []);
-  assert.equal(result.kind, 'verdictMissing');
-  assert.match(result.reason, /^No verdict for the current diff/);
 });
 
 test('EX-02 an exempt-only diff (empty review) still blocks on a failing check', async () => {

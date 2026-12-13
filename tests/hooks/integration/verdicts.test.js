@@ -12,8 +12,12 @@ const { makeTempDir, makeProject } = require('../helpers');
 
 const judge = 'cimosa:anti-cheat-judge';
 
+// One repository per level, shared: every case has its own data directory, so its state is its own.
+const roots = {};
+
 function makeCase(level = 'full') {
-  const root = makeProject({ repo: true, config: { level, commands: {} } });
+  roots[level] ??= makeProject({ repo: true, config: { level, commands: {} } });
+  const root = roots[level];
   const env = { CLAUDE_PLUGIN_DATA: makeTempDir() };
   const stateDir = state.resolveStateDir(root, env).dir;
   const startHash = 'start-hash';
