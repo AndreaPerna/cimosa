@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-const { parseMap } = require('../../../skills/plan-workflow/map');
+const { parseMap, placeMap } = require('../../../skills/plan-workflow/map');
 const { parsePlan } = require('../../../skills/plan-workflow/preview');
 
 const steps = ['S1', 'S2'];
@@ -118,6 +118,10 @@ for (const [name, text, line, message] of [
   ['an unknown status', map('- **C1 One** (old; S1): text'), 5, shape('C1')],
   ['a second Map section', map(one, '## Other', '## Map'), 7, 'there is a second "## Map" section'],
   ['a detail under a link', map(one, two, '- C1 -> C2', '', '  detail'), 9, 'a link has no detail lines'],
+  ['an indented component', map(one, '  - **C2 Two** (same): text'), 6, 'a component or a link cannot be indented'],
+  ['an indented link', map(one, two, '  - C1 -> C2: reads'), 7, 'a component or a link cannot be indented'],
+  ['an indented component before every component', map('  * **C1 One** (same): text'), 5, 'a component or a link cannot be indented'],
+  ['an indented link under a link', map(one, two, '- C1 -> C2', '\t+ C2 -> C1'), 8, 'a component or a link cannot be indented'],
   ['a code block that never closes in the section', map(one, '  ```', two), 6, 'this code block never closes'],
   ['a code block that never closes before the section', ['```', map(one)].join('\n'), 1, 'this code block never closes'],
   ['a code used twice', map(one, one), 6, 'C1 is used twice'],
@@ -145,7 +149,145 @@ for (const [name, text, line, message] of [
   });
 }
 
-const vendorDirectory = path.join(__dirname, '..', '..', '..', 'skills', 'plan-workflow', 'vendor');
+test('lines that look like components or links stay details inside a code block', () => {
+  const found = parseMap(map(one, '  ```', '  - **C2 Two** (same): text', '  - C1 -> C2', '  ```'), steps);
+  assert.deepEqual(found.components[0].body, [{ code: '- **C2 Two** (same): text\n- C1 -> C2' }]);
+});
+
+// Placement. The geometry below is read from the returned numbers and the path string only:
+// sign at (x, y), gap radius 13 around it, title baseline at y + 32, status at y + 49, labels 13px on their baseline.
+const signBox = ({ x, y, width }) => ({ left: x - width / 2, right: x + width / 2, top: y - 13, bottom: y + 54 });
+const titleBox = (component) => ({ ...signBox(component), top: component.y + 18 });
+const labelBox = ({ labelAt: { x, y, width } }) => ({ left: x - width / 2, right: x + width / 2, top: y - 11, bottom: y + 4 });
+const inside = ({ x, y }, box) => x > box.left && x < box.right && y > box.top && y < box.bottom;
+const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+// Points every pixel or less along a path made of M, L and Q.
+function samplePath(d) {
+  assert.match(d, /^M[-\d.,]+(?:L[-\d.,]+|Q[-\d.,]+ [-\d.,]+)+$/);
+  const points = [];
+  let last;
+  for (const [, command, values] of d.matchAll(/([MLQ])([^MLQ]+)/g)) {
+    const found = values.trim().split(' ').map((pair) => pair.split(',').map(Number));
+    if (command === 'M') {
+      [last] = found;
+      points.push({ x: last[0], y: last[1] });
+      continue;
+    }
+    const end = found.at(-1);
+    const control = command === 'Q' ? found[0] : [(last[0] + end[0]) / 2, (last[1] + end[1]) / 2];
+    const count = Math.ceil(Math.hypot(control[0] - last[0], control[1] - last[1]) + Math.hypot(end[0] - control[0], end[1] - control[1])) + 1;
+    for (let i = 1; i <= count; i++) {
+      const t = i / count;
+      const at = (axis) => (1 - t) ** 2 * last[axis] + 2 * t * (1 - t) * control[axis] + t ** 2 * end[axis];
+      points.push({ x: at(0), y: at(1) });
+    }
+    last = end;
+  }
+  return points;
+}
+
+function checkPlacement({ components, links, area }) {
+  const byId = new Map(components.map((component) => [component.id, component]));
+  const limits = { left: area.x, right: area.x + area.width, top: area.y, bottom: area.y + area.height };
+  const within = (box, name) => assert.ok(box.left >= limits.left && box.right <= limits.right && box.top >= limits.top && box.bottom <= limits.bottom, `${name} leaves the drawing area`);
+
+  components.forEach((component, i) => {
+    assert.ok(component.width >= component.title.length * 8.5, `${component.id} has no room for its title`);
+    within(signBox(component), component.id);
+    for (const other of components.slice(i + 1)) assert.ok(!overlap(signBox(component), signBox(other)), `${component.id} covers ${other.id}`);
+  });
+
+  links.forEach((link, i) => {
+    const name = `${link.from} -> ${link.to}`;
+    const from = byId.get(link.from);
+    const to = byId.get(link.to);
+    const points = samplePath(link.d);
+    assert.ok(Math.hypot(points[0].x - from.x, points[0].y - from.y) < 1, `${name} does not start at its sign`);
+    assert.ok(Math.hypot(points.at(-1).x - to.x, points.at(-1).y - to.y) < 1, `${name} does not end at its sign`);
+    for (const [end, list] of [[from, points], [to, points.toReversed()]]) {
+      const past = list.findIndex((point) => Math.abs(point.x - end.x) > end.width / 2);
+      assert.ok(list.slice(0, past).every((point) => Math.abs(point.y - end.y) < 1), `${name} is not horizontal next to ${end.id}`);
+    }
+    // Only what reaches the bounds of the path can touch it: the rest is skipped, to keep the test fast.
+    const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
+    const reach = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+    within({ left: reach.left + 0.1, right: reach.right - 0.1, top: reach.top + 0.1, bottom: reach.bottom - 0.1 }, name);
+    const near = (box) => box.left <= reach.right && reach.left <= box.right && box.top <= reach.bottom && reach.top <= box.bottom;
+    const signs = components.filter((component) => component !== from && component !== to && near({ left: component.x - 13, right: component.x + 13, top: component.y - 13, bottom: component.y + 13 }));
+    const texts = [
+      ...components.map((component) => [`the title of ${component.id}`, titleBox(component)]),
+      ...links.filter((other) => other !== link && other.label).map((other) => [`the label of ${other.from} -> ${other.to}`, labelBox(other)]),
+    ].filter(([, box]) => near(box));
+    for (const point of points) {
+      for (const [text, box] of texts) if (inside(point, box)) assert.fail(`${name} crosses ${text}`);
+      for (const { id, x, y } of signs) if ((point.x - x) ** 2 + (point.y - y) ** 2 <= 13 ** 2) assert.fail(`${name} passes through the sign of ${id}`);
+    }
+
+    assert.ok(link.labelAt.width >= link.label.length * 6.5, `${name} has no room for its label`);
+    within(labelBox(link), `the label of ${name}`);
+    for (const component of components) assert.ok(!overlap(labelBox(link), signBox(component)), `the label of ${name} covers ${component.id}`);
+    for (const other of links.slice(i + 1)) assert.ok(!overlap(labelBox(link), labelBox(other)), `the label of ${name} covers that of ${other.from} -> ${other.to}`);
+
+    // The arrowhead lies on the path, after the label, and points the way the path runs there.
+    const { x, y, direction } = link.arrow;
+    let nearest = 0;
+    points.forEach((point, j) => {
+      if (Math.hypot(point.x - x, point.y - y) < Math.hypot(points[nearest].x - x, points[nearest].y - y)) nearest = j;
+    });
+    assert.ok(Math.hypot(points[nearest].x - x, points[nearest].y - y) <= 1, `the arrowhead of ${name} is off its path`);
+    const run = points[Math.min(nearest + 3, points.length - 1)].x - points[Math.max(nearest - 3, 0)].x;
+    assert.equal(direction, run > 0 ? 'right' : 'left', `the arrowhead of ${name} points the wrong way`);
+    const sign = direction === 'right' ? 1 : -1;
+    assert.ok((x - link.labelAt.x) * sign > (link.label.length * 6.5) / 2, `the arrowhead of ${name} is not after its label`);
+  });
+}
+
+function generatedMap(seed) {
+  let state = seed;
+  const random = (limit) => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return (((t ^ (t >>> 14)) >>> 0) % limit);
+  };
+  const dense = seed % 3 === 0;
+  const text = (limit) => 'm'.repeat(random(4) === 0 ? limit : 1 + random(limit));
+  const components = Array.from({ length: dense ? 15 : 1 + random(15) }, (_, i) => ({ id: `C${i + 1}`, title: text(30), status: 'same', steps: [], text: '', body: [] }));
+  const pairs = components.flatMap(({ id: from }) => components.filter(({ id }) => id !== from).map(({ id: to }) => ({ from, to })));
+  const count = Math.min(pairs.length, dense ? 30 : random(31));
+  const links = Array.from({ length: count }, () => ({ ...pairs.splice(random(pairs.length), 1)[0], status: 'same', label: random(3) === 0 ? '' : text(40) }));
+  return { components, links };
+}
+
+test('generated maps are placed with nothing covered and every arrowhead towards the end of its link', async () => {
+  let backwards = 0;
+  for (let seed = 1; seed <= 600; seed++) {
+    try {
+      const placed = await placeMap(generatedMap(seed));
+      checkPlacement(placed);
+      backwards += placed.links.filter((link) => link.arrow.direction === 'left').length;
+    } catch (error) {
+      error.message = `seed ${seed}: ${error.message}`;
+      throw error;
+    }
+  }
+  assert.ok(backwards > 100, `only ${backwards} links run from right to left`);
+});
+
+test('the map of this feature is placed, and the parsed map is left as it was', async () => {
+  const read = (name) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'plans', 'design-map', name), 'utf8');
+  const parsed = parseMap(read('design.md'), parsePlan(read('plan.md')).steps.map(({ id }) => id));
+  const before = structuredClone(parsed);
+  const placed = await placeMap(parsed);
+  checkPlacement(placed);
+  assert.deepEqual(parsed, before);
+  assert.deepEqual(await placeMap(parsed), placed);
+  assert.deepEqual(placed.components.map(({ x, y, width, ...rest }) => rest), before.components);
+  assert.deepEqual(placed.links.map(({ d, labelAt, arrow, ...rest }) => rest), before.links);
+});
+
+const vendorDirectory =path.join(__dirname, '..', '..', '..', 'skills', 'plan-workflow', 'vendor');
 const dagreFile = path.join(vendorDirectory, 'dagre.mjs');
 
 test('the included dagre loads offline and places two linked boxes left to right without overlap', async () => {

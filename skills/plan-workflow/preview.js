@@ -1,11 +1,12 @@
 'use strict';
-// Usage: node preview.js <plan.md> [--no-open]
+// Usage: node preview.js <plan.md> [--no-open] [--skip-broken-map]
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { getConfigPath, loadConfig } = require('../../hooks/scripts/lib/config');
 const { FENCE, toLines, closesFence, toBlocks } = require('./markdown');
+const { parseMap, placeMap } = require('./map');
 
 const CODED_ITEM = /^\s*[-*+] (?:\[[ xX]\] )?\*\*([DRS]\d+) /;
 const ITEM = /^[-*+] (?:\[[ xX]\] )?\*\*([DRS]\d+) (.+?)\*\*(?: \(([^)]*)\))?: *(.*)$/;
@@ -135,25 +136,42 @@ function openPage(page) {
   child.unref();
 }
 
-function main([planArgument, option]) {
+// The placed map of the design.md next to the plan, or null without one.
+async function readMap(planPath, stepIds) {
+  try {
+    const map = parseMap(fs.readFileSync(path.join(path.dirname(planPath), 'design.md'), 'utf8'), stepIds);
+    return map && (await placeMap(map));
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error.message.startsWith('design.md') ? error : new Error(`design.md: ${error.message}`);
+  }
+}
+
+async function main([planArgument, ...options]) {
   if (!planArgument) throw new Error('give the path of plan.md');
   const planPath = path.resolve(planArgument);
   if (!isPreviewOn(planPath)) return 'Plan preview is off';
-  const html = renderPage(parsePlan(fs.readFileSync(planPath, 'utf8')));
+  const plan = parsePlan(fs.readFileSync(planPath, 'utf8'));
+  try {
+    const map = await readMap(planPath, plan.steps.map(({ id }) => id));
+    if (map) plan.map = map;
+  } catch (error) {
+    if (!options.includes('--skip-broken-map')) throw error;
+    plan.mapError = error.message;
+  }
+  const html = renderPage(plan);
   deleteOldPreviews();
   const page = path.join(fs.mkdtempSync(path.join(os.tmpdir(), FOLDER_PREFIX)), 'plan.html');
   fs.writeFileSync(page, html);
-  if (option !== '--no-open') openPage(page);
+  if (!options.includes('--no-open')) openPage(page);
   return `Plan preview: ${page}`;
 }
 
 if (require.main === module) {
-  try {
-    console.log(main(process.argv.slice(2)));
-  } catch (error) {
+  main(process.argv.slice(2)).then(console.log, (error) => {
     console.error(`Plan preview not made: ${error.message}`);
     process.exitCode = 1;
-  }
+  });
 }
 
 module.exports = { parsePlan, renderPage, openerFor };

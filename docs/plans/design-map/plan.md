@@ -47,7 +47,7 @@ Branch: a new one from `main` once the pull request that removes `study` is merg
 - [x] **S2 Read and check the map** (logic): turn the section into components and links, or name the wrong line.
   Files: `skills/plan-workflow/map.js` (`parseMap`), `markdown.js` (helpers moved out of `preview.js`, no change of behavior), `preview.js`, `tests/hooks/unit/design-map.test.js`.
   Check: tests first, one per rule in Checks, plus no section, heading in a fence, details, BOM and Windows line endings.
-- [ ] **S3 Place the map and pass it to the page** (logic): compute positions and paths, and add the map to the page data.
+- [x] **S3 Place the map and pass it to the page** (logic): compute positions and paths, and add the map to the page data.
   Files: `map.js` (`placeMap`), `preview.js` (`main`, `--skip-broken-map` in any order with `--no-open`), unit and smoke tests.
   Check: property-style test on generated maps up to 15 components and 30 links, cycles included: components do not overlap, no path crosses the title of a component, no path crosses a label or passes through a component of another link, labels cover neither each other nor a component, everything is inside the drawing area, and each arrowhead points to the end of its link, also in cycles. Smoke tests for no map, good map, broken map and unreadable `design.md`, with and without the option.
 - [ ] **S4 Redraw the plan as a seam** (ui): new look of the whole page, with the steps sewn along a line.
