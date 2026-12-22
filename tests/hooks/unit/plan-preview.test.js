@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { parsePlan, renderPage, openerFor } = require('../../../skills/plan-workflow/preview');
+const { parseMap, placeMap } = require('../../../skills/plan-workflow/map');
 
 const fullPlan = `# Sign in with Google
 
@@ -168,6 +169,48 @@ test('the rows use the free height, up to a limit, and stay in the middle of it'
   assert.deepEqual(places([50, 50], 240), [32, 166, 240]); // the gap takes what is free
   assert.deepEqual(places([50, 50], 675), [231, 402, 476]); // the widest gap, the rest half above and half below
   assert.deepEqual(places([50], 500), [229, 303]);
+});
+
+const designLogic = {};
+vm.runInNewContext(/\/\/ design:start\n(.*?)\/\/ design:end/s.exec(pageSource.replace(/\r\n/g, '\n'))[1], designLogic);
+
+test('the page data holds the placed map, or the reason it is missing, or neither', async () => {
+  const plan = parsePlan(fullPlan);
+  assert.deepEqual(Object.keys(embeddedPlan(renderPage(plan))).filter((key) => key.startsWith('map')), []);
+  const parsed = parseMap('## Map\n- **C1 One** (new; S1): a\n- **C2 Two** (same): b\n- C1 -> C2: reads', ['S1']);
+  const map = await placeMap(parsed);
+  assert.deepEqual(embeddedPlan(renderPage({ ...plan, map })).map, map);
+  const mapError = 'design.md line 1: </script><b>bad</b>';
+  assert.equal(embeddedPlan(renderPage({ ...plan, mapError })).mapError, mapError);
+});
+
+test('today has nothing new and shows the rest as unchanged', () => {
+  const statuses = ['new', 'changed', 'removed', 'same'];
+  assert.deepEqual(statuses.map((status) => designLogic.seenAs(status, 'today')), [null, 'same', 'same', 'same']);
+  assert.deepEqual(statuses.map((status) => designLogic.seenAs(status, 'after')), statuses);
+});
+
+test('the neighbours of a component are the other ends of its links in that view', () => {
+  const links = [{ from: 'C1', to: 'C2', status: 'same' }, { from: 'C3', to: 'C1', status: 'new' }, { from: 'C1', to: 'C4', status: 'removed' }, { from: 'C2', to: 'C3', status: 'same' }];
+  const ids = (view) => Array.from(designLogic.around(links, 'C1', view).ids);
+  assert.deepEqual(ids('after'), ['C1', 'C2', 'C3', 'C4']);
+  assert.deepEqual(ids('today'), ['C1', 'C2', 'C4']);
+  assert.equal(designLogic.around(links, 'C1', 'today').links.length, 2);
+  assert.deepEqual(Array.from(designLogic.around(links, 'C9', 'after').ids), ['C9']);
+});
+
+test('the design keeps its titles at 13px or more, and is not blown up', () => {
+  const area = { width: 400, height: 200 };
+  assert.deepEqual([[200, 900], [360, 900], [480, 900], [900, 900], [900, 220], [900, Infinity]].map(([width, height]) => designLogic.fitScale(area, width, height)), [13 / 15, .9, 1.2, 1.25, 1.1, 1.25]);
+});
+
+test('the panel goes below the design only when the drawing does not fit beside it', () => {
+  // At 1400 the drawing has 1400 - 1400/2.75 - 67 = 823.9 beside the panel: 950 wide fits at 13/15, 951 does not.
+  assert.deepEqual([950, 951, 1480].map((width) => designLogic.stacks({ width }, 1400)), [false, true, true]);
+  // The panel column is never under 310: at 800, 423 are left.
+  assert.deepEqual([488, 489].map((width) => designLogic.stacks({ width }, 800)), [false, true]);
+  // At 760 and less the page is one column already.
+  assert.deepEqual([760, 761].map((page) => designLogic.stacks({ width: 5000 }, page)), [false, true]);
 });
 
 test('the steps are shared among the rows, at most 5 each and none alone', () => {

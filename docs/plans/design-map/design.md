@@ -90,7 +90,7 @@ Both tabs are drawn as sewing, from the name and the logo of Cimosa: a selvedge 
 - **Design.** Links are stitched lines, 3.5 px, red when new and grey otherwise. A component is a sign with a gap around it: a dot for unchanged, a slanted stitch for changed, a cross stitch for new, a dashed cross for removed. The title is below, always whole, and the status is below the title in words.
 - **Paths.** They leave and reach a component horizontally, past the width of its title, so they never cross a title. Links that start or end at the same component share the stretch next to it. A line never passes through a component that is not its own. This holds by construction: a path crosses the whole column of a component or a label flat, and changes height only between columns.
 - **Direction.** A small open arrowhead after the label points to the end of the link, also when the link runs from right to left.
-- **Type.** The system font of today, with no download. Titles 15 px semibold, notes 13 px, never smaller.
+- **Type.** The system font of today, with no download. Titles 15 px semibold, notes 13 px. Only a wide map is made smaller, down to titles of 13 px and notes of 11 px; beyond that it scrolls.
 - **Movement.** Once, when the page opens, the needle runs along the line for about one second and leaves the stitches behind it; on the Design tab the threads are sewn the same way. After that only what the reader touches moves: Today and After fade the links in and out. With reduced motion nothing moves. The drawing is complete and usable even if the movement does not run.
 
 The isometric drawings, their gradients and the floor grid go away.
@@ -111,6 +111,7 @@ Plan tab (D8):
 
 Design tab:
 
+- The panel stays at the side while the whole drawing fits beside it with titles of at least 13 px; otherwise the drawing takes the full width and the panel goes below it. The drawing then takes at most 60% of the window height and scrolls inside that, and the panel is set in up to three columns.
 - Two buttons, Today and After. After is selected first. Today hides what is new and shows the rest as unchanged. After colors new and changed components and shows removed ones dashed.
 - Pointing at or picking a component keeps its links in full color and fades the others, so that shared stretches stay readable.
 - Picking a component, by click, Enter or Space, shows in the side panel its sentence, details, links in and out, steps and a correction field. A step there opens the Plan tab on that step.

@@ -53,7 +53,7 @@ Branch: a new one from `main` once the pull request that removes `study` is merg
 - [x] **S4 Redraw the plan as a seam** (ui): new look of the whole page, with the steps sewn along a line.
   Files: `skills/plan-workflow/preview.html`, `tests/hooks/unit/plan-preview.test.js` (the check that ties the kinds of step to the drawings goes away with the drawings; the safety checks stay as they are).
   Check: the page tests pass; then a real browser with plans of 1, 6 and 12 steps, light and dark, narrow window, keyboard only, reduced motion, next to the current page to see that nothing in R5 is lost.
-- [ ] **S5 Draw the Design tab** (ui): tabs, drawing, Today and After, component panel and notice.
+- [x] **S5 Draw the Design tab** (ui): tabs, drawing, Today and After, component panel and notice.
   Files: `skills/plan-workflow/preview.html`, `tests/hooks/unit/plan-preview.test.js` (added checks only).
   Check: the page tests pass; then a check in a real browser with maps of 3, 10 and 15 components (the last with 30 links), light and dark, narrow window, keyboard only, and one map with HTML in its text. Also there: no text leaves its space, a step opened from a component scrolls into view, and the Plan tab opens at its start.
 - [ ] **S6 Teach the workflow** (docs): tell Claude when and how to write the map, and the reviewer to check it.

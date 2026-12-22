@@ -61,6 +61,41 @@ button, summary { cursor: pointer; }
 }
 #tip strong { display: block; }
 
+.views { display: flex; flex: none; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 6px 26px; }
+.switch { display: flex; gap: 6px; }
+.switch button { padding: 4px 12px; border: 1px solid var(--same); border-radius: 6px; background: none; font-size: 14px; }
+.switch button[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 -3px var(--ink); font-weight: 600; }
+.notice { flex: none; max-height: 20vh; overflow: auto; margin: 6px 26px; padding: 8px 12px; border: 1px solid var(--chg); border-radius: 6px; font-size: 14px; }
+.design { display: flex; }
+#design { flex: none; margin: auto; }
+#design path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#design .thread { stroke: var(--same); stroke-width: 3.5; stroke-dasharray: 11 7; transition: stroke .35s; }
+#design:not(.today) .link.new .thread { stroke: var(--red); }
+#design:not(.today) .link.removed .thread { stroke-dasharray: 2 9; }
+#design .head { stroke: var(--same); stroke-width: 2; }
+#design text { fill: var(--ink); font-size: 15px; font-weight: 600; text-anchor: middle; }
+#design .label, #design .word { fill: var(--soft); font-size: 13px; font-weight: 400; }
+#design .word.new { fill: var(--red); }
+#design .word.changed { fill: var(--chg); }
+#design .gap { fill: var(--bg); }
+#design .dot { fill: var(--same); }
+#design .sign { stroke: var(--same); stroke-width: 3; }
+#design .sign.changed { stroke: var(--chg); }
+#design .sign.new { stroke: var(--red); }
+#design .sign.removed { stroke-dasharray: 3 5; }
+.node { cursor: pointer; outline: none; }
+.node .hit { fill: transparent; stroke: transparent; stroke-width: 2; }
+.node[aria-pressed=true] .hit { stroke: var(--same); }
+.node:focus-visible .hit { stroke: var(--ink); }
+.node, .node > *, .link { transition: opacity .35s, visibility .35s; }
+/* The gap stays solid, or the threads would show through a faded sign. */
+#design.dim .node:not(.lit) > :not(.gap), #design.dim .link:not(.lit) { opacity: .25; }
+#design:not(.today) .was, #design.today .will { opacity: 0; visibility: hidden; }
+.group li button { text-align: left; }
+.kind.new { color: var(--red); }
+.kind.changed { color: var(--chg); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
 .side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--rule); }
 #panel { flex: 1; overflow: auto; padding: 22px 22px 28px; }
 #panel h2:focus { outline: none; }
@@ -83,6 +118,17 @@ details .blocks { margin-top: 7px; }
 .foot { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 13px 22px; border-top: 1px solid var(--rule); background: var(--bg); font-size: 14px; }
 .main { padding: 7px 14px; border: 1px solid var(--ink); border-radius: 6px; background: none; font-weight: 600; }
 .main:disabled { opacity: .5; cursor: default; }
+
+/* A map too wide to sit beside the panel: the one-column layout, with the panel text in columns. */
+body.stacked { display: block; height: auto; }
+body.stacked .intro { max-height: 24vh; }
+body.stacked .design { flex: none; max-height: 60vh; }
+body.stacked .side { border-left: 0; border-top: 1px solid var(--rule); }
+body.stacked .foot { position: sticky; bottom: 0; }
+body.stacked #panel { columns: 320px 3; column-gap: 44px; max-width: 1600px; scroll-margin-bottom: 60px; }
+body.stacked #panel > button, body.stacked #panel > h2 { column-span: all; }
+body.stacked .item, body.stacked .group:has(> ul) { break-inside: avoid; }
+body.stacked .group > h3 { break-after: avoid; }
 
 @media (max-width: 760px) {
   body { display: block; height: auto; }
@@ -161,6 +207,28 @@ function rowPlaces(heights, room) {
 }
 // layout:end
 
+// design:start
+// How a component or a link with this status reads in a view; null when it does not exist there.
+function seenAs(status, view) {
+  if (view === 'after') return status;
+  return status === 'new' ? null : 'same';
+}
+// The links a component has in a view, and the ids of the component and of their other ends.
+function around(links, id, view) {
+  const own = links.filter((link) => (link.from === id || link.to === id) && seenAs(link.status, view));
+  return { links: own, ids: [...new Set([id, ...own.flatMap((link) => [link.from, link.to])])] };
+}
+const SMALLEST = 13 / 15; // titles stay at least 13px on screen: a bigger drawing scrolls
+function fitScale(area, width, height) {
+  return Math.max(SMALLEST, Math.min(1.25, width / area.width, height / area.height));
+}
+// Stacked when the drawing does not fit beside the panel even at its smallest. `page` is the window width, which the choice does not change.
+function stacks(area, page) {
+  // Less the side column of the body grid, then the padding and the scrollbar of the stage. Under 761 there is one column already.
+  return page > 760 && area.width * SMALLEST > page - Math.max(310, page / 2.75) - 67;
+}
+// design:end
+
 const EYE = 68; // from the eye of the needle, where the stitches end, to the step it points at
 const map = byId('map');
 const thread = svg('g', { 'aria-hidden': true });
@@ -169,6 +237,22 @@ const corrections = new Map();
 let picked = null;
 let copied = true;
 let drawnSize = '';
+
+const parts = plan.map?.components ?? [];
+const partNodes = new Map();
+const linkNodes = new Map();
+const design = svg('svg', { id: 'design', role: 'group', 'aria-label': 'Design map' });
+const designStage = el('div', { class: 'stage design' }, design);
+const tabs = el('div', { class: 'switch', role: 'group', 'aria-label': 'Drawing' });
+const views = el('div', { class: 'switch', role: 'group', 'aria-label': 'Compare' });
+let tab = 'plan';
+let view = 'after';
+let pickedPart = null;
+let measured = false;
+
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const partOf = (partId) => parts.find(({ id }) => id === partId);
+const word = (status) => (status === 'same' ? 'unchanged' : status);
 
 const linkedTo = (list, stepId) => list.filter((item) => item.steps.includes(stepId));
 const doneCount = plan.steps.filter((step) => step.done).length;
@@ -203,18 +287,18 @@ function drawStep(step) {
   return node;
 }
 
-// The needle runs once along the stitches. The drawing is already complete: the mask only exists while this plays.
-function sew(stitches, needle, width, height) {
-  const length = stitches.getTotalLength();
-  const cover = svg('path', { d: stitches.getAttribute('d'), stroke: '#fff', 'stroke-width': 12, 'stroke-dasharray': length });
-  const mask = svg('mask', { id: 'sewing', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width, height }, cover);
+// The stitches are sewn once from their start, with the needle on the first. The drawing is already complete: the mask only exists while this plays.
+function sew(parent, stitches, box, needle) {
+  const lengths = stitches.map((path) => path.getTotalLength());
+  const covers = stitches.map((path, i) => svg('path', { d: path.getAttribute('d'), fill: 'none', stroke: '#fff', 'stroke-width': 12, 'stroke-dasharray': lengths[i] }));
+  const mask = svg('mask', { id: 'sewing', maskUnits: 'userSpaceOnUse', ...box }, ...covers);
   const rest = needle?.getAttribute('transform');
   let start;
   // Frames stop in a background page, so a timer, hiding the page and printing also end the movement.
   const ended = new AbortController();
   const finish = () => {
     ended.abort();
-    stitches.removeAttribute('mask');
+    for (const path of stitches) path.removeAttribute('mask');
     mask.remove();
     needle?.setAttribute('transform', rest);
   };
@@ -222,18 +306,19 @@ function sew(stitches, needle, width, height) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) finish(); }, { signal: ended.signal });
   addEventListener('beforeprint', finish, { signal: ended.signal });
   const frame = (now) => {
-    if (ended.signal.aborted || !stitches.isConnected) return; // laid out again: the new drawing is complete
+    if (ended.signal.aborted || !stitches[0].isConnected) return; // laid out again: the new drawing is complete
     start ??= now;
     const time = Math.min(1, (now - start) / 1000);
     if (time === 1) return finish();
-    const sewn = length * time * time * (3 - 2 * time);
+    const done = time * time * (3 - 2 * time);
     if (!mask.isConnected) {
-      thread.append(mask);
-      stitches.setAttribute('mask', 'url(#sewing)');
+      parent.append(mask);
+      for (const path of stitches) path.setAttribute('mask', 'url(#sewing)');
     }
-    cover.setAttribute('stroke-dashoffset', length - sewn);
+    covers.forEach((cover, i) => cover.setAttribute('stroke-dashoffset', lengths[i] * (1 - done)));
     if (needle) {
-      const [from, to] = [stitches.getPointAtLength(Math.max(0, sewn - 1)), stitches.getPointAtLength(sewn)];
+      const sewn = lengths[0] * done;
+      const [from, to] = [stitches[0].getPointAtLength(Math.max(0, sewn - 1)), stitches[0].getPointAtLength(sewn)];
       const angle = Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI;
       needle.setAttribute('transform', `translate(${to.x} ${to.y}) rotate(${angle}) translate(${EYE} 0)`);
     }
@@ -248,7 +333,7 @@ function layOut() {
   // In the one-column layout the stage is as high as the drawing, so there is no room to share out.
   const room = matchMedia('(max-width: 760px)').matches ? 0 : byId('stage').clientHeight - 32; // 32: stage padding
   if (!width || `${width} ${room}` === drawnSize) return;
-  const opening = drawnSize === '';
+  const opening = drawnSize === '' && !plan.map; // with a map the page opens, and moves, on the Design tab
   drawnSize = `${width} ${room}`;
   const sizes = rowSizes(plan.steps.length, width);
   const columns = sizes[0]; // the longest row: all rows stand on its columns
@@ -308,7 +393,7 @@ function layOut() {
     stitches,
     needle,
   ].filter(Boolean));
-  if (opening && !matchMedia('(prefers-reduced-motion: reduce)').matches) sew(stitches, needle, width, height);
+  if (opening && !reducedMotion()) sew(thread, [stitches], { x: 0, y: 0, width, height }, needle);
 }
 
 function drawPlan() {
@@ -334,6 +419,176 @@ function pick(stepId) {
 function highlight(stepIds) {
   map.classList.toggle('dim', stepIds.length > 0);
   for (const [id, node] of stepNodes) node.classList.toggle('linked', stepIds.includes(id));
+  const touched = parts.filter((part) => part.steps.some((id) => stepIds.includes(id))).map(({ id }) => id);
+  if (touched.length) light(touched, plan.map.links.filter((link) => touched.includes(link.from) && touched.includes(link.to)));
+  else lightPicked();
+}
+function openStep(stepId) {
+  showTab('plan');
+  pick(stepId);
+  stepNodes.get(stepId).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+// Keeps these components and links in full and fades the rest. Lit links go on top, where they share a stretch.
+function light(partIds, links) {
+  design.classList.toggle('dim', partIds.length > 0);
+  for (const [id, node] of partNodes) node.classList.toggle('lit', partIds.includes(id));
+  for (const [link, node] of linkNodes) {
+    node.classList.toggle('lit', links.includes(link));
+    if (links.includes(link)) node.parentNode.append(node);
+  }
+}
+function lightAround(partId) {
+  const { ids, links } = around(plan.map.links, partId, view);
+  light(ids, links);
+}
+function lightPicked() {
+  if (pickedPart) lightAround(pickedPart);
+  else light([], []);
+}
+function pickPart(partId) {
+  const previous = pickedPart;
+  pickedPart = partId;
+  for (const [id, node] of partNodes) node.setAttribute('aria-pressed', id === partId);
+  renderPanel();
+  if (partId) {
+    byId('panel').querySelector('h2').focus({ preventScroll: true });
+    // Below the drawing the details may be out of sight. Only the page scrolls, not the drawing.
+    if (document.body.classList.contains('stacked')) byId('panel').scrollIntoView({ block: 'nearest' });
+  } else partNodes.get(previous)?.focus();
+  hideTip();
+}
+function openPart(partId) {
+  if (!seenAs(partOf(partId).status, view)) setView('after');
+  showTab('design');
+  partNodes.get(partId).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  pickPart(partId); // last: stacked, the page ends on the details
+}
+
+// A dot, a slanted stitch, a cross stitch, or a dashed one for what goes away.
+function signOf(status, extra = '') {
+  if (status === 'same') return svg('circle', { class: `dot ${extra}`, r: 3.5 });
+  return svg('path', { class: `sign ${status} ${extra}`, d: status === 'changed' ? 'M-7 8L7-8' : 'M-7 7L7-7M-7-7L7 7' });
+}
+const partLabel = (part) => `${part.id}, ${part.title}, ${word(seenAs(part.status, view) ?? part.status)}. ${part.text}`;
+
+function drawPart(part) {
+  // Changed and removed read as unchanged today: both looks are there, and the view shows one.
+  const two = part.status === 'changed' || part.status === 'removed';
+  const node = svg('g', { class: part.status === 'new' ? 'node will' : 'node', transform: `translate(${part.x} ${part.y})`, tabindex: 0, role: 'button', 'aria-pressed': false, 'aria-label': partLabel(part) },
+    svg('rect', { class: 'hit', x: -part.width / 2 - 4, y: -16, width: part.width + 8, height: 72, rx: 6 }),
+    svg('circle', { class: 'gap', r: 13 }),
+    signOf(part.status, two ? 'will' : ''),
+    two ? signOf('same', 'was') : null,
+    svg('text', { y: 32, 'data-width': part.width }, part.title),
+    svg('text', { class: `word ${part.status}${two ? ' will' : ''}`, y: 49, 'data-width': part.width }, word(part.status)),
+    two ? svg('text', { class: 'word was', y: 49, 'data-width': part.width }, 'unchanged') : null);
+  node.onmouseenter = node.onfocus = () => {
+    lightAround(part.id);
+    showTip(node, part);
+  };
+  node.onmouseleave = node.onblur = () => {
+    lightPicked();
+    hideTip();
+  };
+  node.onclick = () => pickPart(pickedPart === part.id ? null : part.id);
+  node.onkeydown = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    node.onclick();
+  };
+  return node;
+}
+function drawLink(link) {
+  const { x, y, direction } = link.arrow;
+  const way = direction === 'right' ? 1 : -1;
+  return svg('g', { class: `link ${link.status}${link.status === 'new' ? ' will' : ''}` },
+    svg('path', { class: 'thread', d: link.d }),
+    svg('path', { class: 'head', d: `M${x - way * 3.5} ${y - 6}l${way * 7} 6l${-way * 7} 6` }),
+    link.label ? svg('text', { class: 'label', x: link.labelAt.x, y: link.labelAt.y, 'data-width': link.labelAt.width }, link.label) : null);
+}
+
+// Gives the drawing its size. Does nothing while it is hidden: it has no size then.
+function fitDesign() {
+  if (tab !== 'design') return;
+  const { area } = plan.map;
+  const stacked = stacks(area, innerWidth);
+  document.body.classList.toggle('stacked', stacked);
+  const width = designStage.clientWidth;
+  if (!width) return;
+  // 52 and 32: the padding of the stage. Stacked, the stage follows the drawing up to 60% of the window;
+  // in the narrow layout it has no limit.
+  let room = designStage.clientHeight - 32;
+  if (stacked) room = innerHeight * .6 - 32;
+  else if (matchMedia('(max-width: 760px)').matches) room = Infinity;
+  const scale = fitScale(area, width - 52, room);
+  design.setAttribute('width', Math.floor(area.width * scale));
+  design.setAttribute('height', Math.floor(area.height * scale));
+  // A drawing that scrolls must be reachable to scroll it with the keyboard.
+  if (designStage.scrollWidth > designStage.clientWidth || designStage.scrollHeight > designStage.clientHeight) designStage.setAttribute('tabindex', 0);
+  else designStage.removeAttribute('tabindex');
+  if (measured) return;
+  measured = true;
+  // The script reserved the room without the font: only what is really longer is squeezed.
+  for (const text of design.querySelectorAll('text')) {
+    const room = Number(text.getAttribute('data-width'));
+    if (text.getComputedTextLength() > room) fill(text, { textLength: room, lengthAdjust: 'spacingAndGlyphs' }, []);
+  }
+}
+
+const pressed = (buttons, name) => { for (const button of buttons.children) button.setAttribute('aria-pressed', button.textContent.toLowerCase() === name); };
+function showTab(name) {
+  if (name === tab) return;
+  tab = name;
+  hideTip();
+  byId('stage').hidden = name !== 'plan';
+  designStage.hidden = views.hidden = name !== 'design';
+  pressed(tabs, name);
+  if (name === 'plan') {
+    document.body.classList.remove('stacked');
+    layOut();
+  } else fitDesign();
+  renderPanel();
+}
+function setView(name) {
+  view = name;
+  design.classList.toggle('today', name === 'today');
+  pressed(views, name);
+  if (pickedPart && !seenAs(partOf(pickedPart).status, view)) pickedPart = null;
+  for (const [id, node] of partNodes) {
+    node.setAttribute('aria-pressed', id === pickedPart);
+    node.setAttribute('aria-label', partLabel(partOf(id)));
+  }
+  renderPanel();
+}
+
+function drawDesign() {
+  const { area, links } = plan.map;
+  design.setAttribute('viewBox', `${area.x} ${area.y} ${area.width} ${area.height}`);
+  // The panel lists the links of each component, so the drawn ones are not read aloud.
+  const threads = svg('g', { 'aria-hidden': true });
+  for (const link of links) {
+    linkNodes.set(link, drawLink(link));
+    threads.append(linkNodes.get(link));
+  }
+  design.append(threads);
+  for (const part of parts) {
+    partNodes.set(part.id, drawPart(part));
+    design.append(partNodes.get(part.id));
+  }
+  const button = (label, onclick) => el('button', { type: 'button', onclick }, label);
+  tabs.append(button('Design', () => showTab('design')), button('Plan', () => showTab('plan')));
+  views.append(button('Today', () => setView('today')), button('After', () => setView('after')));
+  pressed(tabs, 'design');
+  pressed(views, 'after');
+  tab = 'design';
+  byId('stage').hidden = true;
+  byId('stage').before(el('div', { class: 'views' }, tabs, views), designStage);
+  designStage.onscroll = hideTip;
+  fitDesign();
+  new ResizeObserver(fitDesign).observe(designStage);
+  addEventListener('resize', fitDesign); // stacked, a change of window height does not resize the stage
+  if (links.length && !reducedMotion()) sew(design, [...design.querySelectorAll('.thread')], area);
 }
 
 function correction(id, stepIds = []) {
@@ -347,14 +602,14 @@ function correction(id, stepIds = []) {
     updateCount();
   };
   const open = el('button', { class: 'plain', onclick: () => { area.hidden = false; area.focus(); } }, `Correct ${id}`);
-  const links = stepIds.map((stepId) => el('button', { class: 'plain', 'aria-label': `Show step ${stepId}`, onclick: () => pick(stepId) }, stepId));
+  const links = stepIds.map((stepId) => el('button', { class: 'plain', 'aria-label': `Show step ${stepId}`, onclick: () => openStep(stepId) }, stepId));
   return el('div', {}, el('div', { class: 'actions' }, open, ...links), area);
 }
 function itemNode(item) {
   return el('div', { class: 'item', onmouseenter: () => highlight(item.steps), onmouseleave: () => highlight([]) },
     el('strong', {}, el('span', { class: isRisk(item.id) ? 'code risk' : 'code' }, item.id), ...rich(item.title)),
     el('div', { class: 'blocks' }, el('p', {}, ...rich(item.text)), ...blockNodes(item.body)),
-    correction(item.id, item.steps.filter((stepId) => stepId !== picked)));
+    correction(item.id, item.steps.filter((stepId) => tab !== 'plan' || stepId !== picked)));
 }
 const group = (title, items) => (items.length ? el('section', { class: 'group' }, el('h3', {}, title), ...items.map(itemNode)) : null);
 
@@ -373,6 +628,30 @@ function stepPanel(step) {
     correction(step.id),
     group('Linked decisions', linkedTo(plan.decisions, step.id)),
     group('Linked risks', linkedTo(plan.risks, step.id)),
+    buttonList('Design components', linkedTo(parts, step.id).map((part) => [partButton(part)])),
+  ];
+}
+const partButton = (part) => el('button', { class: 'plain', onclick: () => openPart(part.id) }, `${part.id} ${part.title}`);
+const buttonList = (title, rows) => (rows.length ? el('section', { class: 'group' }, el('h3', {}, title), el('ul', {}, ...rows.map((row) => el('li', {}, ...row)))) : null);
+
+function partPanel(part) {
+  const status = seenAs(part.status, view);
+  const own = around(plan.map.links, part.id, view).links;
+  const linkRows = (from, other) => own.filter((link) => link[from] === part.id).map((link) => {
+    const mark = seenAs(link.status, view);
+    return [partButton(partOf(link[other])), link.label ? ': ' : '', ...rich(link.label),
+      mark === 'same' ? null : el('span', { class: `kind ${mark}` }, ` (${mark})`)];
+  });
+  return [
+    el('button', { class: 'plain', onclick: () => pickPart(null) }, 'Back to the whole plan'),
+    el('h2', { tabindex: -1, style: 'margin:12px 0 8px' }, `${part.id} `, ...rich(part.title)),
+    el('p', { class: `kind ${status}` }, word(status)),
+    el('div', { class: 'blocks' }, el('p', {}, ...rich(part.text)), ...blockNodes(part.body)),
+    correction(part.id),
+    buttonList('Links in', linkRows('to', 'from')),
+    buttonList('Links out', linkRows('from', 'to')),
+    buttonList('Steps', plan.steps.filter(({ id }) => part.steps.includes(id)).map((step) =>
+      [el('button', { class: 'plain', onclick: () => openStep(step.id) }, `${step.id} ${step.title}`)])),
   ];
 }
 function planPanel() {
@@ -384,9 +663,11 @@ function planPanel() {
   ];
 }
 function renderPanel() {
-  const step = plan.steps.find(({ id }) => id === picked);
+  const step = tab === 'plan' && plan.steps.find(({ id }) => id === picked);
+  const part = tab === 'design' && partOf(pickedPart);
   highlight([]);
-  byId('panel').replaceChildren(...(step ? stepPanel(step) : planPanel()).filter(Boolean));
+  const content = step ? stepPanel(step) : part ? partPanel(part) : planPanel();
+  byId('panel').replaceChildren(...content.filter(Boolean));
   byId('panel').scrollTop = 0;
 }
 
@@ -415,6 +696,8 @@ document.title = plan.title;
 byId('title').append(...rich(plan.title));
 byId('goal').append(...blockNodes(plan.goal));
 drawPlan();
+if (plan.map) drawDesign();
+if (plan.mapError) byId('stage').before(el('p', { class: 'notice' }, el('strong', {}, 'The design map is missing. '), plan.mapError));
 renderPanel();
 updateCount();
 </script>
