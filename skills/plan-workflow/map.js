@@ -135,7 +135,7 @@ const round = (value) => Math.round(value * 10) / 10;
 function levelHeights(heights) {
   const levels = new Map();
   let level = -Infinity;
-  for (const height of heights.toSorted((a, b) => a - b)) {
+  for (const height of [...heights].sort((a, b) => a - b)) {
     if (height - level >= 6) level = height;
     levels.set(height, level);
   }

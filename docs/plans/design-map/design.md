@@ -83,6 +83,7 @@ Both tabs are drawn as sewing, from the name and the logo of Cimosa: a selvedge 
   | Unchanged, or still to do | `#78818e` | `#7d8797` |
   | Red thread: sewn, or new | `#c0392f` | `#f0614f` |
   | Changed | `#8a5300` | `#e9b04a` |
+  | Dividers, decoration only | `#dcdfe4` | `#2a303c` |
 
 - **Plan.** Done is a red running stitch, 4 px thick with rounded ends. Still to do is a line of small grey dots, like the marks where the needle will pass. Each step is a short slanted stitch across the line, red when done and grey when not.
 - **Needle.** A small filled shape, pointed in front, with the red thread in its eye. It lies on the line just before the first step to do and points the way.

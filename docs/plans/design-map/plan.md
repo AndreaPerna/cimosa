@@ -50,7 +50,7 @@ Branch: a new one from `main` once the pull request that removes `study` is merg
 - [x] **S3 Place the map and pass it to the page** (logic): compute positions and paths, and add the map to the page data.
   Files: `map.js` (`placeMap`), `preview.js` (`main`, `--skip-broken-map` in any order with `--no-open`), unit and smoke tests.
   Check: property-style test on generated maps up to 15 components and 30 links, cycles included: components do not overlap, no path crosses the title of a component, no path crosses a label or passes through a component of another link, labels cover neither each other nor a component, everything is inside the drawing area, and each arrowhead points to the end of its link, also in cycles. Smoke tests for no map, good map, broken map and unreadable `design.md`, with and without the option.
-- [ ] **S4 Redraw the plan as a seam** (ui): new look of the whole page, with the steps sewn along a line.
+- [x] **S4 Redraw the plan as a seam** (ui): new look of the whole page, with the steps sewn along a line.
   Files: `skills/plan-workflow/preview.html`, `tests/hooks/unit/plan-preview.test.js` (the check that ties the kinds of step to the drawings goes away with the drawings; the safety checks stay as they are).
   Check: the page tests pass; then a real browser with plans of 1, 6 and 12 steps, light and dark, narrow window, keyboard only, reduced motion, next to the current page to see that nothing in R5 is lost.
 - [ ] **S5 Draw the Design tab** (ui): tabs, drawing, Today and After, component panel and notice.
