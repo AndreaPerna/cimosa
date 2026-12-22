@@ -22,6 +22,16 @@ const linkLines = (count) => {
   return ends.slice(0, count);
 };
 
+test('the map format shown in the skill can be read by the script', () => {
+  const skill = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'skills', 'plan-workflow', 'SKILL.md'), 'utf8');
+  const [plan, design] = [...skill.matchAll(/```markdown\r?\n(.*?)```/gs)].map(([, block]) => block.replace(/^ {3}/gm, ''));
+  // The plan example cites S2 without writing it, as in the test of the plan format.
+  const linked = parsePlan(`${plan}\n- [ ] **S2 Second** (ui): text`).steps.map(({ id }) => id);
+  const { components, links } = parseMap(design, linked);
+  assert.deepEqual(components.map(({ status }) => status).sort(), ['changed', 'new', 'removed', 'same']);
+  assert.ok(links.some(({ label }) => label) && links.some(({ label }) => !label));
+});
+
 test('a design without a Map section has no map', () => {
   for (const source of [
     '',

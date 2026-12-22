@@ -56,7 +56,7 @@ Branch: a new one from `main` once the pull request that removes `study` is merg
 - [x] **S5 Draw the Design tab** (ui): tabs, drawing, Today and After, component panel and notice.
   Files: `skills/plan-workflow/preview.html`, `tests/hooks/unit/plan-preview.test.js` (added checks only).
   Check: the page tests pass; then a check in a real browser with maps of 3, 10 and 15 components (the last with 30 links), light and dark, narrow window, keyboard only, and one map with HTML in its text. Also there: no text leaves its space, a step opened from a component scrolls into view, and the Plan tab opens at its start.
-- [ ] **S6 Teach the workflow** (docs): tell Claude when and how to write the map, and the reviewer to check it.
+- [x] **S6 Teach the workflow** (docs): tell Claude when and how to write the map, and the reviewer to check it.
   Files: `skills/plan-workflow/SKILL.md` (format in step 3, in its own block after the plan example, because a test reads the first one; in step 5, a plan error and a map error have different last resorts), `agents/design-reviewer.md`.
   Check: a test parses the example in `SKILL.md` with `parseMap`, so the documented format is always valid.
 - [ ] **S7 Update the user documents** (docs): describe the map where the preview is described.
