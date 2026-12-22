@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 8 December 2026
+Last updated: 22 December 2026
 
 Cimosa is an open source plugin for Claude Code, maintained by Andrea Perna. It runs on your computer. This page explains which data it handles and where that data goes.
 
@@ -19,7 +19,7 @@ The copies of large changes are deleted when the work is validated in `full`, or
 
 Three features write more files, only when you use them:
 
-- `/cimosa:plan-workflow` saves a page with a copy of your plan in the temporary folder of your system and opens it in your browser. The page loads and sends nothing. The next preview deletes the pages older than a day; `/cimosa:plan-preview off` stops making them.
+- `/cimosa:plan-workflow` saves a page with a copy of your plan, and of the design map in `design.md` if there is one, in the temporary folder of your system and opens it in your browser. The page loads and sends nothing. The library that places the map, dagre, is included in the plugin: nothing is downloaded. The next preview deletes the pages older than a day; `/cimosa:plan-preview off` stops making them.
 - `/cimosa:security-audit` saves its report on your computer, outside the project, by default in `~/security-audit-skill/`.
 - If you set the `CIMOSA_EVAL_TELEMETRY` variable, Cimosa logs its own decisions to the local file you choose. The log is not sent anywhere.
 

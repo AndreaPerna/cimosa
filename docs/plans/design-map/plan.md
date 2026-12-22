@@ -59,6 +59,6 @@ Branch: a new one from `main` once the pull request that removes `study` is merg
 - [x] **S6 Teach the workflow** (docs): tell Claude when and how to write the map, and the reviewer to check it.
   Files: `skills/plan-workflow/SKILL.md` (format in step 3, in its own block after the plan example, because a test reads the first one; in step 5, a plan error and a map error have different last resorts), `agents/design-reviewer.md`.
   Check: a test parses the example in `SKILL.md` with `parseMap`, so the documented format is always valid.
-- [ ] **S7 Update the user documents** (docs): describe the map where the preview is described.
+- [x] **S7 Update the user documents** (docs): describe the map where the preview is described.
   Files: `docs/reference.md` (preview section with the new look, and the limitation that says `design.md` is not in the page), `README.md`, `PRIVACY.md` (the page also holds the map), `CHANGELOG.md` (Added and Changed, Unreleased).
   Check: full tests, `claude plugin validate .`, and the preview of this folder opened once more.

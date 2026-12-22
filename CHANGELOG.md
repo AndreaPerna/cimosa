@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **Design map.** For a change that touches 3 or more connected components, `/cimosa:plan-workflow` writes a `## Map` section in `design.md`, and the plan preview draws it in a Design tab: components and links, today and after, with a panel and corrections for each component. The design reviewer compares the map with the text, the steps and the code.
+
+### Changed
+
+- **New look of the plan preview.** A red thread sews the steps that are done, up to the needle at the next one to do, in place of the isometric blocks.
+
 ### Removed
 
 - **`/cimosa:study`.** The skill is gone. The `docs/study/` files it wrote stay in your project.
