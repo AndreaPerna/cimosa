@@ -44,7 +44,7 @@ Branch: a new one from `main` once the pull request that removes `study` is merg
 - [x] **S1 Include dagre** (config): add the library file, its license and its origin.
   Files: `skills/plan-workflow/vendor/dagre.mjs` (the unchanged `dist/dagre.esm.js` of `@dagrejs/dagre` 3.1.5), `vendor/LICENSE.txt` (the `LICENSE` of dagre and of graphlib, which the file includes, plus its `LEGAL` notes) and `vendor/README.md` with version, source and how to update.
   Check: a test imports the file and places two linked boxes. This commit also adds the three documents of this folder.
-- [ ] **S2 Read and check the map** (logic): turn the section into components and links, or name the wrong line.
+- [x] **S2 Read and check the map** (logic): turn the section into components and links, or name the wrong line.
   Files: `skills/plan-workflow/map.js` (`parseMap`), `markdown.js` (helpers moved out of `preview.js`, no change of behavior), `preview.js`, `tests/hooks/unit/design-map.test.js`.
   Check: tests first, one per rule in Checks, plus no section, heading in a fence, details, BOM and Windows line endings.
 - [ ] **S3 Place the map and pass it to the page** (logic): compute positions and paths, and add the map to the page data.

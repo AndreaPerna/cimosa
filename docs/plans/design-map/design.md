@@ -41,6 +41,7 @@ The section goes from a heading that is exactly `## Map` to the next heading of 
 The script refuses the map, naming `design.md` and the line, when:
 
 - a line of the section is neither a component, a link, a detail nor blank;
+- a component or a link is indented, because it would be read as a detail and disappear;
 - a code is used twice, or a link points to itself or to a missing component;
 - two links have the same start and end, whatever their labels: when only the content of a link changes, the label says so;
 - a step is not in the plan;
