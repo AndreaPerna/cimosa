@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- **`/cimosa:study`.** The skill is gone. The `docs/study/` files it wrote stay in your project.
+
 ## 0.6.0 (2026-12-12)
 
 ### Added
