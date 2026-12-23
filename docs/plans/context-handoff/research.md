@@ -35,3 +35,14 @@ All with Claude Code 2.1.355 and a manual compaction.
 - **Copy of a real session of this repository, 367k tokens, Opus, 2 runs each.** Of 16 points of the last needle report, the summary kept 16 and 16 with the hook, 12 and 9 without. What was lost: rendering choices, a defect fixed on the way, and once part of what the needle had not checked. The summary grew from about 12,400 to about 15,300 characters.
 
 So the hook helps in long sessions, which are those that get compacted. It is one session and two runs: it shows an effect, not its size.
+
+## Results of the live checks of S2
+
+Four scratch projects, Sonnet, `claude -p` with the plugin loaded from this folder, one run each.
+
+- **Reviewed, not approved:** it ran the fresh review again, then asked for the approval. `claude -p` has no question dialog, so it asked in text; the dialog itself was not seen.
+- **Clean start chosen:** it wrote `Status: approved`, gave the two commands and started no step.
+- **Approved, S1 committed:** it went straight to S2, without asking again.
+- **Approved, S1 ticked but not committed:** it reviewed and committed S1 first, then did S2.
+
+Not checked live: the removal of `Status: approved` when the design changes in substance.
