@@ -100,7 +100,7 @@ Start with `lite` for everyday safety. Switch to `full` when the code matters: i
 | Command | What it does for you |
 |---|---|
 | `/cimosa:level lite\|full` | Switches level, effective immediately |
-| `/cimosa:plan-workflow` | Researches and plans a feature before any code is written, and shows you the plan as a visual page |
+| `/cimosa:plan-workflow` | Researches and plans a feature before any code is written, and shows you the plan as a visual page, with a map of the design for larger changes |
 | `/cimosa:plan-preview on\|off` | Turns that page on or off for the project. It is on by default |
 | `/cimosa:test-first` | Reproduces the bug in a test, then fixes it |
 | `/cimosa:property-testing` | Finds the edge cases you did not think of |
@@ -154,4 +154,4 @@ The tests are in `unit`, `integration` and `smoke` folders. The eval harness tes
 
 ## License
 
-[MIT](LICENSE). The security audit skill comes from Cloudflare, under its own [MIT license](skills/security-audit/LICENSE).
+[MIT](LICENSE). The security audit skill comes from Cloudflare, under its own [MIT license](skills/security-audit/LICENSE). The plan preview includes [dagre](skills/plan-workflow/vendor/README.md), also under its [MIT license](skills/plan-workflow/vendor/LICENSE.txt).

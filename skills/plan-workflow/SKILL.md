@@ -18,8 +18,25 @@ Small fixes skip this. For anything larger, keep the work in one folder per feat
    - [ ] **S1 Title** (data|logic|ui|test|config|docs|security): one short sentence.
      Indented details, files and the check that closes the step.
    ```
+
+   When the change touches 3 or more connected components, `design.md` also gets a `## Map` section: the whole flow, unchanged parts too, at most 15 components (group small parts) and 30 links. No map for a smaller change. The preview reads the map only from the `design.md` in the same folder as `plan.md`. Titles are short (30 characters), as people say them, not only file names. Exactly so:
+
+   ```markdown
+   ## Map
+
+   - **C1 Sign-in page** (changed; S1): one sentence.
+     Indented details.
+   - **C2 Session store** (same): one sentence.
+   - **C3 Google sign-in** (new; S1, S2): one sentence.
+   - **C4 Password check** (removed; S2): one sentence.
+   - C1 -> C3: label, optional
+   - C1 -> C2
+   - C4 -> C2: up to 40 characters
+   ```
+
+   `new`, `changed` and `removed` components name their steps; `same` ones name none. A link is new or removed when one of its ends is; between two other components, mark it `C1 -> C2 (new)` or `(removed)`.
 4. **Fresh review.** Launch the `cimosa:design-reviewer` subagent with only the paths of the design doc and the plan. It is read-only and has no context from this conversation. Fix what it finds.
-5. **Approval.** Run `node "${CLAUDE_SKILL_DIR}/preview.js" <path of plan.md>` with Bash: it opens a visual preview, unless the project turned it off. Never read or write the page. On an error fix the named line and retry once, then go on without it and tell the user why. Ask the user to approve the plan with AskUserQuestion, giving the page path if there is one and saying that corrections copied from it can be pasted as the answer. After corrections, update the files, run the preview and ask again. Do not implement before the answer. Once approved, write `Status: approved` at the top of `plan.md`.
+5. **Approval.** Run `node "${CLAUDE_SKILL_DIR}/preview.js" <path of plan.md>` with Bash: it opens a visual preview, unless the project turned it off. Never read or write the page. The map is on its first tab. On an error fix the named line and retry once, then: for an error starting with `design.md`, run it with `--skip-broken-map` and say in the approval question why the map is missing; for any other, go on without the preview and tell the user why. Ask the user to approve the plan with AskUserQuestion, giving the page path if there is one and saying that corrections copied from it can be pasted as the answer. After corrections, update the files (those with a C code go into `design.md`, map and text), run the preview and ask again. Do not implement before the answer. Once approved, write `Status: approved` at the top of `plan.md`.
 6. **Implement** every step in order, with `cimosa:test-first`: the `cimosa:needle` subagent writes the code from your brief by goal; launch a new needle for each brief, with the previous report. Tick the step in `plan.md` once its tests pass, before you commit, so that the tick is in the same commit as its code. You commit after each step, once reviewed, with the user's git identity and no AI attribution.
 
 The approval in step 5 covers the whole plan, including the tests it describes: do not ask again between steps, do not end the turn after a step or a needle report, and go straight on to the next step until every step is done. Stop only for a blocker, a failing check you cannot fix, a decision that truly belongs to the user, or a review verdict that needs a design change, and say why. The same holds for `cimosa:test-first` inside the plan: its approval step is already given for the plan's tests, so skip it.

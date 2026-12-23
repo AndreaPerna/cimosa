@@ -90,16 +90,26 @@ The main session is a coordinator and reads no project code:
 
 ## Plan preview
 
-Before asking you to approve a plan, `/cimosa:plan-workflow` opens it in your browser: one block for each step, with the decisions and the risks beside them. Hover a block for a short preview, click it for the whole step. To change something, write a correction next to a decision, a risk or a step, copy all of them with one button and paste them as your answer.
+Before asking you to approve a plan, `/cimosa:plan-workflow` opens it in your browser. The steps sit on a line that goes and comes back, at most 5 on each row, with the decisions and the risks beside it. A red thread is sewn up to the first step to do, where its needle lies; the rest of the line is dotted. Point at a step or focus it to read its text, click it for the whole step. To change something, write a correction next to a decision, a risk, a step or a component of the design, copy all of them with one button and paste them as your answer.
 
-- When a session resumes a plan with some steps done, the page opens again: those steps have a green check mark and the thread is colored up to the next one to do. It shows the plan at that moment and does not update itself.
+- When a session resumes a plan with some steps done, the page opens again: those steps have a red stitch and the line is sewn up to the next one to do. It shows the plan at that moment and does not update itself.
 - A script makes the page from `plan.md`. Claude does not write or read it, so it costs few tokens: the format rules in the skill, one command and one line of output.
-- The script reads items written as `- **D1 Title** (S1): text` for decisions, `R1` for risks and `- [ ] **S1 Title** (kind): text` for steps. The kind picks the drawing: `data`, `logic`, `ui`, `test`, `config`, `docs` or `security`. Every other section of the plan is shown under its own heading. If an item cannot be read, the script names the line and makes no page.
+- The script reads items written as `- **D1 Title** (S1): text` for decisions, `R1` for risks and `- [ ] **S1 Title** (kind): text` for steps. The kind (`data`, `logic`, `ui`, `test`, `config`, `docs` or `security`) is shown in the panel of the step. Every other section of the plan is shown under its own heading. If an item cannot be read, the script names the line and makes no page.
 - The page is one file that loads nothing from the network. It is saved in the temporary folder of your system, never in the project, and the next preview deletes the ones older than a day.
 - Corrections are not saved: copy them before you close the page.
 - Over SSH, or on Linux without a screen, the page is made but not opened: use the path that Claude gives you.
 - The skill pre-approves this one command. If you answer after the turn has ended, Claude Code may ask for your permission again.
 - `/cimosa:plan-preview off` turns it off for the project, `on` turns it back on. The edit of `.cimosa/config.json` asks for your confirmation.
+
+### Design map
+
+When a change touches 3 or more connected components, Claude also writes a `## Map` section in the `design.md` next to the plan: the whole flow, unchanged parts too, at most 15 components and 30 links. The page then opens on a Design tab, before the Plan tab. Without a map there are no tabs.
+
+- Each component is a sign, with its status in words below the title: a dot for unchanged, a slanted stitch for changed, a cross stitch for new, a dashed cross for removed. Links are stitched threads, red when new, with a small arrowhead for their direction.
+- After, selected first, shows the design as it will be, with removed parts dashed. Today hides what is new and shows the rest as unchanged.
+- Pick a component, with the mouse or the keyboard, to read its details, links and steps, and to write a correction, copied as `C2: text`. A step there opens it on the Plan tab.
+- A map too wide to sit beside the panel takes the full width and scrolls, with the panel below.
+- If the map has an error, the script names the line of `design.md` and makes no page. If Claude cannot fix it, it runs the script with `--skip-broken-map`: the page has the plan and a notice with the reason. The other option, `--no-open`, makes the page without opening it.
 
 ## Release and security audit
 
@@ -174,7 +184,7 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - After a failure caused by the environment (for example a database that is off), fixing the environment alone does not run the checks again: the work stays marked as not validated until a turn changes code.
 - Files you edit by hand between two turns are not checked until a turn changes code.
 - A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
-- The plan preview is a summary to read faster, not a check: `design.md` and `research.md` are not in it, and showing it before the approval is an instruction to the model.
+- The plan preview is a summary to read faster, not a check: `research.md` is not in it, of `design.md` only the map is, and showing it before the approval is an instruction to the model.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
 - A project that already contains `.cimosa/config.json` with the `full` level is trusted: its commands run without a confirmation. Read that file before you work in a project you downloaded.
