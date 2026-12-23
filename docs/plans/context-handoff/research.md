@@ -38,11 +38,12 @@ So the hook helps in long sessions, which are those that get compacted. It is on
 
 ## Results of the live checks of S2
 
-Four scratch projects, Sonnet, `claude -p` with the plugin loaded from this folder, one run each.
+Scratch projects, Sonnet, `claude -p` with the plugin loaded from this folder, one run each.
 
 - **Reviewed, not approved:** it ran the fresh review again, then asked for the approval. `claude -p` has no question dialog, so it asked in text; the dialog itself was not seen.
 - **Clean start chosen:** it wrote `Status: approved`, gave the two commands and started no step.
 - **Approved, S1 committed:** it went straight to S2, without asking again.
 - **Approved, S1 ticked but not committed:** it reviewed and committed S1 first, then did S2.
+- **Approved, then the user changed a step in substance:** it updated the files, removed `Status: approved`, ran the fresh review and asked for the approval again, implementing nothing.
 
-Not checked live: the removal of `Status: approved` when the design changes in substance.
+Not checked live: the question dialog with the two choices, and a folder path given in place of the topic.
