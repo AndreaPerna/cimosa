@@ -111,6 +111,12 @@ When a change touches 3 or more connected components, Claude also writes a `## M
 - A map too wide to sit beside the panel takes the full width and scrolls, with the panel below.
 - If the map has an error, the script names the line of `design.md` and makes no page. If Claude cannot fix it, it runs the script with `--skip-broken-map`: the page has the plan and a notice with the reason. The other option, `--no-open`, makes the page without opening it.
 
+## Long sessions
+
+- **Compaction.** When Claude Code compacts a session, by itself or with `/compact`, a hook tells the summary what to keep: the last needle report, the reviewer findings still open, what you approved or decided, the plan and the step in progress. It adds to what you write after `/compact`, works at both levels and never blocks the compaction.
+- **Clean start.** When you approve a plan you can continue in the same session or start clean. For a clean start Claude marks the plan as approved, stops and gives you two commands to type: `/clear`, then `/cimosa:plan-workflow <topic>`. The new session works from the files, so what was said but not written in the plan is gone.
+- **Resuming a plan.** `Status: approved` at the top of `plan.md` is what tells a new session not to ask again. A step counts as done when it is ticked and committed: one that is only ticked is reviewed and committed first. If the plan changes in substance the line is removed, and Claude asks for your approval again.
+
 ## Release and security audit
 
 Both commands are user-only: the model cannot invoke them.
@@ -185,6 +191,8 @@ Claude Code has a user setting, `attribution`, for the text added to commits and
 - Files you edit by hand between two turns are not checked until a turn changes code.
 - A check command that never ends holds the turn until you interrupt it or the 24 h hook timeout. Claude Code then cancels the hook and discards its output, so the work could close without validation.
 - The plan preview is a summary to read faster, not a check: `research.md` is not in it, of `design.md` only the map is, and showing it before the approval is an instruction to the model.
+- What a compaction keeps is up to the model that writes the summary: the hook only gives it instructions. Tried with manual compactions, not with automatic ones, which Claude Code documents as working the same way.
+- Resuming a plan follows instructions in the skill, not a check: Claude can misjudge which step is done, or keep `Status: approved` on a plan that has changed.
 - The "test first" rule is guidance only; the Stop run guarantees green tests at the end.
 - The evidence in the final message can be forged; the hook runs the tests anyway.
 - A project that already contains `.cimosa/config.json` with the `full` level is trusted: its commands run without a confirmation. Read that file before you work in a project you downloaded.
