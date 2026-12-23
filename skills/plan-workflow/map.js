@@ -235,4 +235,4 @@ async function placeMap({ components, links }) {
   return { components: placedComponents, links: placedLinks, area };
 }
 
-module.exports = { parseMap, placeMap };
+module.exports = { parseMap, placeMap, levelHeights };

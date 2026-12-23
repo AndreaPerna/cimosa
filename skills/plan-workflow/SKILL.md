@@ -19,7 +19,7 @@ Small fixes skip this. For anything larger, keep the work in one folder per feat
      Indented details, files and the check that closes the step.
    ```
 
-   When the change touches 3 or more connected components, `design.md` also gets a `## Map` section: the whole flow, unchanged parts too, at most 15 components (group small parts) and 30 links. No map for a smaller change. Titles are short (30 characters), as people say them, not only file names. Exactly so:
+   When the change touches 3 or more connected components, `design.md` also gets a `## Map` section: the whole flow, unchanged parts too, at most 15 components (group small parts) and 30 links. No map for a smaller change. The preview reads the map only from the `design.md` in the same folder as `plan.md`. Titles are short (30 characters), as people say them, not only file names. Exactly so:
 
    ```markdown
    ## Map

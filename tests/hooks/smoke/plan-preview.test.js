@@ -26,9 +26,9 @@ function makeProject(configContent) {
   return { project: path.join(base, 'project'), plan: path.join(planFolder, 'plan.md'), temporary };
 }
 
-function runScript({ plan: planFile, temporary }, ...options) {
+function runScript({ plan: planFile, temporary, copy = script }, ...options) {
   const env = { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary };
-  return spawnSync(process.execPath, [script, planFile, ...options], { encoding: 'utf8', env });
+  return spawnSync(process.execPath, [copy, planFile, ...options], { encoding: 'utf8', env });
 }
 
 const runPreview = (place, ...extra) => runScript(place, '--no-open', ...extra);
@@ -132,6 +132,21 @@ test('PP-15 a bad plan stops the page with or without the option, and a preview 
   const off = makeProject('{"planPreview":false}');
   fs.writeFileSync(path.join(path.dirname(off.plan), 'design.md'), badMap);
   assert.equal(runPreview(off).stdout, 'Plan preview is off\n');
+});
+
+test('PP-16 a failed placement is an error of design.md, which --skip-broken-map covers', () => {
+  const place = makeDesign(goodMap);
+  // A copy of the script whose dagre cannot be loaded.
+  const root = makeTempDir('cimosa-plan-copy-');
+  const source = path.join(__dirname, '..', '..', '..');
+  for (const folder of ['skills/plan-workflow', 'hooks/scripts/lib']) fs.cpSync(path.join(source, folder), path.join(root, folder), { recursive: true });
+  fs.writeFileSync(path.join(root, 'skills', 'plan-workflow', 'vendor', 'dagre.mjs'), "throw new Error('no placement');\n");
+  place.copy = path.join(root, 'skills', 'plan-workflow', 'preview.js');
+
+  const stopped = runPreview(place);
+  assert.equal(stopped.status, 1);
+  assert.equal(stopped.stderr, 'Plan preview not made: design.md: no placement\n');
+  assert.equal(pageData(runPreview(place, skip)).mapError, 'design.md: no placement');
 });
 
 test('PP-10 previews older than a day are deleted, recent ones and other folders stay', () => {

@@ -205,6 +205,13 @@ function rowPlaces(heights, room) {
   });
   return { tops, height: tops[gaps] + 16 + heights[gaps] + 8 };
 }
+// From the steps' done flags: the line is sewn through step `sewn` (-1: only its short start), the needle lies
+// before step `needle` and the dots start at step `dots`; both are null when every step is done.
+function seam(done) {
+  const todo = done.indexOf(false);
+  const needle = todo < 0 ? null : todo;
+  return { sewn: (needle ?? done.length) - 1, needle, dots: needle };
+}
 // layout:end
 
 // design:start
@@ -226,6 +233,14 @@ function fitScale(area, width, height) {
 function stacks(area, page) {
   // Less the side column of the body grid, then the padding and the scrollbar of the stage. Under 761 there is one column already.
   return page > 760 && area.width * SMALLEST > page - Math.max(310, page / 2.75) - 67;
+}
+// The id of a component if it exists in the view, else null: Today keeps no new one selected.
+function keptIn(part, view) {
+  return part && seenAs(part.status, view) ? part.id : null;
+}
+// The components of these steps that the view shows.
+function touchedBy(parts, stepIds, view) {
+  return parts.filter((part) => keptIn(part, view) && part.steps.some((id) => stepIds.includes(id))).map(({ id }) => id);
 }
 // design:end
 
@@ -374,22 +389,19 @@ function layOut() {
   const along = (first, last) => centers.slice(first + 1, last + 1).map((center, i) => stitch(centers[first + i], center)).join('');
 
   // Sewn up to the needle, which lies before the first step to do; dots from there on.
-  const todo = plan.steps.findIndex((step) => !step.done);
-  const next = centers[todo];
+  const { sewn, needle: at, dots } = seam(plan.steps.map((step) => step.done));
+  const next = centers[at];
   const start = `M${Math.max(4, centers[0].x - 100)} ${centers[0].y}`;
   const eyeX = next && next.x - next.way * EYE;
   let path;
-  if (todo === 0) path = `${start}L${eyeX} ${next.y}`;
-  else {
-    const end = todo < 0 ? centers.length - 1 : todo - 1;
-    path = `${start}L${centers[0].x} ${centers[0].y}${along(0, end)}${next ? stitch(centers[end], next, eyeX) : ''}`;
-  }
+  if (sewn < 0) path = `${start}L${eyeX} ${next.y}`;
+  else path = `${start}L${centers[0].x} ${centers[0].y}${along(0, sewn)}${next ? stitch(centers[sewn], next, eyeX) : ''}`;
   const stitches = svg('path', { class: 'sewn', d: path });
   const needle = next ? svg('g', { transform: `translate(${next.x} ${next.y}) scale(${next.way} 1)` },
     svg('path', { class: 'needle', d:'M-14 0L-56-4.5Q-74-5-74 0T-56 4.5Z' }),
     svg('path', { class: 'eye', d: `M-${EYE} 0h9` })) : null;
   thread.replaceChildren(...[
-    next ? svg('path', { class: 'ahead', d: `M${next.x} ${next.y}${along(todo, centers.length - 1)}` }) : null,
+    next ? svg('path', { class: 'ahead', d: `M${centers[dots].x} ${centers[dots].y}${along(dots, centers.length - 1)}` }) : null,
     stitches,
     needle,
   ].filter(Boolean));
@@ -419,7 +431,7 @@ function pick(stepId) {
 function highlight(stepIds) {
   map.classList.toggle('dim', stepIds.length > 0);
   for (const [id, node] of stepNodes) node.classList.toggle('linked', stepIds.includes(id));
-  const touched = parts.filter((part) => part.steps.some((id) => stepIds.includes(id))).map(({ id }) => id);
+  const touched = touchedBy(parts, stepIds, view);
   if (touched.length) light(touched, plan.map.links.filter((link) => touched.includes(link.from) && touched.includes(link.to)));
   else lightPicked();
 }
@@ -554,7 +566,7 @@ function setView(name) {
   view = name;
   design.classList.toggle('today', name === 'today');
   pressed(views, name);
-  if (pickedPart && !seenAs(partOf(pickedPart).status, view)) pickedPart = null;
+  pickedPart = keptIn(partOf(pickedPart), view);
   for (const [id, node] of partNodes) {
     node.setAttribute('aria-pressed', id === pickedPart);
     node.setAttribute('aria-label', partLabel(partOf(id)));
@@ -695,9 +707,10 @@ addEventListener('beforeunload', (event) => { if (corrections.size && !copied) e
 document.title = plan.title;
 byId('title').append(...rich(plan.title));
 byId('goal').append(...blockNodes(plan.goal));
+// Before drawPlan: a later notice would shrink the stage, lay the plan out again and stop the opening movement.
+if (plan.mapError) byId('stage').before(el('p', { class: 'notice' }, el('strong', {}, 'The design map is missing. '), plan.mapError));
 drawPlan();
 if (plan.map) drawDesign();
-if (plan.mapError) byId('stage').before(el('p', { class: 'notice' }, el('strong', {}, 'The design map is missing. '), plan.mapError));
 renderPanel();
 updateCount();
 </script>

@@ -199,6 +199,13 @@ test('the neighbours of a component are the other ends of its links in that view
   assert.deepEqual(Array.from(designLogic.around(links, 'C9', 'after').ids), ['C9']);
 });
 
+test('today lights and keeps selected no new component', () => {
+  const parts = [{ id: 'C1', status: 'new', steps: ['S1'] }, { id: 'C2', status: 'changed', steps: ['S1', 'S2'] }, { id: 'C3', status: 'same', steps: [] }];
+  const touched = (view) => Array.from(designLogic.touchedBy(parts, ['S1'], view));
+  assert.deepEqual([touched('today'), touched('after')], [['C2'], ['C1', 'C2']]);
+  assert.deepEqual([designLogic.keptIn(parts[0], 'today'), designLogic.keptIn(parts[0], 'after'), designLogic.keptIn(parts[1], 'today'), designLogic.keptIn(undefined, 'today')], [null, 'C1', 'C2', null]);
+});
+
 test('the design keeps its titles at 13px or more, and is not blown up', () => {
   const area = { width: 400, height: 200 };
   assert.deepEqual([[200, 900], [360, 900], [480, 900], [900, 900], [900, 220], [900, Infinity]].map(([width, height]) => designLogic.fitScale(area, width, height)), [13 / 15, .9, 1.2, 1.25, 1.1, 1.25]);
@@ -211,6 +218,20 @@ test('the panel goes below the design only when the drawing does not fit beside 
   assert.deepEqual([488, 489].map((width) => designLogic.stacks({ width }, 800)), [false, true]);
   // At 760 and less the page is one column already.
   assert.deepEqual([760, 761].map((page) => designLogic.stacks({ width: 5000 }, page)), [false, true]);
+});
+
+test('the line is sewn up to the first step to do, where the needle lies and the dots start', () => {
+  const seam = (...done) => ({ ...layout.seam(done) });
+  assert.deepEqual(seam(false, false, false), { sewn: -1, needle: 0, dots: 0 }); // only the short start is sewn
+  assert.deepEqual(seam(true, true, false), { sewn: 1, needle: 2, dots: 2 });
+  assert.deepEqual(seam(true, false, true), { sewn: 0, needle: 1, dots: 1 }); // a later step done: its stretch stays dotted
+  assert.deepEqual(seam(true, true, true), { sewn: 2, needle: null, dots: null });
+});
+
+test('the page draws the design tab, and says before the plan is drawn that the map is missing', () => {
+  const source = pageSource.replace(/\r\n/g, '\n');
+  assert.match(source, /\nif \(plan\.map\) drawDesign\(\);\n/);
+  assert.match(source, /\nif \(plan\.mapError\) byId\('stage'\)\.before\(.*'The design map is missing\. '\), plan\.mapError\)\);\ndrawPlan\(\);\n/);
 });
 
 test('the steps are shared among the rows, at most 5 each and none alone', () => {

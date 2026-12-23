@@ -6,10 +6,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-const { parseMap, placeMap } = require('../../../skills/plan-workflow/map');
+const { parseMap, placeMap, levelHeights } = require('../../../skills/plan-workflow/map');
 const { parsePlan } = require('../../../skills/plan-workflow/preview');
 
 const steps = ['S1', 'S2'];
+// The map of a real feature, with the step codes of its plan.
+const featureMap = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'design-map.md'), 'utf8');
+const featureSteps = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'];
 const map = (...lines) => ['# Design', '', '## Map', '', ...lines].join('\n');
 const one = '- **C1 One** (same): text';
 const two = '- **C2 Two** (same): text';
@@ -110,10 +113,18 @@ test('the limits themselves are accepted', () => {
   parseMap(map(`- **C1 ${'t'.repeat(30)}** (same): text`, two, `- C1 -> C2: ${'l'.repeat(40)}`), steps);
 });
 
-test('the map of this feature is read', () => {
-  const read = (name) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'plans', 'design-map', name), 'utf8');
-  const found = parseMap(read('design.md'), parsePlan(read('plan.md')).steps.map(({ id }) => id));
+test('the map of a real feature is read', () => {
+  const found = parseMap(featureMap, featureSteps);
   assert.deepEqual([found.components.length, found.links.length], [10, 12]);
+});
+
+test('the section ends at a heading of level 1 too', () => {
+  assert.equal(parseMap(map(one, '# Appendix', 'not part of the map'), steps).components.length, 1);
+});
+
+test('heights that differ by less than 6 become equal', () => {
+  const heights = [16, 10, 15, 21.9, 100];
+  assert.deepEqual(heights.map(levelHeights(heights)), [16, 10, 10, 16, 100]);
 });
 
 // The map starts on line 3, so its first line is line 5.
@@ -285,9 +296,8 @@ test('generated maps are placed with nothing covered and every arrowhead towards
   assert.ok(backwards > 100, `only ${backwards} links run from right to left`);
 });
 
-test('the map of this feature is placed, and the parsed map is left as it was', async () => {
-  const read = (name) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'plans', 'design-map', name), 'utf8');
-  const parsed = parseMap(read('design.md'), parsePlan(read('plan.md')).steps.map(({ id }) => id));
+test('the map of a real feature is placed, and the parsed map is left as it was', async () => {
+  const parsed = parseMap(featureMap, featureSteps);
   const before = structuredClone(parsed);
   const placed = await placeMap(parsed);
   checkPlacement(placed);
