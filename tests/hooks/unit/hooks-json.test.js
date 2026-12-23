@@ -26,6 +26,7 @@ test('HJ-02 hooks.json registers the expected events, matchers and timeouts in e
   const judgeMatcher = '^cimosa:(anti-cheat-judge|reviewer-(correctness|tests))$';
   assert.deepEqual(summary, [
     ['SessionStart', 'startup|resume|clear|compact|fork', 'session-start.js', 10],
+    ['PreCompact', null, 'pre-compact.js', 10],
     ['UserPromptSubmit', null, 'turn-start.js', 30],
     ['PreToolUse', 'Bash|PowerShell|Monitor', 'pre-bash.js', 10],
     ['PreToolUse', 'Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob', 'pre-file.js', 10],

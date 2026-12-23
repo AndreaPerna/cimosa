@@ -32,7 +32,7 @@ Long work with cimosa keeps its thread when the session is compacted, and can st
 
 ## Steps
 
-- [ ] **S1 Compaction instructions** (logic): add the PreCompact hook that tells the summary what to keep.
+- [x] **S1 Compaction instructions** (logic): add the PreCompact hook that tells the summary what to keep.
   Files: `hooks/scripts/pre-compact.js`, `hooks/hooks.json`, `tests/hooks/unit/hooks-json.test.js`, a smoke test for the script. Tests first. Closes with `node --test tests/hooks` green and the live compaction checks of the design.
 - [ ] **S2 Clean start after approval** (logic): add the choice, the resume rule and the expiry of the approval to plan-workflow.
   File: `skills/plan-workflow/SKILL.md`. Closes with `node --test tests/hooks` green and the four live checks of the design.

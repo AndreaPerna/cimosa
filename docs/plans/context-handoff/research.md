@@ -25,3 +25,13 @@ Local transcripts, October to 23 December 2026: 25 compactions in 18 sessions, 2
 - `skills/plan-workflow/SKILL.md`: the resume rule in the introduction, step 5, and the paragraph that says not to end the turn. Two tests read its first two `markdown` blocks, so no new block goes before them.
 - `docs/reference.md`: plan preview and accepted risks. The changelog is written by `/cimosa:release`.
 - No hook parses the approval. Ending a turn with only plan files changed runs no checks.
+
+## Results of the live checks of S1
+
+All with Claude Code 2.1.355 and a manual compaction.
+
+- **Short session, Haiku.** The report, the finding, the approval, the step and the text of the user after `/compact` were all in the summary; with none of them in the session, nothing was invented. The same session without the hook kept everything too.
+- **Session of about 50k tokens, Haiku, 4 runs each.** 16 details out of 16 in every run with the hook; without it 16, 16, 16 and 15. No real difference.
+- **Copy of a real session of this repository, 367k tokens, Opus, 2 runs each.** Of 16 points of the last needle report, the summary kept 16 and 16 with the hook, 12 and 9 without. What was lost: rendering choices, a defect fixed on the way, and once part of what the needle had not checked. The summary grew from about 12,400 to about 15,300 characters.
+
+So the hook helps in long sessions, which are those that get compacted. It is one session and two runs: it shows an effect, not its size.
