@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 (2026-12-23)
+
+### Added
+
+- **Compaction keeps the thread of the work.** When Claude Code compacts a session, by itself or with `/compact`, Cimosa tells the summary what to keep: the last needle report, the reviewer findings still open, what you approved or decided, the plan and the step in progress. It adds to what you write after `/compact`, and works in `lite` and `full`.
+- **Clean start after a plan approval.** When you approve a plan you can continue in the same session or start clean: Claude marks the plan as approved, stops and gives you the two commands to type, `/clear` and `/cimosa:plan-workflow <topic>`.
+
+### Changed
+
+- **Resuming a plan follows `Status: approved`.** With that line at the top of `plan.md`, a new session goes on without asking for your approval again. Without it, the plan is reviewed and approved again, also when you approved it only in the chat.
+- A step of a plan counts as done when it is ticked and committed: one that is only ticked is reviewed and committed first.
+- A plan that changes in substance after the approval needs a new one.
+
 ## 0.7.0 (2026-12-23)
 
 ### Added
